@@ -1938,6 +1938,80 @@ function previewScale() {
   }
   return previewFit.scale * previewZoom;
 }
+// A small orientation gizmo in the viewport corner: world X, Y and Z as the camera sees them.
+const gizmoAxes = [
+  { axis: [1, 0, 0], label: 'X', color: '#ef6a5b' },
+  { axis: [0, 1, 0], label: 'Y', color: '#8fd66a' },
+  { axis: [0, 0, 1], label: 'Z', color: '#5f9df2' },
+];
+function drawAxisGizmo(ctx, frame, width, height) {
+  const view = frame.view,
+    right = (() => {
+      const v = [view[2], 0, -view[0]],
+        l = Math.hypot(...v) || 1;
+      return v.map((c) => c / l);
+    })(),
+    up = [
+      view[1] * right[2] - view[2] * right[1],
+      view[2] * right[0] - view[0] * right[2],
+      view[0] * right[1] - view[1] * right[0],
+    ],
+    dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    radius = 30,
+    cx = width - radius - 22,
+    cy = height - radius - 22,
+    ends = gizmoAxes
+      .flatMap(({ axis, label, color }) =>
+        [1, -1].map((sign) => ({
+          label,
+          color,
+          positive: sign > 0,
+          x: cx + dot(axis, right) * sign * radius,
+          y: cy - dot(axis, up) * sign * radius,
+          depth: dot(axis, view) * sign,
+        })),
+      )
+      .sort((a, b) => a.depth - b.depth);
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 14, 0, Math.PI * 2);
+  ctx.fillStyle = '#0b141366';
+  ctx.fill();
+  ctx.strokeStyle = '#a7c9b130';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.font = '700 10px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const end of ends) {
+    // Axes pointing away from the camera are drawn first and dimmer.
+    ctx.globalAlpha = end.depth < -0.2 ? 0.55 : 1;
+    if (end.positive) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(end.x, end.y);
+      ctx.strokeStyle = end.color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(end.x, end.y, end.positive ? 8 : 5, 0, Math.PI * 2);
+    if (end.positive) {
+      ctx.fillStyle = end.color;
+      ctx.fill();
+      ctx.fillStyle = '#0b1413';
+      ctx.fillText(end.label, end.x, end.y + 0.5);
+    } else {
+      ctx.fillStyle = '#0b141399';
+      ctx.fill();
+      ctx.strokeStyle = end.color;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
 function drawSpatialOverlay() {
   const canvas = $('spatial-overlay'),
     r = $('viewport').getBoundingClientRect(),
@@ -2093,6 +2167,7 @@ function drawSpatialOverlay() {
       ctx.stroke();
     }
   }
+  drawAxisGizmo(ctx, frame, r.width, r.height);
   ctx.lineWidth = 2;
   if (selected)
     square(selected, (selected.y ?? floor(selected.x, selected.z)) + 0.04, '#e2edb4', '#d6eea714');
