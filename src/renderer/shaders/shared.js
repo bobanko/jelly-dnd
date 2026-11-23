@@ -166,7 +166,9 @@ export const shared = `
    let dash=1.-smoothstep(halfDuty-dashAA,halfDuty+dashAA,distance);
    let core=exp(-pow(uv.x/mix(.035,.065,awake),2.));let glow=exp(-pow(uv.x/mix(.1,.16,awake),2.));
    let ends=smoothstep(0.,.025,along)*(1.-smoothstep(o.beamLength-.025,o.beamLength,along));
-   return vec4f(o.tint.rgb*mix(1.8,2.2,awake),(core*.85+glow*.1)*dash*ends*o.tint.w*(1.-o.tip));
+   // Past the level edge the gaze fades to nothing over BEHOLDER_SIGHT_FADE (3) cells.
+   let reach=o.dashed-1.;let fade=select(1.,1.-smoothstep(reach-3.,reach,along),reach>0.);
+   return vec4f(o.tint.rgb*mix(1.8,2.2,awake),(core*.85+glow*.1)*dash*ends*fade*o.tint.w*(1.-o.tip));
   }
   let along=uv.y;let progress=clamp(along/o.beamLength,0.,1.);let envelope=sin(progress*3.14159265);
   // Piecewise linear noise forms travelling lightning kinks. Both endpoints

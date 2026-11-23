@@ -329,7 +329,8 @@ export const effectsMethods = {
       this.beamData.set(
         [
           ...b.from,
-          b.dashed ? 1 : 0,
+          // Dashed sight beams carry their fade-out distance above the flag value 1.
+          b.dashed ? 1 + (b.reach ?? 0) : 0,
           ...b.to,
           b.dashed
             ? (this.beholderAnimation?.states[b.beholder]?.awake ?? Number(!!b.detected))

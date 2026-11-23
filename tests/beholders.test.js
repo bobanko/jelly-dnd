@@ -9,7 +9,7 @@ import { System as Effects } from '../src/game/game-effects.js';
 import { beholderGeometry } from '../src/renderer/geometry/mobs.js';
 import { hashState } from '../src/net/state-hash.js';
 import demo from '../levels/beholder-guardians.json' with { type: 'json' };
-import { beholderBob } from '../src/world/beholders.js';
+import { beholderBob, BEHOLDER_SIGHT_FADE } from '../src/world/beholders.js';
 import { effectsMethods } from '../src/renderer/effects.js';
 
 function scene(dx = 1, dz = 0) {
@@ -43,6 +43,26 @@ test('all four gaze directions detect living players, respect height and ignore 
     // The negative half of the editor grid is playable too.
     assert.ok(Math.abs(world.beholderSight(b, []).to[dx ? 0 : 2]) > 7);
   }
+});
+
+test('an unobstructed gaze ends a few empty cells past the last cell of its row', () => {
+  for (const [dx, dz] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]) {
+    const { world } = scene(dx, dz),
+      sight = world.beholderSight(world.beholders[0], []);
+    // The floor spans -8..8, so its far face is 8.5 cells from the eye.
+    assert.equal(sight.to[dx ? 0 : 2], (dx || dz) * (8.5 + BEHOLDER_SIGHT_FADE));
+    assert.equal(sight.reach, 8.5 + BEHOLDER_SIGHT_FADE - 0.44);
+  }
+  // A short row ends the gaze early even when other rows reach further.
+  const { world } = scene(1, 0);
+  world.blocks = world.blocks.filter((p) => p.z !== 0 || p.x <= 2);
+  world.floor = new Set();
+  assert.equal(world.beholderSight(world.beholders[0], []).to[0], 2.5 + BEHOLDER_SIGHT_FADE);
 });
 
 test('stone, legacy walls, coloured glass and crates block sight; grates and ceilings above the eye do not', () => {

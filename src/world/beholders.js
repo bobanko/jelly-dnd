@@ -11,23 +11,40 @@ export function beholderOrigin(b, base = 0, time = 0) {
   return [b.x, (b.y ?? base) + 0.58 + beholderBob(b, time), b.z];
 }
 
+// Past the last level cell in its row, the gaze fades out over this many empty cells.
+export const BEHOLDER_SIGHT_FADE = 3;
+
 // Stationary, harmless sight triggers. Rendering and activation share the same raycast.
 export function install(World) {
   Object.assign(World.prototype, {
     beholderOrigin(b) {
       return beholderOrigin(b, this.heightAt(b.x, b.z) ?? 0, this.featureTime || 0);
     },
+    // Distance from the eye to the far edge of the level along its gaze row, plus the fade.
+    beholderReach(b) {
+      const dx = b.dx ?? 0,
+        dz = b.dz ?? 1,
+        cache = (this._beholderReach ??= new Map()),
+        key = `${b.x},${b.z},${dx},${dz}`;
+      if (cache.has(key)) return cache.get(key);
+      let edge = 0.5;
+      const consider = (x, z) => {
+        if (dx ? z === b.z : x === b.x)
+          edge = Math.max(edge, dx * (x - b.x) + dz * (z - b.z) + 0.5);
+      };
+      for (const p of this.blocks || []) consider(p.x, p.z);
+      for (const cell of this.floor || []) consider(...cell.split(',').map(Number));
+      const reach = edge + BEHOLDER_SIGHT_FADE;
+      cache.set(key, reach);
+      return reach;
+    },
     beholderSight(b, bodies = this.bodies || [], soft = this.soft) {
       const dx = b.dx ?? 0,
         dz = b.dz ?? 1,
         y = this.beholderOrigin(b)[1],
         from = [b.x + dx * 0.44, y, b.z + dz * 0.44],
-        limit = this.size ?? 32,
-        end = [
-          dx ? (dx > 0 ? limit - 0.5 : -limit + 0.5) : b.x,
-          y,
-          dz ? (dz > 0 ? limit - 0.5 : -limit + 0.5) : b.z,
-        ];
+        reach = this.beholderReach(b) - 0.44,
+        end = [from[0] + dx * reach, y, from[2] + dz * reach];
       let nearest = 1,
         hit = -1;
       for (const box of this.collisionBoxes()) {
@@ -56,6 +73,8 @@ export function install(World) {
         detected:
           !!player && player.kind !== 'crate' && (!player.state || player.state === 'alive'),
         dashed: true,
+        // The unobstructed length; the renderer fades the last BEHOLDER_SIGHT_FADE cells of it.
+        reach,
         color: 2,
       };
     },
