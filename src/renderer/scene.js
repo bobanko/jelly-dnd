@@ -3,10 +3,18 @@ import { grate } from './geometry/grate.js';
 import { rotateBridgeMesh, mossAt, box } from './mesh.js';
 import { OAK_WOOD, OAK_FRAME, bridgeOakPlank } from './geometry/wood.js';
 import { phaseTints, BUTTON_HOLE } from './geometry/mechanisms.js';
-import { phaseBlock, phaseGroundGlow } from './geometry/runes.js';
+import { phaseBlock, phaseGroundGlow, goalRune } from './geometry/runes.js';
 import { torchDecor, scatterDecor } from './geometry/decor.js';
 import { occluderCells } from './see-through.js';
 import { assemblyDropOffset } from './assembly.js';
+// The finish plates' rune colours, per hero slot (see props.js goals).
+const runeTints = [
+  [0.45, 1, 0.08],
+  [0.035, 0.17, 1],
+  [1, 0.055, 0.025],
+  [0.68, 0.12, 1],
+  [1, 0.65, 0.025],
+];
 export const sceneMethods = {
   buildScene(level) {
     this.buildDust(level.world);
@@ -318,64 +326,90 @@ export const sceneMethods = {
         const x = bridge.x,
           z = bridge.z,
           seed = bridge.x * 31 + bridge.z * 17;
-        // The deck uses the crate's oak boards so all timber shares grain and wear.
-        for (const side of [-1, 1])
+        // A heavy plank bridge: thick crosswise oak boards on two deep stringers that hang
+        // below the deck, darker than crate wood, with iron straps riveted across both ends.
+        for (const side of [-1, 1]) {
           bridgeOakPlank(
             mesh,
-            [x + side * 0.31, -0.13, z],
-            [0.13, 0.2, 0.96],
-            OAK_FRAME.map((value) => value * 0.62),
+            [x + side * 0.36, -0.17, z],
+            [0.16, 0.3, 0.98],
+            OAK_FRAME.map((value) => value * 0.46),
             seed + side,
-            0.014,
+            0.02,
           );
-        // Separate crosswise boards retain fixed grain scale and never stretch during motion.
+          // Iron caps on the stringer ends, where they rest on the banks.
+          for (const end of [-1, 1])
+            box(
+              mesh,
+              [x + side * 0.36, -0.17, z + end * 0.47],
+              [0.18, 0.32, 0.05],
+              [0.15, 0.13, 0.11],
+              0.012,
+              12,
+              1,
+            );
+        }
         for (let n = 0; n < 5; n++) {
           const boardZ = z + (n - 2) * 0.19,
-            brightness = 0.9 + ((n * 3 + seed) % 5) * 0.045;
+            brightness = 0.52 + ((n * 3 + seed) % 5) * 0.04;
           bridgeOakPlank(
             mesh,
-            [x, -0.035 + (n % 3) * 0.002, boardZ],
-            [0.92, 0.1, 0.18],
+            [x, -0.055 + (n % 3) * 0.003, boardZ],
+            [0.9, 0.11, 0.172],
             OAK_WOOD.map((value) => value * brightness),
             seed + n + 5,
-            0.012,
+            0.016,
           );
-          for (const side of [-1, 1])
-            if (n === 0 || n === 4)
-              box(
-                mesh,
-                [x + side * 0.37, 0.022, boardZ],
-                [0.07, 0.025, 0.055],
-                [0.31, 0.23, 0.14],
-                0.004,
-                12,
-                1,
-              );
         }
-        // Iron end brackets visually lock the deck into the banks.
-        for (const end of [-1, 1])
-          box(
-            mesh,
-            [x, 0.008, z + end * 0.445],
-            [0.82, 0.035, 0.045],
-            [0.19, 0.16, 0.13],
-            0.006,
-            12,
-            1,
-          );
+        for (const end of [-1, 1]) {
+          const strapZ = z + end * 0.38;
+          box(mesh, [x, 0.006, strapZ], [0.92, 0.018, 0.07], [0.17, 0.15, 0.13], 0.006, 12, 1);
+          for (const across of [-0.36, -0.12, 0.12, 0.36])
+            box(
+              mesh,
+              [x + across, 0.018, strapZ],
+              [0.035, 0.016, 0.035],
+              [0.55, 0.42, 0.25],
+              0.012,
+              12,
+              2,
+            );
+        }
         parts.push({ bridge: level.bridges.indexOf(bridge), from, to: mesh.length });
+      });
+    // Spectral bridges also carry opaque pieces in the wood buffer: the glowing rune of their
+    // colour (as on the finish plates) and bronze caps on the slab's corners.
+    level.bridges
+      .filter((bridge) => bridge.color !== undefined)
+      .forEach((bridge) => {
+        const from = wood.length,
+          tint = runeTints[bridge.color] || runeTints[1];
+        goalRune(wood, [bridge.x, 0.004, bridge.z], bridge.color, tint, 33);
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1])
+            box(
+              wood,
+              [bridge.x + sx * 0.44, -0.1, bridge.z + sz * 0.455],
+              [0.09, 0.22, 0.08],
+              [0.4, 0.25, 0.12],
+              0.02,
+              12,
+              2,
+            );
+        parts.push({ bridge: level.bridges.indexOf(bridge), from, to: wood.length });
       });
     level.bridges
       .filter((bridge) => bridge.color !== undefined)
       .forEach((bridge) => {
         const tint = phaseTints[bridge.color ?? 1] || phaseTints[1],
           from = spectral.length;
+        // A thick crystal slab; its rune and bronze corner caps are opaque (below).
         box(
           spectral,
-          [bridge.x, -0.055, bridge.z],
-          [0.92, 0.11, 0.96],
+          [bridge.x, -0.1, bridge.z],
+          [0.94, 0.2, 0.96],
           tint.map((v) => v * 1.25),
-          0.025,
+          0.035,
           16,
           3,
           { crisp: true },

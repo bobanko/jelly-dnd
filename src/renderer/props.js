@@ -182,41 +182,44 @@ export const propsMethods = {
       append('pressureButton', i, mesh);
     }
     for (let i = 0; i < level.world.lifts.length; i++) {
+      // A metal-bound slab of the same masonry as the blocks: a bronze band round its top,
+      // a bronze plate with up/down chevrons and corner studs. A lift bound to a trigger
+      // group lights its studs and chevrons in that group's colour.
       const mesh = [],
-        lift = { x: 0, z: 0, height: 0 };
-      box(mesh, [0, -0.08, 0], [0.95, 0.16, 0.95], [0.12, 0.105, 0.08], 0.025, 12, 2);
-      for (let n = 0; n < 4; n++)
+        plate = level.world.lifts[i].plate,
+        group = plate ? groupColor(plate) : undefined,
+        bronze = [0.42, 0.27, 0.12],
+        glow = group === undefined ? null : beamColors[group];
+      box(mesh, [0, -0.175, 0], [0.95, 0.33, 0.95], [0.25, 0.215, 0.175], 0.04, 0, 2, {
+        crisp: true,
+      });
+      for (const [sx, sz] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ])
         box(
           mesh,
-          [(n - 1.5) * 0.21, 0.004, 0],
-          [0.2, 0.024, 0.83],
-          [0.43 + n * 0.02, 0.27 + n * 0.012, 0.12 + n * 0.008],
-          0.008,
-          11,
+          [sx * 0.465, -0.035, sz * 0.465],
+          sx ? [0.05, 0.07, 0.98] : [0.98, 0.07, 0.05],
+          bronze,
+          0.012,
+          12,
           2,
         );
-      for (const dx of [-0.4, 0.4])
-        box(mesh, [dx, 0.017, 0], [0.085, 0.04, 0.93], [0.4, 0.285, 0.13], 0.01, 12, 2);
-      for (const dz of [-0.4, 0.4])
-        box(mesh, [0, 0.017, dz], [0.93, 0.04, 0.085], [0.4, 0.285, 0.13], 0.01, 12, 2);
-      // A lift bound to a trigger group shows it in glowing corner studs; others are brass.
-      const plate = level.world.lifts[i].plate,
-        group = plate ? groupColor(plate) : undefined;
+      box(mesh, [0, 0.004, 0], [0.46, 0.022, 0.46], [0.3, 0.2, 0.1], 0.01, 12, 2);
+      const arrow = glow || [0.13, 0.1, 0.07],
+        arrowMaterial = glow ? 33 : 12;
+      for (const dir of [-1, 1]) {
+        const tip = [0, 0.02, dir * 0.15],
+          wings = [-1, 1].map((side) => [side * 0.12, 0.02, dir * 0.04]);
+        for (const wing of wings) rod(mesh, wing, tip, 0.018, arrow, arrowMaterial);
+      }
       for (const dx of [-0.4, 0.4])
         for (const dz of [-0.4, 0.4])
-          if (group === undefined)
-            sphere(mesh, [dx, 0.044, dz], [0.026, 0.014, 0.026], [0.65, 0.49, 0.26], 12);
-          else sphere(mesh, [dx, 0.046, dz], [0.05, 0.022, 0.05], beamColors[group], 33);
-      for (const sign of [-1, 1]) {
-        rod(
-          mesh,
-          [-0.12, -0.15, sign * 0.471],
-          [0.12, -0.15, sign * 0.471],
-          0.035,
-          [0.5, 0.35, 0.16],
-          12,
-        );
-      }
+          if (glow) sphere(mesh, [dx, 0.006, dz], [0.05, 0.03, 0.05], glow, 33);
+          else sphere(mesh, [dx, 0.006, dz], [0.04, 0.026, 0.04], [0.68, 0.52, 0.28], 12);
       append('lift', i, mesh);
     }
     for (let i = 0; i < level.world.spikes.length; i++) {
