@@ -545,8 +545,10 @@ export const shared = `
   if(o.material>4.5&&o.material<5.5){let portal=scene.portals[u32(o.local.x)];let activation=portal.animation.x;let charge=portal.position.w;let delta=o.world.xz-portal.position.xz;let radius=length(delta);let swirl=.5+.5*sin(atan2(delta.y,delta.x)*3.-radius*35.+portal.animation.y);let tint=mix(mix(vec3f(.19,.21,.24),color,.16),color,activation);result=(tint*(.55+swirl*mix(.35,1.8,activation))+vec3f(.06)*exp(-radius*12.))*mix(.7,.55+charge*1.9,activation);}
   if(o.material>7.5&&o.material<8.5){let portal=scene.portals[u32(o.local.x)];result=mix(mix(vec3f(.16,.18,.2),color,.12),color*(.65+portal.position.w*2.8),portal.animation.x);}
   if(o.material>9.5&&o.material<10.5){let goal=scene.goals[u32(o.local.x)];let charge=goal.position.w;
-   result=mix(color*light,goal.color.rgb*.9,charge);
-   if(o.local.z>.5){
+   result=mix(color*light,goal.color.rgb*.9,charge*.35);
+   // Inlays (part 2): a dim tint at rest that blazes up as the jelly charges the plate.
+   if(o.local.z>1.5){result=color*mix(.45,3.,charge)*(.94+.06*sin(scene.options.z*2.2+o.local.x*1.7));}
+   else if(o.local.z>.5){
     let strokePosition=clamp((o.world.z-goal.position.z+.42)/.84,0.,1.);
     let inscribed=(1.-smoothstep(scene.finish.x-.025,scene.finish.x+.025,strokePosition))*smoothstep(0.,.04,scene.finish.x)*step(0.,scene.goalSlots[u32(o.local.x)/4u][u32(o.local.x)%4u]);
     // Idle runes keep a soft neon glow, so every finish reads at a glance.

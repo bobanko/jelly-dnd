@@ -579,27 +579,80 @@ export const propsMethods = {
             [0.68, 0.12, 1],
             [1, 0.65, 0.025],
           ][g.slot ?? i],
-          base = mesh.length;
-        box(mesh, [g.x, y + 0.023, g.z], [0.86, 0.045, 0.86], [0.065, 0.08, 0.095], 0.025, 10);
-        for (let n = base; n < mesh.length; n += 12) mesh[n + 10] = i;
-        const trim = mesh.length;
+          base = mesh.length,
+          // Material 10 pieces: local.x is the goal, local.z the part (0 stone, 1 rune, 2 inlay).
+          tag = (from, part) => {
+            for (let n = from; n < mesh.length; n += 12) {
+              mesh[n + 10] = i;
+              mesh[n + 11] = part;
+            }
+          };
+        // A rune plate after the concept art: a sunken slab inside a raised masonry frame,
+        // bronze corner brackets, and glowing inlays that light up as the jelly charges it.
+        box(mesh, [g.x, y + 0.02, g.z], [0.8, 0.04, 0.8], [0.15, 0.145, 0.14], 0.02, 10);
+        tag(base, 0);
         for (let k = 0; k < 4; k++) {
-          const x = k < 2 ? g.x + (k ? 1 : -1) * 0.39 : g.x,
-            z = k >= 2 ? g.z + (k === 2 ? 1 : -1) * 0.39 : g.z;
+          const along = k < 2,
+            side = k % 2 ? 1 : -1;
+          // Stone atlas (material 0), the same masonry as the blocks.
           box(
             mesh,
-            [x, y + 0.05, z],
-            k < 2 ? [0.026, 0.012, 0.8] : [0.8, 0.012, 0.026],
+            [g.x + (along ? 0 : side * 0.43), y + 0.028, g.z + (along ? side * 0.43 : 0)],
+            along ? [0.96, 0.056, 0.1] : [0.1, 0.056, 0.96],
+            [0.24, 0.205, 0.165],
+            0.018,
+            0,
+          );
+        }
+        const inlays = mesh.length;
+        for (let k = 0; k < 4; k++) {
+          const along = k < 2,
+            side = k % 2 ? 1 : -1;
+          box(
+            mesh,
+            [g.x + (along ? 0 : side * 0.43), y + 0.058, g.z + (along ? side * 0.43 : 0)],
+            along ? [0.3, 0.008, 0.032] : [0.032, 0.008, 0.3],
             color,
-            0.005,
+            0.004,
             10,
           );
         }
-        goalRune(mesh, [g.x, y + 0.053, g.z], g.slot ?? i, color);
-        for (let n = trim; n < mesh.length; n += 12) {
-          mesh[n + 10] = i;
-          mesh[n + 11] = 1;
-        }
+        // Each corner inlay sits just inside its bracket, pointing at the rune.
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1])
+            box(
+              mesh,
+              [g.x + sx * 0.335, y + 0.044, g.z + sz * 0.335],
+              [0.05, 0.008, 0.05],
+              color,
+              0.004,
+              10,
+            );
+        tag(inlays, 2);
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1]) {
+            box(
+              mesh,
+              [g.x + sx * 0.415, y + 0.036, g.z + sz * 0.415],
+              [0.17, 0.072, 0.17],
+              [0.4, 0.25, 0.12],
+              0.02,
+              12,
+              2,
+            );
+            box(
+              mesh,
+              [g.x + sx * 0.415, y + 0.074, g.z + sz * 0.415],
+              [0.045, 0.012, 0.045],
+              [0.62, 0.46, 0.26],
+              0.008,
+              12,
+              2,
+            );
+          }
+        const trim = mesh.length;
+        goalRune(mesh, [g.x, y + 0.045, g.z], g.slot ?? i, color);
+        tag(trim, 1);
         ride(base, g.x, y, g.z);
       });
       for (const plate of level.plates) {
