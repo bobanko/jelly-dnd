@@ -63,6 +63,9 @@ export function beholderGeometry(eye = beamColors[2], stalkEye = eye) {
   // A heavy angular brow frames the large slit eye.
   rod(mesh, [-0.23, 0.07, 0.29], [0, 0.21, 0.295], 0.055, hide, 14);
   rod(mesh, [0, 0.21, 0.295], [0.23, 0.07, 0.29], 0.055, hide, 14);
+  // A lighter lower lid closes the frame, so the eye sits in a socket.
+  rod(mesh, [-0.21, -0.08, 0.3], [0, -0.2, 0.3], 0.04, hide, 14);
+  rod(mesh, [0, -0.2, 0.3], [0.21, -0.08, 0.3], 0.04, hide, 14);
   return mesh;
 }
 export function droneGeometry(color) {

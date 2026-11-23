@@ -39,6 +39,16 @@ export const shared = `
  // archer rocking and bowstring pull in local space, then scale, rotation rows and offset.
  @vertex fn propVS(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) color:vec3f,@location(3) material:vec3f,@location(4) place:vec4f,@location(5) row0:vec4f,@location(6) row1:vec4f,@location(7) row2:vec4f,@location(8) extra:vec4f)->Out{
   var q=p;var m=n;
+  if(extra.w>.5){
+   // Beholder lids (sleep or a blink): eye parts flatten vertically towards their own eye
+   // centre: the main eye at the origin, each stalk eye at its tip 0.51 out at a 45° step.
+   let lid=clamp(-extra.y,0.,1.);
+   if(lid>0.&&((material.x>32.5&&material.x<33.5)||(material.x>.5&&material.x<1.5))){
+    var centre=0.;
+    if(length(q.xy)>.3){let a=round(atan2(q.y,q.x)/.7853982)*.7853982;centre=sin(a)*.51;}
+    q.y=centre+(q.y-centre)*mix(1.,.1,lid);
+   }
+  }
   if(extra.w>1.5){
    // extra.y: above zero how alerted the beholder is, below zero how far its lids are shut.
    let t=extra.z;let awake=max(extra.y,0.);let drowse=1.-.7*max(-extra.y,0.);let radius=length(q.xy);let stalk=smoothstep(.28,.5,radius);

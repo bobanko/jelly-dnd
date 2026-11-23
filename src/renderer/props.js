@@ -309,6 +309,13 @@ export const propsMethods = {
       state.awake += (target - state.awake) * (1 - Math.exp(-elapsed * (detected ? 12 : 3)));
       // Lids close over about half a second and open a little faster.
       state.sleep += ((asleep ? 1 : 0) - state.sleep) * (1 - Math.exp(-elapsed * (asleep ? 5 : 8)));
+      // A calm beholder blinks every few seconds, each at its own rhythm; an alerted one stares.
+      const period = 3.4 + (i % 3) * 1.25,
+        since = (motionTime + i * 1.9) % period;
+      state.blink =
+        beholderMotion && state.awake < 0.3 && since < 0.18
+          ? Math.sin((Math.PI * since) / 0.18)
+          : 0;
     });
     const instances = this.propInstances,
       c = Math.cos(angle),
@@ -537,7 +544,8 @@ export const propsMethods = {
       // Beholders: positive is how awake (alerted) the eye is, negative how far its lids are shut.
       instances[o + 17] =
         piece.kind === 'beholder'
-          ? this.beholderAnimation.states[i].awake - this.beholderAnimation.states[i].sleep
+          ? this.beholderAnimation.states[i].awake -
+            Math.max(this.beholderAnimation.states[i].sleep, this.beholderAnimation.states[i].blink)
           : 0;
       instances[o + 18] = piece.kind === 'beholder' ? motionTime + x * 0.71 + z * 1.13 : 0;
       instances[o + 19] = piece.kind === 'beholder' ? (beholderMotion ? 2 : 1) : 0;
