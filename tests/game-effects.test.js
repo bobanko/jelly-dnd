@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { System } from '../src/game/game-effects.js';
 import { World } from '../src/world/physics.js';
+import * as Physics from '../src/world/physics.js';
+import * as SoftBody from '../src/world/soft-body.js';
 const world = { heightAt: () => 0 },
   players = [{}],
   soft = {
@@ -486,4 +488,30 @@ test('a sweat drop runs down a jelly face that faces the camera', () => {
   const reduced = new System({ reducedMotion: true });
   reduced.burst({ type: 'sweat', player: 0, toCamera: [1, 0] }, [jelly], lattice);
   assert.equal(reduced.particles.length, 0);
+});
+
+test('energy blocks, spectral bridges and moving bound lifts shed runes; stepping on rings out', () => {
+  const map = Levels.blank();
+  for (let x = 0; x < 6; x++) map.blocks.push({ x, y: 0, z: 0 });
+  map.blocks.push({ x: 1, y: 1, z: 0, color: 3 });
+  map.plates = [{ x: 0, y: 0, z: 0, id: 'p', color: 'blue' }];
+  map.bridges = [{ x: 3, y: 0, z: 1, plate: 'p', color: 1 }];
+  map.blocks.push({ x: 3, y: 0, z: 2 });
+  const { world } = Levels.instantiate(Levels.read(map), Physics, SoftBody);
+  world.bridges.forEach((b) => (b.progress = 1));
+  const fx = new System();
+  const glyphs = new Set();
+  for (let t = 0; t < 20; t += 0.05) {
+    fx.step(0.05, world, [], []);
+    for (const r of fx.runes) glyphs.add(r.glyph);
+  }
+  assert.ok(glyphs.has(3) && glyphs.has(1), [...glyphs].join(','));
+  const jelly = { x: 3, y: 0, z: 1, slot: 0, state: 'alive' };
+  fx.step(0.01, world, [], [jelly]);
+  assert.equal(fx.rings.length, 1, 'stepping onto the spectral bridge rings out once');
+  fx.step(0.01, world, [], [jelly]);
+  assert.equal(fx.rings.length, 1);
+  const calm = new System({ reducedMotion: true });
+  for (let t = 0; t < 2; t += 0.05) calm.step(0.05, world, [], [jelly]);
+  assert.equal(calm.runes.length, 0, 'reduced motion keeps the mechanisms still');
 });

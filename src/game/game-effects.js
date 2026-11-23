@@ -77,6 +77,9 @@ class System {
     this.beholderAsleep = [];
     this.runeTimers = [];
     this.runeActive = [];
+    this.standing = [];
+    this.sparkleTimers = [];
+    this.mechanismTimer = 0;
     // Per-player materialisation: hidden for `delay`, then grows from a point (visual only).
     this.warps = [];
     this.seed = 1;
@@ -114,6 +117,9 @@ class System {
     this.beholderAsleep = [];
     this.runeTimers = [];
     this.runeActive = [];
+    this.standing = [];
+    this.sparkleTimers = [];
+    this.mechanismTimer = 0;
   }
   laserImpact(beam, player, count = this.reducedMotion ? 1 : 3) {
     const direction = beam.from.map((v, k) => v - beam.to[k]),
@@ -559,6 +565,134 @@ class System {
       });
     }
     this.bones = this.bones.slice(-56);
+  }
+  // Magic on the mechanisms: energy blocks and spectral bridges shed their colour's runes,
+  // bound lifts their group's while moving; a jelly passing a matching energy block sparkles,
+  // and stepping onto a spectral bridge or a lift sends out a ring. Visual only.
+  stepMechanismMagic(dt, world, players = []) {
+    if (this.reducedMotion) return;
+    const sources = [];
+    for (const b of world.blocks || [])
+      if (
+        b.color !== undefined &&
+        !b.lava &&
+        !world.blockColumns?.get(`${b.x},${b.z}`)?.includes(b.y + 1)
+      )
+        sources.push({ x: b.x, y: b.y, z: b.z, glyph: b.color });
+    for (const b of world.bridges || [])
+      if (b.color !== undefined && (b.progress ?? 1) > 0.9)
+        sources.push({ x: b.x, y: b.y || 0, z: b.z, glyph: b.color });
+    const groupSlot = { green: 0, blue: 1, red: 2, violet: 3, amber: 4 },
+      triggers = [...(world.plates || []), ...(world.beholders || [])];
+    for (const l of world.lifts || []) {
+      const slot = l.plate
+        ? groupSlot[triggers.find((p) => p.id === l.plate || p.color === l.plate)?.color]
+        : undefined;
+      if (slot !== undefined && Math.abs(l.target - l.height) > 0.01)
+        sources.push({ x: l.x, y: l.height, z: l.z, glyph: slot, moving: true });
+    }
+    // About one rune a second per few sources, capped so goal runes always have room.
+    this.mechanismTimer = (this.mechanismTimer ?? 0) - dt * Math.min(3, 0.35 * sources.length);
+    while (sources.length && this.mechanismTimer <= 0) {
+      this.mechanismTimer += 1;
+      if (this.runes.length >= RUNE_LIMIT - 8) break;
+      const s = sources[Math.floor(this.random() * sources.length)],
+        a = this.random() * Math.PI * 2;
+      this.runes.push({
+        glyph: s.glyph,
+        position: [
+          s.x + (this.random() - 0.5) * 0.7,
+          s.y + 0.08,
+          s.z + (this.random() - 0.5) * 0.7,
+        ],
+        velocity: [
+          Math.cos(a) * 0.04,
+          (s.moving ? 0.5 : 0.32) + this.random() * 0.12,
+          Math.sin(a) * 0.04,
+        ],
+        color: runeColors[s.glyph],
+        size: 0.07 + this.random() * 0.025,
+        phase: a,
+        age: 0,
+        life: 1.5 + this.random() * 0.5,
+      });
+    }
+    this.standing ??= [];
+    this.sparkleTimers ??= [];
+    players.forEach((p, i) => {
+      if (p.state && p.state !== 'alive') {
+        this.standing[i] = null;
+        return;
+      }
+      const slot = p.slot ?? i,
+        x = Math.round(p.x),
+        z = Math.round(p.z),
+        y = p.y || 0;
+      // Inside an energy block of its own colour: a trail of sparkles while it passes.
+      const inside = (world.blocks || []).find(
+        (b) =>
+          b.color === slot &&
+          Math.abs(p.x - b.x) < 0.55 &&
+          Math.abs(p.z - b.z) < 0.55 &&
+          y > b.y - 1.05 &&
+          y < b.y - 0.1,
+      );
+      this.sparkleTimers[i] = (this.sparkleTimers[i] ?? 0) - dt;
+      if (inside && this.sparkleTimers[i] <= 0) {
+        this.sparkleTimers[i] = 0.07;
+        const a = this.random() * Math.PI * 2;
+        this.particles.push({
+          kind: 'magic',
+          position: [
+            p.x + Math.cos(a) * 0.45,
+            y + 0.15 + this.random() * 0.6,
+            p.z + Math.sin(a) * 0.45,
+          ],
+          velocity: [Math.cos(a) * 0.25, 0.35 + this.random() * 0.3, Math.sin(a) * 0.25],
+          size: 0.016 + this.random() * 0.014,
+          phase: a,
+          color: runeColors[slot],
+          age: 0,
+          life: 0.5 + this.random() * 0.3,
+        });
+      }
+      const bridge = (world.bridges || []).find(
+          (b) =>
+            b.color !== undefined &&
+            b.x === x &&
+            b.z === z &&
+            (b.progress ?? 1) > 0.9 &&
+            Math.abs(y - (b.y || 0)) < 0.15,
+        ),
+        lift = (world.lifts || []).find(
+          (l) => l.x === x && l.z === z && Math.abs(y - l.height) < 0.18,
+        ),
+        on = bridge ? `b${bridge.x},${bridge.z}` : lift ? `l${lift.x},${lift.z}` : null;
+      if (on && on !== this.standing[i]) {
+        // Stepping on: a ring in the bridge's colour, or warm dust off the lift deck.
+        const center = [x, (bridge ? bridge.y || 0 : lift.height) + 0.04, z];
+        if (bridge) this.rings.push({ center, color: runeColors[bridge.color], age: 0, life: 0.6 });
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2 + this.random() * 0.4;
+          this.particles.push({
+            kind: bridge ? 'magic' : 'dust',
+            position: [
+              center[0] + Math.cos(a) * 0.42,
+              center[1] + 0.03,
+              center[2] + Math.sin(a) * 0.42,
+            ],
+            velocity: [Math.cos(a) * 0.5, bridge ? 0.5 : 0.15, Math.sin(a) * 0.5],
+            size: bridge ? 0.02 : 0.05,
+            phase: a,
+            color: bridge ? runeColors[bridge.color] : [0.55, 0.45, 0.32],
+            age: 0,
+            life: bridge ? 0.6 : 0.7,
+          });
+        }
+      }
+      this.standing[i] = on;
+    });
+    this.particles = this.particles.slice(-MAX_PARTICLES);
   }
   emitRune(goal, index, world) {
     if (this.runes.length >= RUNE_LIMIT) return;
@@ -1041,6 +1175,7 @@ class System {
     this.stepChunks(dt, world, players);
     this.stepLaserImpacts(dt, world, players);
     this.stepBeholderAlerts(dt, world);
+    this.stepMechanismMagic(dt, world, players);
     for (const ring of this.rings) ring.age += dt;
     this.rings = this.rings.filter((r) => r.age < r.life);
     // These fragments follow the gameplay resurrection clock, including after undo.
