@@ -206,12 +206,33 @@ function element(tag, text, className) {
   if (className) node.className = className;
   return node;
 }
+// Drawn palette icons for entities whose text glyph read poorly (32×34, tool colour as
+// currentColor), in the same flat isometric style as the cube icons.
+const iconDrawings = {
+  torch:
+    '<path d="M11 27h10v4H11Z" fill="#7d6a58"/><path d="M15 20h2v8h-2Z" fill="#a58a63"/><path d="M9 15h14l-3 6h-8Z" fill="#c6a575" stroke="#6d5433"/><path d="M16 2c5 5 6 9 3.5 12h-7C10 11 11 7 16 2Z" fill="#ff9a2e"/><path d="M16 7c2.5 3 3 5 1.5 7h-3c-1.5-2-1-4 1.5-7Z" fill="#ffe08a"/>',
+  plate:
+    '<path d="m16 12 14 7-14 7-14-7Z" fill="#8b9290" fill-opacity=".35" stroke="#a7b0ad" stroke-width="1.2"/><path d="M2 19v4l14 7 14-7v-4" fill="none" stroke="#a7b0ad" stroke-opacity=".6" stroke-width="1.2"/><ellipse cx="16" cy="19.5" rx="7.5" ry="3.8" fill="#3a2e2c"/><ellipse cx="16" cy="17.5" rx="6.5" ry="3.2" fill="currentColor" stroke="#fff" stroke-opacity=".35"/>',
+  bridge:
+    '<path d="M1 13h7v17H1ZM24 13h7v17h-7Z" fill="#8b9290" fill-opacity=".55" stroke="#a7b0ad" stroke-width="1.2"/><path d="M8 14h16v5H8Z" fill="currentColor" stroke="#6d5433" stroke-width="1.2"/><path d="M12 14v5m4-5v5m4-5v5" stroke="#6d5433" stroke-width="1.2"/>',
+  lift: '<path d="M16 2 11 8h10ZM16 32l-5-6h10Z" fill="currentColor"/><path d="M16 9v4m0 8v4" stroke="currentColor" stroke-dasharray="2 2"/><path d="m16 12 13 5-13 5-13-5Z" fill="currentColor" fill-opacity=".45" stroke="currentColor" stroke-width="1.4"/><path d="M3 17v2l13 5 13-5v-2" fill="none" stroke="currentColor" stroke-opacity=".6"/>',
+  conveyor:
+    '<rect x="2" y="9" width="28" height="16" rx="8" fill="#2b2a2a" stroke="currentColor" stroke-width="1.6"/><path d="m8 13 4 4-4 4m7-8 4 4-4 4m7-8 4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  archer:
+    '<path d="M22 3q9 14 0 28" fill="none" stroke="#c6a575" stroke-width="2.4"/><path d="M22 3v28" stroke="currentColor" stroke-opacity=".7"/><path d="M4 17h20m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="8" r="5" fill="currentColor"/><path d="M7 7h1m2 0h1" stroke="#142023" stroke-width="2" stroke-linecap="round"/><path d="M7 12v2m2-2v2m2-2v2" stroke="currentColor" stroke-width="1.2"/>',
+  drone:
+    '<path d="M16 1 23 13 16 33 9 13Z" fill="currentColor" fill-opacity=".5" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M9 13h14M16 1v32M12.5 7 16 13l3.5-6" fill="none" stroke="#fff" stroke-opacity=".45"/><ellipse cx="16" cy="17" rx="10" ry="3.2" fill="none" stroke="#c6a575" stroke-width="2.2"/><circle cx="7" cy="17" r="1.6" fill="currentColor"/><circle cx="25" cy="17" r="1.6" fill="currentColor"/>',
+  shield:
+    '<path d="M16 2 28 6v9c0 9-5 14-12 18C9 29 4 24 4 15V6Z" fill="currentColor" fill-opacity=".5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 4v26m8-26v26" stroke="#6d5433" stroke-opacity=".7"/><circle cx="16" cy="15" r="3.5" fill="#c6a575" stroke="#6d5433"/>',
+  sword:
+    '<path d="M27 2 29 4 13 20 11 18Z" fill="#dfe6e8" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="m8 15 9 9" stroke="#c6a575" stroke-width="3" stroke-linecap="round"/><path d="m11 22-5 5" stroke="#7d5a3a" stroke-width="3" stroke-linecap="round"/><circle cx="5" cy="28" r="2.4" fill="#c6a575"/>',
+};
 function toolIcon(id, glyph) {
   const icon = element('span', undefined, 'glyph');
   icon.setAttribute('aria-hidden', 'true');
   const cube =
     '<path d="M16 3 29 10 16 17 3 10Z" fill="currentColor" fill-opacity=".55"/><path d="M3 10v14l13 7V17Z" fill="currentColor" fill-opacity=".3"/><path d="m16 17 13-7v14l-13 7Z" fill="currentColor" fill-opacity=".18"/><path d="m16 3 13 7v14l-13 7-13-7V10Zm0 14v14M3 10l13 7 13-7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>';
-  let drawing = '';
+  let drawing = iconDrawings[id] || '';
   if (id === 'beholder')
     drawing =
       '<path d="m9 12-4-5m11 4V3m7 9 4-5M7 20H2m23 0h5m-19 6-5 4m15-4 5 4" fill="none" stroke="#9c766a" stroke-width="2.5"/><g fill="#e76c4d" stroke="#5d4140"><circle cx="5" cy="6" r="2.7"/><circle cx="16" cy="3" r="2.7"/><circle cx="27" cy="6" r="2.7"/></g><path d="m7 13 8-4 9 4 3 9-7 7H11l-6-7Z" fill="#826258" stroke="#c7a38b"/><path d="M8 20q8-11 16 0-8 11-16 0Z" fill="#ff6341" stroke="#3c292c" stroke-width="2"/><path d="m16 14-2 6 2 6 2-6Z" fill="#231d25"/>';
