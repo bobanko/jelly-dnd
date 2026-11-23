@@ -17,6 +17,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { readLevelFile } from './setup.js';
 async function game(options = {}) {
   const noop = () => {},
     ctx = new Proxy(
@@ -1255,4 +1256,17 @@ test('each death cracks one of the three run skulls and a restart restores them'
   assert.equal(g.run('skullsLeft()'), 0, 'never below zero');
   g.run('reset()');
   assert.equal(g.run('skullsLeft()'), 3);
+});
+
+test('the closest manual zoom frames a lone jelly alike on small and long levels', async () => {
+  const closest = async (file) => {
+    const g = await game({ map: readLevelFile(file) });
+    g.run('updateGameCamera(0,true);setCameraZoom(100);updateGameCamera(0,true)');
+    return { scale: g.run('zoom*autoZoom'), zoom: g.run('zoom') };
+  };
+  const small = await closest('01-first-steps.json'),
+    long = await closest('gpt-eye-of-storm.json');
+  assert.ok(small.zoom < 1.82, 'small levels keep about the 180% ceiling');
+  assert.ok(long.zoom > 1.8, 'a long level may zoom in further');
+  assert.ok(Math.abs(long.scale / small.scale - 1) < 0.05, JSON.stringify({ small, long }));
 });

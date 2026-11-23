@@ -79,6 +79,10 @@ function lowestFloor(definition) {
     );
   return lowestCache.get(definition);
 }
+// The close follow shot is 150% of the level overview, so on big or long levels it sits
+// further out. This is about the close scale of the smallest levels: callers may let the player
+// zoom in up to it everywhere (see `closest` in the result).
+const CLOSE_ZOOM = 2.2;
 function target(players, definition, camera, angle, width, height, overviewAmount = 0) {
   // A jelly falling to a lower floor is followed where it is; only one dropping into the void
   // (or dead) is framed at the spawn it will come back to.
@@ -181,6 +185,7 @@ function target(players, definition, camera, angle, width, height, overviewAmoun
   for (const key of ['x', 'z', 'targetY', 'focusHeight', 'frameY', 'zoom'])
     result[key] = overview[key] + (close[key] - overview[key]) * follow;
   // Interpolating anchors must never crop a hero, including elevated players.
-  return fit(roster, result, result.zoom, false);
+  // `closest` is this level's close follow scale, for capping the manual zoom.
+  return { ...fit(roster, result, result.zoom, false), closest: overview.zoom * 1.5 };
 }
-export { target };
+export { target, CLOSE_ZOOM };

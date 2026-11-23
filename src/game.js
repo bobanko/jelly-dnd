@@ -76,6 +76,9 @@ const N = 12,
   colors = JellyLevels.characters.map((p) => p.color),
   names = JellyLevels.characters.map((p) => p.name);
 let zoom = 1;
+// The manual zoom tops out at 180%, raised on big levels so the closest view is as close as
+// on the smallest ones (see SharedCamera.CLOSE_ZOOM).
+let zoomCeiling = 1.8;
 let fpsElapsed = 0,
   fpsFrames = 0;
 const menuOnly = JellyMenuOnly === true;
@@ -1688,6 +1691,11 @@ function updateGameCamera(dt, snap = false) {
   const smoothing =
     snap || reducedMotion ? 1 : 1 - Math.exp(-dt * (target.zoom < autoZoom ? 6 : 1.8));
   autoZoom += (target.zoom - autoZoom) * smoothing;
+  zoomCeiling = 1.8 * Math.max(1, JellySharedCamera.CLOSE_ZOOM / target.closest);
+  if (zoom > zoomCeiling) {
+    zoom = zoomCeiling;
+    updateCameraUI();
+  }
   scale = Math.min(W / 16, H / 12) * zoom * autoZoom;
 }
 function showLoadingScreen(title) {
@@ -1905,7 +1913,7 @@ document.querySelector('#camera-mode').addEventListener('change', (e) => {
   updateCameraUI();
 });
 function setCameraZoom(value) {
-  zoom = Math.max(0.65, Math.min(1.8, value));
+  zoom = Math.max(0.65, Math.min(zoomCeiling, value));
   resize();
   updateCameraUI();
 }
