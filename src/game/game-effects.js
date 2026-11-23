@@ -79,7 +79,6 @@ class System {
     this.runeActive = [];
     this.standing = [];
     this.sparkleTimers = [];
-    this.mechanismTimer = 0;
     // Per-player materialisation: hidden for `delay`, then grows from a point (visual only).
     this.warps = [];
     this.seed = 1;
@@ -119,7 +118,6 @@ class System {
     this.runeActive = [];
     this.standing = [];
     this.sparkleTimers = [];
-    this.mechanismTimer = 0;
   }
   laserImpact(beam, player, count = this.reducedMotion ? 1 : 3) {
     const direction = beam.from.map((v, k) => v - beam.to[k]),
@@ -591,10 +589,13 @@ class System {
       if (slot !== undefined && Math.abs(l.target - l.height) > 0.01)
         sources.push({ x: l.x, y: l.height, z: l.z, glyph: slot, moving: true });
     }
-    // About one rune a second per few sources, capped so goal runes always have room.
-    this.mechanismTimer = (this.mechanismTimer ?? 0) - dt * Math.min(3, 0.35 * sources.length);
-    while (sources.length && this.mechanismTimer <= 0) {
-      this.mechanismTimer += 1;
+    // About one rune a second per few sources, capped so goal runes always have room. Timed
+    // by the world's feature clock, which only simulation ticks advance: in network play every
+    // machine sheds the same runes on the same ticks (randomness comes from the tick seed).
+    const rate = Math.min(3, 0.35 * sources.length),
+      now = world.featureTime || 0,
+      due = sources.length ? Math.floor(now * rate) - Math.floor(Math.max(0, now - dt) * rate) : 0;
+    for (let n = 0; n < due; n++) {
       if (this.runes.length >= RUNE_LIMIT - 8) break;
       const s = sources[Math.floor(this.random() * sources.length)],
         a = this.random() * Math.PI * 2;

@@ -502,6 +502,8 @@ test('energy blocks, spectral bridges and moving bound lifts shed runes, without
   const fx = new System();
   const glyphs = new Set();
   for (let t = 0; t < 20; t += 0.05) {
+    // Mechanism runes follow the simulation's feature clock, which ticks advance.
+    world.featureTime = t + 0.05;
     fx.step(0.05, world, [], []);
     for (const r of fx.runes) glyphs.add(r.glyph);
   }
