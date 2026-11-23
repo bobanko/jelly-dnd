@@ -123,10 +123,12 @@ export const shared = `
   let corners=array<vec2f,6>(vec2f(-1,-1),vec2f(1,-1),vec2f(1,1),vec2f(-1,-1),vec2f(1,1),vec2f(-1,1));let uv=corners[vertex];
   let phase=mote.w;let t=scene.options.z*.24*scene.options.w+phase;
   let drift=vec3f(sin(t)*.28,sin(t*.73+phase)*.16,cos(t*.85)*.28);
-  // Every mote fades in, drifts and fades out, then reappears at another nearby spot.
-  let cycle=t*.11+fract(phase*.37);let life=fract(cycle);let respawn=floor(cycle)+phase*17.;
-  let jump=(fract(sin(vec3f(respawn,respawn*1.37,respawn*2.11))*43758.55)-.5)*vec3f(3.,1.4,3.);
-  let fade=smoothstep(0.,.2,life)*(1.-smoothstep(.7,1.,life));
+  // Every mote lives 4-7 seconds: it fades in, drifts up a little and fades out, then
+  // reappears somewhere else, so the air keeps renewing instead of showing the same specks.
+  let rate=mix(.14,.25,fract(phase*5.31));let cycle=scene.options.z*scene.options.w*rate+fract(phase*.37);
+  let life=fract(cycle);let respawn=floor(cycle)+phase*17.;
+  let jump=(fract(sin(vec3f(respawn,respawn*1.37,respawn*2.11))*43758.55)-.5)*vec3f(6.,2.4,6.)+vec3f(0.,life*.45,0.);
+  let fade=smoothstep(0.,.25,life)*(1.-smoothstep(.55,1.,life));
   let right=normalize(vec3f(scene.vp[0].x,scene.vp[1].x,scene.vp[2].x));let up=normalize(vec3f(scene.vp[0].y,scene.vp[1].y,scene.vp[2].y));
   let size=.028+.022*fract(phase*13.71);var o:Out;
   o.world=mote.xyz+jump+drift+(right*uv.x+up*uv.y)*size;o.clip=scene.vp*vec4f(o.world,1.);
