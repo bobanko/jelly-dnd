@@ -14,6 +14,7 @@ import { playProceduralSound } from './game/sound-catalog.js';
 import * as JellySharedCamera from './camera/shared-camera.js';
 import * as LevelCamera from './camera/level-camera.js';
 import { createMenuScene } from './game/menu-scene.js';
+import { syncBeholderGlyphs } from './game/beholder-glyphs.js';
 import { TouchSticks } from './game/touch-sticks.js';
 import { menuOnly as JellyMenuOnly, progress as JellyProgress } from './runtime-context.js';
 import { createNet, newRoomCode, parseRoomCode, inviteLink } from './net/index.js';
@@ -1358,8 +1359,15 @@ function updateNetStatus() {
   document.querySelector('#win-wait').hidden = session.host;
   document.querySelector('#win .menu-items').hidden = !session.host;
 }
+let beholderGlyphs = new Map();
 function updatePlayerHints(dt) {
   updateSpawnMarks(dt);
+  beholderGlyphs = syncBeholderGlyphs(
+    document.querySelector('#player-hints'),
+    effects.particles,
+    project,
+    beholderGlyphs,
+  );
   if (net && JellyI18n) updateNetStatus();
   level.floorKeys = [];
   if (!playerHints.length) return;

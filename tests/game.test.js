@@ -93,6 +93,10 @@ async function game(options = {}) {
     './camera/shared-camera.js': SharedCamera,
     './camera/level-camera.js': LevelCamera,
     './game/menu-scene.js': menuSceneModule,
+    // Beholder glyphs are DOM nodes; the sandbox document only stubs lookups.
+    './game/beholder-glyphs.js': {
+      syncBeholderGlyphs: (layer, particles, project, nodes = new Map()) => nodes,
+    },
     './game/touch-sticks.js': TouchSticksModule,
     './i18n/i18n.js': { i18n: null },
     './runtime-context.js': { menuOnly: !!options.menuOnly, progress: null },

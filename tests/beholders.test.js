@@ -11,6 +11,7 @@ import { hashState } from '../src/net/state-hash.js';
 import demo from '../levels/beholder-guardians.json' with { type: 'json' };
 import { beholderBob, BEHOLDER_SIGHT_FADE, groupBeamColor } from '../src/world/beholders.js';
 import { effectsMethods } from '../src/renderer/effects.js';
+import { syncBeholderGlyphs } from '../src/game/beholder-glyphs.js';
 
 function scene(dx = 1, dz = 0) {
   const map = Levels.blank();
@@ -163,7 +164,7 @@ test('alerts stream while visible, change once to fading questions on loss and r
   assert.equal(reduced.particles[0].kind, 'question');
 });
 
-test('each guardian owns its punctuation; questions render from every camera angle and fade out', () => {
+test('each guardian owns its punctuation; marks are font glyphs that drift apart and fade out', () => {
   const { world } = scene(),
     fx = new Effects();
   world.beholders.push({ ...world.beholders[0], z: 4, id: 'second' });
@@ -185,21 +186,43 @@ test('each guardian owns its punctuation; questions render from every camera ang
       },
     },
   };
-  for (const view of [
-    [0, 0, 1],
-    [1, 0, 0],
-    [0, 1, 0],
-  ]) {
-    assert.ok(effectsMethods.effects.call(renderer, fx, view) > 0);
-    assert.ok(data.every(Number.isFinite));
+  // The GPU no longer draws punctuation strokes; the marks are DOM glyphs instead.
+  const marksOnly = { particles: fx.particles.filter((p) => p.beholder !== undefined), rings: [] };
+  assert.equal(effectsMethods.effects.call(renderer, marksOnly, [0, 0, 1]), 0);
+  const nodes = [],
+    layer = { append: (node) => nodes.push(node) };
+  globalThis.document = {
+    createElement: () => ({
+      style: { setProperty() {} },
+      setAttribute() {},
+      remove() {
+        nodes.splice(nodes.indexOf(this), 1);
+      },
+    }),
+  };
+  try {
+    const project = (x, y, z) => ({ x: x * 10, y: -y * 10, visible: true, scale: 100 });
+    let glyphs = syncBeholderGlyphs(layer, fx.particles, project);
+    assert.equal(nodes.length, fx.particles.length);
+    assert.deepEqual(
+      [...new Set(nodes.map((n) => n.textContent))].sort(),
+      ['!', '?'],
+      'alerts and questions are single font characters',
+    );
+    assert.equal(new Set(nodes.map((n) => n.style.left)).size, nodes.length, 'marks fan out');
+    const question = fx.particles.find((p) => p.kind === 'question'),
+      node = glyphs.get(question);
+    question.age = question.life * 0.3;
+    syncBeholderGlyphs(layer, fx.particles, project, glyphs);
+    const bright = Number(node.style.opacity);
+    question.age = question.life * 0.95;
+    syncBeholderGlyphs(layer, fx.particles, project, glyphs);
+    assert.ok(Number(node.style.opacity) < bright * 0.2, 'question opacity fades toward zero');
+    glyphs = syncBeholderGlyphs(layer, [], project, glyphs);
+    assert.equal(nodes.length, 0, 'finished marks leave no nodes behind');
+  } finally {
+    delete globalThis.document;
   }
-  const question = fx.particles.find((p) => p.kind === 'question');
-  const onlyQuestion = { particles: [question], rings: [] };
-  effectsMethods.effects.call(renderer, onlyQuestion, [0, 0, 1]);
-  const bright = data[10];
-  question.age = question.life * 0.8;
-  effectsMethods.effects.call(renderer, onlyQuestion, [0, 0, 1]);
-  assert.ok(data[10] < bright * 0.2, 'question opacity fades toward zero');
   const gpu = { beamData: new Float32Array(24 * 12), device: renderer.device };
   effectsMethods.updateBeams.call(gpu, { world });
   assert.equal(gpu.beamData[7], 0);

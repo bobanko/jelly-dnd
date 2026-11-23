@@ -12,6 +12,7 @@ import * as JellyLevelCatalog from '../levels/catalog.js';
 import * as LevelCamera from './camera/level-camera.js';
 import * as SharedCamera from './camera/shared-camera.js';
 import { editorI18n as JellyEditorI18n } from './editor/editor-i18n.js';
+import { syncBeholderGlyphs } from './game/beholder-glyphs.js';
 
 const L = JellyLevels,
   M = JellyEditorModel,
@@ -2395,6 +2396,7 @@ function rebuildPreview() {
   pickBounds = null;
   previewDirty = false;
 }
+let beholderGlyphs = new Map();
 function previewTick(t) {
   previewFrame = 0;
   if (!previewRenderer?.ready) return;
@@ -2432,6 +2434,14 @@ function previewTick(t) {
     dt,
   );
   drawSpatialOverlay();
+  const frame = screenFrame(),
+    r = $('viewport').getBoundingClientRect();
+  beholderGlyphs = syncBeholderGlyphs(
+    $('beholder-glyphs'),
+    startViewPreview ? [] : previewRuntime.effects.particles,
+    (x, y, z) => JellyGPU.projectPoint(frame, x, y, z, r.width, r.height),
+    beholderGlyphs,
+  );
   previewFrame = requestAnimationFrame(previewTick);
 }
 function panView(dx, dy, clientX, clientY) {
