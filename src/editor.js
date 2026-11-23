@@ -107,6 +107,9 @@ const plateGroupOptions = () =>
     .map((p) => [p.color, plateGroupNames[p.color] || p.color]);
 const cubeTool = (value) =>
   value === 'floor' || value === 'grate' || value === 'lava' || /^color-[0-4]$/.test(value);
+// The eraser removes either terrain voxels or the objects placed on them, never both at once.
+const terrainKeys = new Set(['blocks', 'tiles', 'walls', 'grates']);
+const eraseLayer = (key) => (key ? (terrainKeys.has(key) ? 'terrain' : 'objects') : null);
 const grateAxes = [
   ['x', '↔', 'Вдоль X'],
   ['z', '↕', 'Вдоль Z'],
@@ -1527,13 +1530,16 @@ function point(event) {
       ? { x: Math.round(hit.position[0]), y: layer, z: Math.round(hit.position[2]), hit }
       : null;
   }
-  const p = S.pick(
-    screenRay(event),
-    pickBounds,
-    null,
-    layer,
-    gesture?.tool === 'erase' ? null : (gesture?.planeY ?? null),
-  );
+  const brushErase = gesture?.tool === 'erase' && !gesture.rectangle,
+    p = S.pick(
+      screenRay(event),
+      brushErase && gesture.eraseLayer
+        ? pickBounds.filter((b) => eraseLayer(b.key) === gesture.eraseLayer)
+        : pickBounds,
+      null,
+      layer,
+      brushErase ? null : (gesture?.planeY ?? null),
+    );
   if (!p) return null;
   if (gesture?.tool === 'erase') return p;
   if (gesture) {
@@ -1594,18 +1600,46 @@ function inside(p) {
 function invalidate() {
   if (previewRenderer?.ready) drawSpatialOverlay();
 }
+// Objects in the area go first; terrain is only erased once no objects remain there.
+function eraseTargets(a, b, y, all = editorBoxes()) {
+  const seen = new Set(),
+    boxes = all.filter((box) => {
+      const id = box.key + ':' + box.index;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return (
+        Number.isInteger(box.index) &&
+        box.x >= Math.min(a.x, b.x) &&
+        box.x <= Math.max(a.x, b.x) &&
+        box.z >= Math.min(a.z, b.z) &&
+        box.z <= Math.max(a.z, b.z) &&
+        Math.abs((box.y ?? 0) - y) < 0.01
+      );
+    }),
+    objects = boxes.filter((box) => eraseLayer(box.key) === 'objects');
+  return objects.length ? objects : boxes;
+}
+function eraseBoxes(boxes) {
+  let removed = false;
+  // Descending indices keep the remaining indices valid while splicing.
+  for (const box of [...boxes].sort((p, q) => q.index - p.index))
+    removed = model.eraseObject(box.key, box.index) || removed;
+  if (removed) {
+    previewDirty = true;
+    pickBounds = null;
+    spatialCells = null;
+  }
+  return removed;
+}
 function paintCell(p, activeTool) {
   if (activeTool === 'erase') {
+    if (gesture && !gesture.eraseLayer) gesture.eraseLayer = eraseLayer(p.key);
     if (
       p.key &&
       Number.isInteger(p.index) &&
-      (!gesture?.eraseKey || p.key === gesture.eraseKey) &&
-      model.eraseObject(p.key, p.index)
-    ) {
-      previewDirty = true;
-      pickBounds = null;
-      spatialCells = null;
-    }
+      (!gesture?.eraseLayer || eraseLayer(p.key) === gesture.eraseLayer)
+    )
+      eraseBoxes([p]);
     selected = { x: p.x, y: p.y ?? 0, z: p.z };
     return;
   }
@@ -1655,7 +1689,9 @@ function finishGesture() {
     invalidate();
     return;
   }
-  if (gesture.rectangle && inside(hover))
+  if (gesture.rectangle && gesture.tool === 'erase') {
+    if (inside(hover)) eraseBoxes(eraseTargets(gesture.start, hover, gesture.blockY));
+  } else if (gesture.rectangle && inside(hover))
     for (let z = Math.min(gesture.start.z, hover.z); z <= Math.max(gesture.start.z, hover.z); z++)
       for (let x = Math.min(gesture.start.x, hover.x); x <= Math.max(gesture.start.x, hover.x); x++)
         paintCell({ x, z }, gesture.tool);
@@ -1715,19 +1751,21 @@ $('viewport').addEventListener('pointerdown', (event) => {
     return;
   }
   model.begin();
+  const rectangle =
+    document.querySelector('input[name="brush-shape"]:checked').value === 'rectangle' &&
+    (cubeTool(activeTool) || ['conveyor', 'erase'].includes(activeTool));
   gesture = {
     start: p,
     last: p,
     tool: activeTool,
-    eraseKey: activeTool === 'erase' ? p.key : null,
+    eraseLayer: null,
     face: p.face,
     blockY: p.y ?? Number($('brush-height').value),
-    planeY: p.hit?.position[1] ?? p.y,
+    // A rectangular erase stays on the clicked layer, even when it starts on a tall object.
+    planeY: rectangle && activeTool === 'erase' ? p.y : (p.hit?.position[1] ?? p.y),
     offsetX: p.hit ? p.x - Math.round(p.hit.position[0]) : 0,
     offsetZ: p.hit ? p.z - Math.round(p.hit.position[2]) : 0,
-    rectangle:
-      document.querySelector('input[name="brush-shape"]:checked').value === 'rectangle' &&
-      (cubeTool(activeTool) || ['conveyor'].includes(activeTool)),
+    rectangle,
   };
   if (!gesture.rectangle) paintCell(p, activeTool);
   $('viewport').setPointerCapture(event.pointerId);
@@ -1755,7 +1793,7 @@ $('viewport').addEventListener('pointermove', (event) => {
     return;
   }
   refreshHover();
-  if (gesture?.tool === 'erase') {
+  if (gesture?.tool === 'erase' && !gesture.rectangle) {
     if (inside(hover)) paintCell(hover, 'erase');
     gesture.last = hover;
     invalidate();
@@ -2008,8 +2046,25 @@ function drawSpatialOverlay() {
     isErase = active === 'erase',
     color = isErase ? '#f2a78b' : tools[active]?.color || '#ceecaa',
     fill = isErase ? '#ef8c732b' : color + '24';
-  if (isErase && hover.key) {
-    for (const box of editorBoxes().filter((b) => b.key === hover.key && b.index === hover.index)) {
+  const eraseRectangle = isErase
+    ? gesture
+      ? gesture.rectangle
+      : document.querySelector('input[name="brush-shape"]:checked').value === 'rectangle'
+    : false;
+  if (eraseRectangle || (isErase && hover.key)) {
+    const all = editorBoxes(),
+      start = gesture?.start || hover,
+      areaY = gesture ? gesture.blockY : (hover.y ?? layer),
+      targets = new Set(
+        eraseRectangle
+          ? eraseTargets(start, hover, areaY, all).map((b) => b.key + ':' + b.index)
+          : [hover.key + ':' + hover.index],
+      );
+    if (eraseRectangle)
+      for (let z = Math.min(start.z, hover.z); z <= Math.max(start.z, hover.z); z++)
+        for (let x = Math.min(start.x, hover.x); x <= Math.max(start.x, hover.x); x++)
+          square({ x, z }, areaY + 0.04, color, fill, true);
+    for (const box of all.filter((b) => targets.has(b.key + ':' + b.index))) {
       const [x, y, z] = box.min,
         [X, Y, Z] = box.max;
       for (const h of [y, Y])
@@ -2539,7 +2594,8 @@ addEventListener('keydown', (event) => {
   if (!event.repeat && event.code === 'KeyQ') turnCamera(-Math.PI / 4);
   if (!event.repeat && event.code === 'KeyE') turnCamera(Math.PI / 4);
   if (event.code === 'Delete' && selected) {
-    edit(() => model.erase(selected.x, selected.z, selected.y));
+    const targets = eraseTargets(selected, selected, selected.y ?? 0);
+    edit(() => eraseBoxes(targets));
   }
 });
 addEventListener('keyup', (event) => {
