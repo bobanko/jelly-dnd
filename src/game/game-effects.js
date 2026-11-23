@@ -74,6 +74,7 @@ class System {
     this.beholderActive = [];
     this.beholderTimers = [];
     this.beholderFan = [];
+    this.beholderAsleep = [];
     this.runeTimers = [];
     this.runeActive = [];
     // Per-player materialisation: hidden for `delay`, then grows from a point (visual only).
@@ -110,6 +111,7 @@ class System {
     this.beholderActive = [];
     this.beholderTimers = [];
     this.beholderFan = [];
+    this.beholderAsleep = [];
     this.runeTimers = [];
     this.runeActive = [];
   }
@@ -162,6 +164,25 @@ class System {
       });
     }
   }
+  beholderSnore(b, origin, index, world) {
+    const fan = ((this.beholderFan[index] ?? this.random()) + 0.618034) % 1,
+      source = [...world.plates, ...world.beholders][world.triggerIndex(b.sleep)];
+    this.beholderFan[index] = fan;
+    this.particles.push({
+      kind: 'snore',
+      beholder: index,
+      group: source?.color,
+      position: [b.x, origin[1] + 0.5, b.z],
+      velocity: [0, this.reducedMotion ? 0.12 : 0.3, 0],
+      // Zs drift off to one side, a little further each time, like a cartoon sleeper's.
+      offset: 0.12 + fan * 0.08,
+      spread: this.reducedMotion ? 0 : 0.22 + fan * 0.1,
+      size: 0.1 + fan * 0.07,
+      color: [0.82, 0.86, 1],
+      age: 0,
+      life: 1.9,
+    });
+  }
   stepBeholderAlerts(dt, world) {
     const beholders = world.beholders || [],
       beams = world.beholderBeams || [],
@@ -174,6 +195,26 @@ class System {
         detected = !!beam?.detected,
         wasActive = !!this.beholderActive[i],
         origin = beam?.from ?? world.beholderOrigin(b);
+      if (beam?.asleep) {
+        // Asleep: punctuation stops and a slow 'z' rises now and then, in the sleep group colour.
+        if (!this.beholderAsleep[i]) {
+          this.particles = this.particles.filter((p) => p.beholder !== i);
+          this.beholderTimers[i] = 0;
+        }
+        this.beholderAsleep[i] = true;
+        this.beholderActive[i] = false;
+        let remaining = (this.beholderTimers[i] ?? 0) - dt;
+        while (remaining <= 0) {
+          this.beholderSnore(b, origin, i, world);
+          remaining += this.reducedMotion ? 1.6 : 0.8;
+        }
+        this.beholderTimers[i] = remaining;
+        return;
+      }
+      if (this.beholderAsleep[i]) {
+        this.particles = this.particles.filter((p) => p.beholder !== i);
+        this.beholderAsleep[i] = false;
+      }
       if (detected !== wasActive) {
         // Switching attention removes the previous punctuation immediately.
         this.particles = this.particles.filter((p) => p.beholder !== i);
@@ -198,6 +239,7 @@ class System {
     this.beholderActive.length =
       this.beholderTimers.length =
       this.beholderFan.length =
+      this.beholderAsleep.length =
         beholders.length;
     this.particles = this.particles.slice(-MAX_PARTICLES);
   }

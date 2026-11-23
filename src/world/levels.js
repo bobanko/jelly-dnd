@@ -351,6 +351,8 @@ function read(input) {
       dz = number(p.dz, 1, -1, 1);
     if (!Number.isInteger(dx) || !Number.isInteger(dz) || Math.abs(dx) + Math.abs(dz) !== 1)
       fail('Бехольдер должен смотреть вдоль сетки.');
+    if (p.sleep !== undefined && typeof p.sleep !== 'string')
+      fail('Неверный триггер сна бехольдера.');
     return {
       id: id(p.id, `beholder-${i + 1}`),
       color: ['green', 'blue', 'red', 'violet', 'amber', 'dark'].includes(p.color)
@@ -358,6 +360,7 @@ function read(input) {
         : 'red',
       dx,
       dz,
+      ...(p.sleep ? { sleep: p.sleep } : {}),
     };
   });
   const triggers = [...map.plates, ...(map.beholders || [])];
@@ -373,7 +376,14 @@ function read(input) {
       ...(spectral ? { color: color ?? 1 } : {}),
     };
   });
-  list('lifts', (p) => ({ base: number(p.base, 0, -2, 12), top: number(p.top, 1, -2, 12) }));
+  list('lifts', (p) => {
+    if (p.plate !== undefined && typeof p.plate !== 'string') fail('Неверный триггер лифта.');
+    return {
+      base: number(p.base, 0, -2, 12),
+      top: number(p.top, 1, -2, 12),
+      ...(p.plate ? { plate: p.plate } : {}),
+    };
+  });
   list('spikes', (p) => {
     if (p.face !== undefined && !['top', 'north', 'east', 'south', 'west'].includes(p.face))
       fail('Неизвестная сторона крепления шипов.');
@@ -553,8 +563,16 @@ function issues(map) {
       )
     )
       result.push(`Шипы ${s.x}, ${s.z}: связанная кнопка не найдена.`);
-  for (const l of map.lifts)
+  const triggerFound = (ref) =>
+    [...map.plates, ...(map.beholders || [])].some((p) => p.id === ref || p.color === ref);
+  for (const l of map.lifts) {
     if (l.top <= l.base) result.push(`Верх лифта ${l.x}, ${l.z} должен быть выше основания.`);
+    if (l.plate && !triggerFound(l.plate))
+      result.push(`Лифт ${l.x}, ${l.z}: связанная кнопка не найдена.`);
+  }
+  for (const b of map.beholders || [])
+    if (b.sleep && !triggerFound(b.sleep))
+      result.push(`Бехольдер ${b.x}, ${b.z}: триггер сна не найден.`);
   const features = [
     'plates',
     'lifts',

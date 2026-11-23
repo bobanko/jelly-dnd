@@ -102,6 +102,23 @@ const plateGroupNames = {
 const triggerSources = () => [...model.map.plates, ...model.map.beholders];
 const plateGroup = (value) => triggerSources().find((p) => p.id === value)?.color || value;
 const plateGroupValue = plateGroup;
+const triggerColors = {
+  green: colors[0],
+  blue: colors[1],
+  red: colors[2],
+  violet: colors[3],
+  amber: '#edb65b',
+  dark: '#777e78',
+};
+// Swatches for an optional trigger group: `none` first, then each group present on the map,
+// plus a marker when the referenced button no longer exists.
+const triggerGroupChoices = (value, none) => [
+  ['', none, '#d4dbe5'],
+  ...plateGroupOptions().map(([v, name]) => [v, name, triggerColors[v]]),
+  ...(value && !triggerSources().some((b) => b.id === value || b.color === value)
+    ? [[value, 'Кнопка удалена', '#777e78']]
+    : []),
+];
 const plateGroupOptions = () =>
   triggerSources()
     .filter((p, i, all) => all.findIndex((q) => q.color === p.color) === i)
@@ -1060,10 +1077,22 @@ function renderProperties() {
           ['-1,0', '←', 'Запад'],
         ],
       );
+      colorRadios(
+        card,
+        'Сон',
+        plateGroupValue(p.sleep) || '',
+        triggerGroupChoices(p.sleep, 'Не спит'),
+        (v) =>
+          edit((map) => {
+            if (v) map.beholders[index].sleep = v;
+            else delete map.beholders[index].sleep;
+          }),
+        'sleep-' + card.dataset.object,
+      );
       card.append(
         element(
           'p',
-          'Активирует группу, пока живая желейка пересекает луч. Стены и ящики перекрывают взгляд.',
+          'Активирует группу, пока живая желейка пересекает луч. Стены и ящики перекрывают взгляд. Пока активна группа сна, бехольдер спит и не смотрит; глазки на стебельках — её цвет.',
           'empty-state',
         ),
       );
@@ -1086,7 +1115,7 @@ function renderProperties() {
       card.append(
         element(
           'p',
-          `Группа: ${plateGroupNames[p.color]} · триггеров: ${[...model.map.bridges, ...model.map.spikes, ...model.map.drones.filter((d) => d.beamMode?.startsWith('trigger-'))].filter((b) => b.plate && plateGroup(b.plate) === p.color).length}`,
+          `Группа: ${plateGroupNames[p.color]} · триггеров: ${[...model.map.bridges, ...model.map.spikes, ...model.map.lifts, ...model.map.drones.filter((d) => d.beamMode?.startsWith('trigger-'))].filter((b) => b.plate && plateGroup(b.plate) === p.color).length + model.map.beholders.filter((b) => b.sleep && plateGroup(b.sleep) === p.color).length}`,
           'empty-state',
         ),
       );
@@ -1129,6 +1158,18 @@ function renderProperties() {
         }),
       );
       field(card, 'Верхний уровень', p.top, { min: -2, max: 12 }, (v) => set('top', v));
+      colorRadios(
+        card,
+        'Срабатывание',
+        plateGroupValue(p.plate) || '',
+        triggerGroupChoices(p.plate, 'При заходе'),
+        (v) =>
+          edit((map) => {
+            if (v) map.lifts[index].plate = v;
+            else delete map.lifts[index].plate;
+          }),
+        'trigger-' + card.dataset.object,
+      );
     }
     if (key === 'spikes') {
       colorRadios(card, 'Цвет шипов', p.color ?? '', spikeColors, (v) =>
@@ -1166,14 +1207,6 @@ function renderProperties() {
           }
         },
       );
-      const triggerColors = {
-        green: colors[0],
-        blue: colors[1],
-        red: colors[2],
-        violet: colors[3],
-        amber: '#edb65b',
-        dark: '#777e78',
-      };
       colorRadios(
         card,
         'Группа кнопок',
@@ -2105,10 +2138,17 @@ function drawSpatialOverlay() {
     for (const b of [
       ...model.map.bridges,
       ...model.map.spikes,
+      ...model.map.lifts,
       ...model.map.drones.filter((d) => d.beamMode?.startsWith('trigger-')),
     ])
       for (const p of triggerSources().filter((p) => b.plate && p.color === plateGroup(b.plate)))
         line(p, b, '#d4e9a88a');
+    // What puts a beholder to sleep: a cooler line in the sleep group's colour.
+    for (const b of model.map.beholders)
+      for (const p of triggerSources().filter(
+        (p) => p !== b && b.sleep && p.color === plateGroup(b.sleep),
+      ))
+        line(p, b, (triggerColors[p.color] || '#b9c8f0') + '8a');
     for (const color of L.portalColors) {
       const chain = model.map.portals.filter((p) => p.color === color.id);
       chain.forEach((p, i) => {

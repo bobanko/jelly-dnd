@@ -260,7 +260,12 @@ export class Model {
             ? { color: existing.color }
             : {}),
       });
-    if (key === 'lifts') Object.assign(p, { base: y, top: existing?.top ?? Math.min(12, y + 1) });
+    if (key === 'lifts')
+      Object.assign(p, {
+        base: y,
+        top: existing?.top ?? Math.min(12, y + 1),
+        ...(existing?.plate ? { plate: existing.plate } : {}),
+      });
     if (key === 'spikes') p.offset = existing?.offset || 0;
     if (key === 'conveyors')
       Object.assign(p, { dx: options.dx ?? 0, dz: options.dz ?? 1, speed: options.speed ?? 0.85 });

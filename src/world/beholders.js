@@ -81,11 +81,22 @@ export function install(World) {
         color: groupBeamColor[b.color] ?? 2,
       };
     },
+    // A beholder bound to a sleep group closes its eyes while that group is active: no gaze,
+    // no detection. Resolving that group may reach other beholders; `asleep` breaks cycles.
+    beholderAsleep(b, bodies = this.bodies || [], asleep = new Set()) {
+      if (!b.sleep) return false;
+      asleep.add(b);
+      const result = this.active(this.triggerIndex(b.sleep), bodies, new Map(), asleep);
+      asleep.delete(b);
+      return result;
+    },
     traceBeholders(bodies = this.bodies || [], soft = this.soft) {
-      return this.beholders.map((b, i) => ({
-        ...this.beholderSight(b, bodies, soft),
-        beholder: i,
-      }));
+      return this.beholders.map((b, i) => {
+        const sight = this.beholderSight(b, bodies, soft);
+        return this.beholderAsleep(b, bodies)
+          ? { ...sight, beholder: i, asleep: true, detected: false, hit: -1 }
+          : { ...sight, beholder: i };
+      });
     },
   });
 }

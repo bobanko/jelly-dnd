@@ -1,7 +1,13 @@
-// A beholder's '!' and '?' are DOM glyphs drawn like the marks over a blocked spawn
+// A beholder's '!', '?' and sleeping 'z' are DOM glyphs drawn like the marks over a blocked spawn
 // (`.spawn-glyph`): one solid font character with an ink outline, not a GPU stroke figure.
 // game-effects still simulates them as particles; this keeps one node per particle.
-const isMark = (p) => p.beholder !== undefined && (p.kind === 'alert' || p.kind === 'question');
+import { beamColors } from '../renderer/geometry/mobs.js';
+import { groupBeamColor } from '../world/beholders.js';
+
+const glyphs = { alert: '!', question: '?', snore: 'z' };
+const isMark = (p) => p.beholder !== undefined && glyphs[p.kind];
+// A sleeping beholder's Zs take the colour of the group that keeps it asleep.
+const tint = (p) => (p.group && beamColors[groupBeamColor[p.group]]) || p.color;
 const css = (color) => `rgb(${color.map((v) => Math.round(Math.min(1, v) * 255)).join(' ')})`;
 export function syncBeholderGlyphs(layer, particles, project, nodes = new Map()) {
   const seen = new Set();
@@ -12,9 +18,9 @@ export function syncBeholderGlyphs(layer, particles, project, nodes = new Map())
     if (!node) {
       node = document.createElement('span');
       node.className = 'spawn-glyph beholder-glyph';
-      node.textContent = p.kind === 'alert' ? '!' : '?';
+      node.textContent = glyphs[p.kind];
       node.setAttribute('aria-hidden', 'true');
-      node.style.setProperty('--glyph-color', css(p.color));
+      node.style.setProperty('--glyph-color', css(tint(p)));
       // The fan side doubles as a stable tilt, so a glyph never wobbles between frames.
       node.style.setProperty('--tilt', ((p.offset || 0) * 40).toFixed(0) + 'deg');
       layer.append(node);

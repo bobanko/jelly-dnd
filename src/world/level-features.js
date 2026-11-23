@@ -433,13 +433,16 @@ function install(World) {
     },
     // `sight` memoises beholder raycasts for callers that test many triggers against
     // one unchanged world state (one pass over bridges, spikes or drones).
-    active(i, bodies, sight = new Map()) {
+    // `asleep` passes beholders whose sleep is being resolved, so a beholder that sleeps on
+    // a group it feeds (directly or through others) cannot recurse: it counts as not seeing.
+    active(i, bodies, sight = new Map(), asleep = new Set()) {
       const sources = [...this.plates, ...this.beholders],
         plate = sources[i];
       if (!plate) return false;
       return sources.some((candidate) => {
         if (candidate !== plate && (!plate.color || candidate.color !== plate.color)) return false;
         if (this.beholders.includes(candidate)) {
+          if (asleep.has(candidate) || this.beholderAsleep(candidate, bodies, asleep)) return false;
           if (!sight.has(candidate))
             sight.set(candidate, this.beholderSight(candidate, bodies).detected);
           return sight.get(candidate);
@@ -724,11 +727,17 @@ function install(World) {
         )
           p.portalLock = null;
       });
+      const sight = new Map();
       for (const lift of this.lifts) {
         const riders = players.filter(
           (p) => alive(p) && near(p, lift, 0.36) && Math.abs((p.y || 0) - lift.height) < 0.18,
         );
-        if (riders.length) {
+        // A lift bound to a trigger group follows it like a bridge; otherwise riding calls it.
+        if (lift.plate)
+          lift.target = this.active(this.triggerIndex(lift.plate), players, sight)
+            ? lift.top
+            : lift.base || 0;
+        else if (riders.length) {
           lift.emptyTime = 0;
           lift.occupiedTime = (lift.occupiedTime || 0) + dt;
           if (lift.occupiedTime > 0.16) lift.target = lift.top;

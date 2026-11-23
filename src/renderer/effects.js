@@ -29,8 +29,8 @@ export const effectsMethods = {
     for (const item of items) {
       // Wisp sparks wait unseen at the entrance until their turn to leave.
       if (item.kind === 'wisp' && item.age < item.lag) continue;
-      // Beholder punctuation is drawn as DOM glyphs (see game/beholder-glyphs.js).
-      if (item.kind === 'alert' || item.kind === 'question') continue;
+      // Beholder punctuation and sleep Zs are drawn as DOM glyphs (see game/beholder-glyphs.js).
+      if (item.kind === 'alert' || item.kind === 'question' || item.kind === 'snore') continue;
       const t = item.age / item.life,
         fade =
           item.kind === 'bone'
@@ -286,7 +286,8 @@ export const effectsMethods = {
           const drone = level.world.drones?.[b.drone];
           return !drone || level.world.droneBeamEnabled(drone, undefined, sight);
         }),
-        ...(level.world.beholderBeams || []),
+        // A sleeping beholder's eyes are shut: no gaze.
+        ...(level.world.beholderBeams || []).filter((b) => !b.asleep),
       ]
         .filter((b) => Math.hypot(...b.to.map((v, k) => v - b.from[k])) > 0.001)
         .slice(0, 24);

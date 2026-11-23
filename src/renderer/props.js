@@ -46,6 +46,10 @@ const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 export const propsMethods = {
   buildProps(level, players) {
+    // Beam palette index of the trigger group a reference (button id or group colour) names.
+    const triggers = [...level.world.plates, ...(level.world.beholders || [])],
+      groupColor = (ref) =>
+        groupBeamColor[triggers.find((p) => p.id === ref || p.color === ref)?.color];
     const pieces = [],
       crystals = [],
       bone = [0.88, 0.84, 0.65],
@@ -112,9 +116,13 @@ export const propsMethods = {
     }
     const beholders = new Map();
     for (let i = 0; i < (level.world.beholders || []).length; i++) {
-      const color = groupBeamColor[level.world.beholders[i].color] ?? 2;
-      if (!beholders.has(color)) beholders.set(color, beholderGeometry(beamColors[color]));
-      append('beholder', i, beholders.get(color));
+      const b = level.world.beholders[i],
+        color = groupBeamColor[b.color] ?? 2,
+        sleep = (b.sleep && groupColor(b.sleep)) ?? color,
+        key = color + ':' + sleep;
+      if (!beholders.has(key))
+        beholders.set(key, beholderGeometry(beamColors[color], beamColors[sleep]));
+      append('beholder', i, beholders.get(key));
     }
     const shield = shieldGeometry(),
       heldShield = shield.slice();
@@ -191,9 +199,14 @@ export const propsMethods = {
         box(mesh, [dx, 0.017, 0], [0.085, 0.04, 0.93], [0.4, 0.285, 0.13], 0.01, 12, 2);
       for (const dz of [-0.4, 0.4])
         box(mesh, [0, 0.017, dz], [0.93, 0.04, 0.085], [0.4, 0.285, 0.13], 0.01, 12, 2);
+      // A lift bound to a trigger group shows it in glowing corner studs; others are brass.
+      const plate = level.world.lifts[i].plate,
+        group = plate ? groupColor(plate) : undefined;
       for (const dx of [-0.4, 0.4])
         for (const dz of [-0.4, 0.4])
-          sphere(mesh, [dx, 0.044, dz], [0.026, 0.014, 0.026], [0.65, 0.49, 0.26], 12);
+          if (group === undefined)
+            sphere(mesh, [dx, 0.044, dz], [0.026, 0.014, 0.026], [0.65, 0.49, 0.26], 12);
+          else sphere(mesh, [dx, 0.046, dz], [0.05, 0.022, 0.05], beamColors[group], 33);
       for (const sign of [-1, 1]) {
         rod(
           mesh,
@@ -252,7 +265,8 @@ export const propsMethods = {
       level.world.spikes.length,
       level.plates.length,
       level.world.archers.length,
-      (level.world.beholders || []).map((b) => b.color).join('.'),
+      (level.world.beholders || []).map((b) => b.color + '/' + (b.sleep || '')).join('.'),
+      level.world.lifts.map((l) => l.plate || '').join('.'),
       level.world.pickups.length,
       (level.world.drones || []).map((d) => d.color).join('.'),
     ].join(',');
@@ -282,15 +296,19 @@ export const propsMethods = {
     (level.world.beholders || []).forEach((b, i) => {
       const state = (this.beholderAnimation.states[i] ??= {
           awake: 0,
+          sleep: 0,
           detected: false,
           wakeAge: 1,
         }),
+        asleep = !!level.world.beholderBeams?.[i]?.asleep,
         detected = !!level.world.beholderBeams?.[i]?.detected,
         elapsed = Math.min(Math.max(0, dt), 0.1),
         target = detected ? 1 : 0;
       state.wakeAge = detected && !state.detected ? 0 : state.wakeAge + elapsed;
       state.detected = detected;
       state.awake += (target - state.awake) * (1 - Math.exp(-elapsed * (detected ? 12 : 3)));
+      // Lids close over about half a second and open a little faster.
+      state.sleep += ((asleep ? 1 : 0) - state.sleep) * (1 - Math.exp(-elapsed * (asleep ? 5 : 8)));
     });
     const instances = this.propInstances,
       c = Math.cos(angle),
@@ -516,7 +534,11 @@ export const propsMethods = {
       instances[o + 15] = stringPull;
       // Attribute 8: x is how much of a materialisation is left (0 once fully there).
       instances[o + 16] = appearing;
-      instances[o + 17] = piece.kind === 'beholder' ? this.beholderAnimation.states[i].awake : 0;
+      // Beholders: positive is how awake (alerted) the eye is, negative how far its lids are shut.
+      instances[o + 17] =
+        piece.kind === 'beholder'
+          ? this.beholderAnimation.states[i].awake - this.beholderAnimation.states[i].sleep
+          : 0;
       instances[o + 18] = piece.kind === 'beholder' ? motionTime + x * 0.71 + z * 1.13 : 0;
       instances[o + 19] = piece.kind === 'beholder' ? (beholderMotion ? 2 : 1) : 0;
       const draw = { first: piece.first, count: piece.count, instance };

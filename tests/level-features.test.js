@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import Levels from '../src/world/levels.js';
 import { World } from '../src/world/physics.js';
+import * as Physics from '../src/world/physics.js';
+import * as Soft from '../src/world/soft-body.js';
 import { System } from '../src/world/soft-body.js';
 import { bridgePose } from '../src/world/level-features.js';
 import { colliderLines } from '../src/renderer/geometry/surfaces.js';
@@ -646,4 +649,37 @@ test('releasing the button retracts an occupied bridge and the crossing jelly fa
   const events = g.step([], 180);
   assert.ok(events.some((e) => e.type === 'fall' && e.player === 1));
   assert.equal(g.world.bridges[0].progress, 0);
+});
+
+test('a lift bound to a trigger group follows it; an unbound lift is called by riding it', () => {
+  const map = Levels.blank();
+  map.size = 8;
+  for (let x = 0; x < 5; x++) map.blocks.push({ x, y: 0, z: 0 });
+  map.plates = [{ x: 0, y: 0, z: 0, id: 'call', color: 'amber' }];
+  map.lifts = [
+    { x: 2, z: 0, base: 0, top: 2, plate: 'amber' },
+    { x: 4, z: 0, base: 0, top: 1 },
+  ];
+  const parsed = Levels.read(JSON.parse(JSON.stringify(map)));
+  assert.equal(parsed.lifts[0].plate, 'amber');
+  assert.equal(parsed.lifts[1].plate, undefined);
+  const { world } = Levels.instantiate(parsed, Physics, Soft),
+    soft = { translate() {}, get: () => ({}) },
+    run = (bodies, seconds) => {
+      for (let t = 0; t < seconds; t += 0.05) world.beforeFeatures(bodies, soft, 0.05);
+    };
+  // Standing on the bound lift does not move it.
+  run([{ x: 2, y: 0, z: 0, state: 'alive' }], 2);
+  assert.equal(world.lifts[0].height, 0);
+  // Pressing the amber button raises it, releasing lowers it.
+  run([{ x: 0, y: 0, z: 0, state: 'alive' }], 3);
+  assert.equal(world.lifts[0].height, 2);
+  assert.equal(world.lifts[1].height, 0);
+  run([], 3);
+  assert.equal(world.lifts[0].height, 0);
+  // The unbound lift still rises under a rider.
+  run([{ x: 4, y: 0, z: 0, state: 'alive' }], 0.5);
+  assert.ok(world.lifts[1].height > 0);
+  map.lifts[0].plate = 'missing';
+  assert.ok(Levels.issues(Levels.read(map)).some((m) => m.includes('Лифт 2, 0')));
 });

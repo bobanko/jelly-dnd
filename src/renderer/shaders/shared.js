@@ -40,9 +40,10 @@ export const shared = `
  @vertex fn propVS(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) color:vec3f,@location(3) material:vec3f,@location(4) place:vec4f,@location(5) row0:vec4f,@location(6) row1:vec4f,@location(7) row2:vec4f,@location(8) extra:vec4f)->Out{
   var q=p;var m=n;
   if(extra.w>1.5){
-   let t=extra.z;let awake=extra.y;let radius=length(q.xy);let stalk=smoothstep(.28,.5,radius);
+   // extra.y: above zero how alerted the beholder is, below zero how far its lids are shut.
+   let t=extra.z;let awake=max(extra.y,0.);let drowse=1.-.7*max(-extra.y,0.);let radius=length(q.xy);let stalk=smoothstep(.28,.5,radius);
    let phase=atan2(q.y,q.x)*2.;
-   let sway=(sin(t*.9+phase)*.035*(1.-awake)+sin(t*15.+phase)*.12*awake)*stalk;
+   let sway=(sin(t*.9+phase)*.035*(1.-awake)*drowse+sin(t*15.+phase)*.12*awake)*stalk;
    let c=cos(sway);let s=sin(sway);
    q=vec3f(q.x*c-q.y*s,q.x*s+q.y*c,q.z);m=vec3f(m.x*c-m.y*s,m.x*s+m.y*c,m.z);
    let breath=1.+sin(t*.8)*.012+awake*.07;
@@ -52,9 +53,14 @@ export const shared = `
   if(row1.w!=0.){let c=cos(row1.w);let s=sin(row1.w);q=vec3f(q.x*c-q.y*s,q.x*s+q.y*c,q.z);m=vec3f(m.x*c-m.y*s,m.x*s+m.y*c,m.z);}
   q.z-=row2.w*max(0.,1.-abs(q.y-.57)/.38);
   let position=place.xyz+vec3f(dot(row0.xyz,q),dot(row1.xyz,q),dot(row2.xyz,q))*place.w;
-  var tint=color;
-  if(extra.w>.5&&material.x>32.5&&material.x<33.5){tint*=1.+extra.y*(.65+select(0.,.1*sin(extra.z*12.),extra.w>1.5));}
-  var o=solid(position,vec3f(dot(row0.xyz,m),dot(row1.xyz,m),dot(row2.xyz,m)),tint,material);
+  var tint=color;var surface=material;
+  if(extra.w>.5&&material.x>32.5&&material.x<33.5){tint*=1.+max(extra.y,0.)*(.65+select(0.,.1*sin(extra.z*12.),extra.w>1.5));}
+  // A sleeping beholder's eyes (glowing 33, dark 1) dim into hide-coloured lids, then become hide.
+  let sleep=select(0.,max(-extra.y,0.),extra.w>.5);
+  if(sleep>0.&&((material.x>32.5&&material.x<33.5)||(material.x>.5&&material.x<1.5))){
+   tint=mix(tint,vec3f(.3,.18,.15),smoothstep(0.,.6,sleep));if(sleep>.6){surface.x=14.;}
+  }
+  var o=solid(position,vec3f(dot(row0.xyz,m),dot(row1.xyz,m),dot(row2.xyz,m)),tint,surface);
   // local.y is free for props: what is left of a materialisation (see solidFS).
   o.local.y=extra.x;return o;
  }

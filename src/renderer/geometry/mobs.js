@@ -16,12 +16,12 @@ export const BUBBLES = 7,
   BUBBLE_SPACING = 0.51 / BUBBLES;
 // One classic guardian, facing local +Z. The body reuses the stone atlas;
 // the eye and stalks use the existing glossy and emissive materials.
-// The eyes glow in the colour of the trigger group the beholder belongs to.
-export function beholderGeometry(eye = beamColors[2]) {
+// The main eye glows in the colour of the group the beholder triggers; the stalk eyes in
+// the colour of the group that puts it to sleep (the same colour when it never sleeps).
+export function beholderGeometry(eye = beamColors[2], stalkEye = eye) {
   const mesh = [],
     hide = [0.32, 0.19, 0.16],
-    dark = [0.055, 0.026, 0.032],
-    glint = eye.map((v) => 0.5 + v * 0.5);
+    dark = [0.055, 0.026, 0.032];
   sphere(mesh, [0, 0, 0], [0.35, 0.34, 0.31], hide, 14, null, lowSphere);
   // Flat triangle normals make the silhouette read like the faceted concept art.
   for (let i = 0; i < mesh.length; i += 36) {
@@ -36,7 +36,7 @@ export function beholderGeometry(eye = beamColors[2]) {
       );
     for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) mesh[i + j * 12 + 3 + k] = n[k];
   }
-  const eyeball = (p, r) => {
+  const eyeball = (p, r, eye) => {
     sphere(mesh, p, [r, r * 0.92, r * 0.68], dark, 1, null, lowSphere);
     // Eye light is steady; unlike flame material 4, it never jitters the vertices.
     sphere(mesh, [p[0], p[1], p[2] + r * 0.37], [r * 0.8, r * 0.72, r * 0.42], eye, 33);
@@ -45,7 +45,7 @@ export function beholderGeometry(eye = beamColors[2]) {
       mesh,
       [p[0] - r * 0.23, p[1] + r * 0.28, p[2] + r * 0.74],
       [r * 0.12, r * 0.12, r * 0.05],
-      glint,
+      eye.map((v) => 0.5 + v * 0.5),
       33,
     );
   };
@@ -57,9 +57,9 @@ export function beholderGeometry(eye = beamColors[2]) {
     rod(mesh, start, joint, 0.052, hide, 14);
     rod(mesh, joint, tip, 0.043, hide, 14);
     sphere(mesh, tip, [0.086, 0.086, 0.08], hide, 14, null, lowSphere);
-    eyeball([tip[0], tip[1], tip[2] + 0.05], 0.058);
+    eyeball([tip[0], tip[1], tip[2] + 0.05], 0.058, stalkEye);
   }
-  eyeball([0, 0, 0.255], 0.225);
+  eyeball([0, 0, 0.255], 0.225, eye);
   // A heavy angular brow frames the large slit eye.
   rod(mesh, [-0.23, 0.07, 0.29], [0, 0.21, 0.295], 0.055, hide, 14);
   rod(mesh, [0, 0.21, 0.295], [0.23, 0.07, 0.29], 0.055, hide, 14);

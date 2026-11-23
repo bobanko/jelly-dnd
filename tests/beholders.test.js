@@ -375,3 +375,58 @@ test('the gaze takes the colour of the beholder trigger group', () => {
   }
   assert.equal(groupBeamColor.red, 2);
 });
+
+test('a beholder sleeps while its sleep group is active: no gaze, no trigger, rising Zs', () => {
+  const map = Levels.blank();
+  map.size = 9;
+  for (let x = -2; x < 9; x++) for (let z = -2; z < 4; z++) map.blocks.push({ x, y: 0, z });
+  map.plates = [{ x: 0, y: 0, z: 2, id: 'snooze', color: 'red' }];
+  map.beholders = [{ x: 0, y: 0, z: 0, id: 'watcher', color: 'green', dx: 1, dz: 0, sleep: 'red' }];
+  const parsed = Levels.read(JSON.parse(JSON.stringify(map)));
+  assert.equal(parsed.beholders[0].sleep, 'red');
+  assert.deepEqual(
+    Levels.issues(parsed).filter((m) => m.includes('сна')),
+    [],
+  );
+  const { world } = Levels.instantiate(parsed, Physics, Soft);
+  world.soft = null;
+  const seen = { x: 3, y: 0, z: 0, state: 'alive', slot: 0 },
+    sleeper = { x: 0, y: 0, z: 2, state: 'alive', slot: 1 },
+    green = world.triggerIndex('green');
+  assert.equal(world.active(green, [seen]), true);
+  assert.equal(world.active(green, [seen, sleeper]), false, 'asleep, it triggers nothing');
+  const beams = world.traceBeholders([seen, sleeper]);
+  assert.equal(beams[0].asleep, true);
+  assert.equal(beams[0].detected, false);
+  const fx = new Effects();
+  world.beholderBeams = beams;
+  fx.step(0.01, world);
+  fx.step(1, world);
+  const zs = fx.particles.filter((p) => p.beholder === 0);
+  assert.ok(zs.length >= 1 && zs.every((p) => p.kind === 'snore' && p.group === 'red'));
+  // Waking clears the Zs and the eye reacts again.
+  world.beholderBeams = world.traceBeholders([seen]);
+  fx.step(0.01, world);
+  assert.ok(fx.particles.filter((p) => p.beholder === 0).every((p) => p.kind === 'alert'));
+});
+
+test('beholders that sleep on each other resolve without recursion', () => {
+  const map = Levels.blank();
+  map.size = 9;
+  for (let x = -2; x < 9; x++) for (let z = -2; z < 6; z++) map.blocks.push({ x, y: 0, z });
+  map.beholders = [
+    { x: 0, y: 0, z: 0, id: 'a', color: 'green', dx: 1, dz: 0, sleep: 'blue' },
+    { x: 0, y: 0, z: 4, id: 'b', color: 'blue', dx: 1, dz: 0, sleep: 'green' },
+    // Sleeps on the group it feeds itself.
+    { x: 0, y: 0, z: 2, id: 'c', color: 'red', dx: 1, dz: 0, sleep: 'red' },
+  ];
+  const { world } = Levels.instantiate(Levels.read(map), Physics, Soft);
+  world.soft = null;
+  const p = { x: 3, y: 0, z: 0, state: 'alive', slot: 0 },
+    q = { x: 3, y: 0, z: 2, state: 'alive', slot: 1 };
+  // A sees p, so green is on and B sleeps; B cannot then put A to sleep.
+  assert.equal(world.active(world.triggerIndex('green'), [p, q]), true);
+  assert.equal(world.beholderAsleep(world.beholders[1], [p, q]), true);
+  assert.equal(world.beholderAsleep(world.beholders[0], [p, q]), false);
+  assert.equal(world.active(world.triggerIndex('red'), [p, q]), true);
+});
