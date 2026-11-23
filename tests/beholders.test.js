@@ -9,7 +9,7 @@ import { System as Effects } from '../src/game/game-effects.js';
 import { beholderGeometry } from '../src/renderer/geometry/mobs.js';
 import { hashState } from '../src/net/state-hash.js';
 import demo from '../levels/beholder-guardians.json' with { type: 'json' };
-import { beholderBob, BEHOLDER_SIGHT_FADE } from '../src/world/beholders.js';
+import { beholderBob, BEHOLDER_SIGHT_FADE, groupBeamColor } from '../src/world/beholders.js';
 import { effectsMethods } from '../src/renderer/effects.js';
 
 function scene(dx = 1, dz = 0) {
@@ -342,4 +342,13 @@ test('simulation is deterministic and snapshot/reset clears derived sight withou
   const mesh = beholderGeometry();
   assert.ok(mesh.length > 0 && mesh.length % 36 === 0);
   assert.ok(mesh.every(Number.isFinite));
+});
+
+test('the gaze takes the colour of the beholder trigger group', () => {
+  for (const [group, color] of Object.entries(groupBeamColor)) {
+    const { world } = scene();
+    world.beholders[0].color = group;
+    assert.equal(world.beholderSight(world.beholders[0], []).color, color);
+  }
+  assert.equal(groupBeamColor.red, 2);
 });

@@ -8,17 +8,20 @@ export const beamColors = [
   [1, 0.065, 0.035],
   [0.72, 0.12, 1],
   [1, 0.68, 0.035],
+  // Stone ("dark") trigger group: a pale, cold light.
+  [0.62, 0.72, 0.78],
 ];
 // Bubbles rise through a .51-unit column inside each jelly and wrap around.
 export const BUBBLES = 7,
   BUBBLE_SPACING = 0.51 / BUBBLES;
 // One classic guardian, facing local +Z. The body reuses the stone atlas;
 // the eye and stalks use the existing glossy and emissive materials.
-export function beholderGeometry() {
+// The eyes glow in the colour of the trigger group the beholder belongs to.
+export function beholderGeometry(eye = beamColors[2]) {
   const mesh = [],
     hide = [0.32, 0.19, 0.16],
     dark = [0.055, 0.026, 0.032],
-    eye = [0.95, 0.12, 0.045];
+    glint = eye.map((v) => 0.5 + v * 0.5);
   sphere(mesh, [0, 0, 0], [0.35, 0.34, 0.31], hide, 14, null, lowSphere);
   // Flat triangle normals make the silhouette read like the faceted concept art.
   for (let i = 0; i < mesh.length; i += 36) {
@@ -42,7 +45,7 @@ export function beholderGeometry() {
       mesh,
       [p[0] - r * 0.23, p[1] + r * 0.28, p[2] + r * 0.74],
       [r * 0.12, r * 0.12, r * 0.05],
-      [1, 0.74, 0.44],
+      glint,
       33,
     );
   };

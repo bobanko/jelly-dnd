@@ -1,3 +1,4 @@
+import { groupBeamColor } from '../world/beholders.js';
 import Levels from '../world/levels.js';
 import { box, lowSphere, sphere, rod } from './mesh.js';
 import { barrelGeometry, crateGeometry, largeCrateGeometry } from './geometry/wood.js';
@@ -109,9 +110,11 @@ export const propsMethods = {
       append('drone', i, geometry.mesh);
       crystals.push(geometry.crystal);
     }
-    if (level.world.beholders?.length) {
-      const beholder = beholderGeometry();
-      for (let i = 0; i < level.world.beholders.length; i++) append('beholder', i, beholder);
+    const beholders = new Map();
+    for (let i = 0; i < (level.world.beholders || []).length; i++) {
+      const color = groupBeamColor[level.world.beholders[i].color] ?? 2;
+      if (!beholders.has(color)) beholders.set(color, beholderGeometry(beamColors[color]));
+      append('beholder', i, beholders.get(color));
     }
     const shield = shieldGeometry(),
       heldShield = shield.slice();
@@ -249,7 +252,7 @@ export const propsMethods = {
       level.world.spikes.length,
       level.plates.length,
       level.world.archers.length,
-      (level.world.beholders || []).length,
+      (level.world.beholders || []).map((b) => b.color).join('.'),
       level.world.pickups.length,
       (level.world.drones || []).map((d) => d.color).join('.'),
     ].join(',');

@@ -1,5 +1,8 @@
 import { segmentBox, bodyBox } from './combat.js';
 
+// Beam palette indices (renderer/geometry/mobs.js beamColors) per trigger group.
+export const groupBeamColor = { green: 0, blue: 1, red: 2, violet: 3, amber: 4, dark: 5 };
+
 // A slow ping-pong with zero velocity and acceleration at both turning points.
 // Pure arithmetic keeps the hovering eye and its trigger ray identical in lockstep.
 export function beholderBob(b, time = 0) {
@@ -75,7 +78,7 @@ export function install(World) {
         dashed: true,
         // The unobstructed length; the renderer fades the last BEHOLDER_SIGHT_FADE cells of it.
         reach,
-        color: 2,
+        color: groupBeamColor[b.color] ?? 2,
       };
     },
     traceBeholders(bodies = this.bodies || [], soft = this.soft) {
