@@ -490,7 +490,7 @@ test('a sweat drop runs down a jelly face that faces the camera', () => {
   assert.equal(reduced.particles.length, 0);
 });
 
-test('energy blocks, spectral bridges and moving bound lifts shed runes; stepping on rings out', () => {
+test('energy blocks, spectral bridges and moving bound lifts shed runes, without step rings', () => {
   const map = Levels.blank();
   for (let x = 0; x < 6; x++) map.blocks.push({ x, y: 0, z: 0 });
   map.blocks.push({ x: 1, y: 1, z: 0, color: 3 });
@@ -508,9 +508,7 @@ test('energy blocks, spectral bridges and moving bound lifts shed runes; steppin
   assert.ok(glyphs.has(3) && glyphs.has(1), [...glyphs].join(','));
   const jelly = { x: 3, y: 0, z: 1, slot: 0, state: 'alive' };
   fx.step(0.01, world, [], [jelly]);
-  assert.equal(fx.rings.length, 1, 'stepping onto the spectral bridge rings out once');
-  fx.step(0.01, world, [], [jelly]);
-  assert.equal(fx.rings.length, 1);
+  assert.equal(fx.rings.length, 0, 'stepping onto a spectral bridge sends out no ring');
   const calm = new System({ reducedMotion: true });
   for (let t = 0; t < 2; t += 0.05) calm.step(0.05, world, [], [jelly]);
   assert.equal(calm.runes.length, 0, 'reduced motion keeps the mechanisms still');

@@ -568,7 +568,7 @@ class System {
   }
   // Magic on the mechanisms: energy blocks and spectral bridges shed their colour's runes,
   // bound lifts their group's while moving; a jelly passing a matching energy block sparkles,
-  // and stepping onto a spectral bridge or a lift sends out a ring. Visual only.
+  // and stepping onto a lift puffs dust off its deck. Visual only.
   stepMechanismMagic(dt, world, players = []) {
     if (this.reducedMotion) return;
     const sources = [];
@@ -656,40 +656,25 @@ class System {
           life: 0.5 + this.random() * 0.3,
         });
       }
-      const bridge = (world.bridges || []).find(
-          (b) =>
-            b.color !== undefined &&
-            b.x === x &&
-            b.z === z &&
-            (b.progress ?? 1) > 0.9 &&
-            Math.abs(y - (b.y || 0)) < 0.15,
-        ),
-        lift = (world.lifts || []).find(
+      const lift = (world.lifts || []).find(
           (l) => l.x === x && l.z === z && Math.abs(y - l.height) < 0.18,
         ),
-        on = bridge ? `b${bridge.x},${bridge.z}` : lift ? `l${lift.x},${lift.z}` : null;
-      if (on && on !== this.standing[i]) {
-        // Stepping on: a ring in the bridge's colour, or warm dust off the lift deck.
-        const center = [x, (bridge ? bridge.y || 0 : lift.height) + 0.04, z];
-        if (bridge) this.rings.push({ center, color: runeColors[bridge.color], age: 0, life: 0.6 });
+        on = lift ? `${lift.x},${lift.z}` : null;
+      if (on && on !== this.standing[i])
+        // Stepping on a lift: warm dust puffs off the deck.
         for (let k = 0; k < 8; k++) {
           const a = (k / 8) * Math.PI * 2 + this.random() * 0.4;
           this.particles.push({
-            kind: bridge ? 'magic' : 'dust',
-            position: [
-              center[0] + Math.cos(a) * 0.42,
-              center[1] + 0.03,
-              center[2] + Math.sin(a) * 0.42,
-            ],
-            velocity: [Math.cos(a) * 0.5, bridge ? 0.5 : 0.15, Math.sin(a) * 0.5],
-            size: bridge ? 0.02 : 0.05,
+            kind: 'dust',
+            position: [x + Math.cos(a) * 0.42, lift.height + 0.07, z + Math.sin(a) * 0.42],
+            velocity: [Math.cos(a) * 0.5, 0.15, Math.sin(a) * 0.5],
+            size: 0.05,
             phase: a,
-            color: bridge ? runeColors[bridge.color] : [0.55, 0.45, 0.32],
+            color: [0.55, 0.45, 0.32],
             age: 0,
-            life: bridge ? 0.6 : 0.7,
+            life: 0.7,
           });
         }
-      }
       this.standing[i] = on;
     });
     this.particles = this.particles.slice(-MAX_PARTICLES);
