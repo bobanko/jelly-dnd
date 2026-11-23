@@ -229,3 +229,70 @@ test('a client paces itself: waits when dry, trims a thick cushion, replays a ba
   assert.equal(pace(2, 9), 3);
   assert.equal(pace(2, 500), 500);
 });
+
+test('lobby colour picks: each machine takes free colours, the rest are dealt round-robin', () => {
+  const network = new MemoryNetwork(),
+    host = machine(network, 'host', { host: true, level: FOUR_PLAYERS }),
+    guest = machine(network, 'guest', { latency: 20, level: FOUR_PLAYERS }),
+    third = machine(network, 'third', { latency: 30, level: FOUR_PLAYERS });
+  run(network, [host, guest, third], 30);
+  const slots = host.session.slots;
+  assert.deepEqual(host.session.owners, [0, 1, 2, 0], 'nobody picked: round-robin as before');
+  // The guest picks the last colour; the host the first.
+  guest.session.claim(slots[3], true);
+  host.session.claim(slots[0], true);
+  run(network, [host, guest, third], 30);
+  assert.equal(host.session.claimedBy(slots[3]), 1);
+  assert.equal(guest.session.claimedBy(slots[0]), 0, 'guests learn the picks too');
+  // Unpicked colours go to the machine that picked nothing.
+  assert.deepEqual(host.session.owners, [0, 2, 2, 1]);
+  assert.deepEqual(third.session.owners, [0, 2, 2, 1]);
+  // A colour somebody else picked cannot be taken from them.
+  third.session.claim(slots[3], true);
+  run(network, [host, guest, third], 30);
+  assert.equal(host.session.claimedBy(slots[3]), 1);
+  // Giving it back frees it for the next machine.
+  guest.session.claim(slots[3], false);
+  run(network, [host, guest, third], 30);
+  third.session.claim(slots[3], true);
+  run(network, [host, guest, third], 30);
+  assert.equal(guest.session.claimedBy(slots[3]), 2);
+  assert.deepEqual(guest.session.owners, [0, 1, 1, 2], 'the guest now drives the unpicked rest');
+  assertInSync(host, guest, 1);
+});
+
+test('picked colours survive a new level load through the host', () => {
+  const network = new MemoryNetwork(),
+    host = machine(network, 'host', { host: true, level: FOUR_PLAYERS }),
+    guest = machine(network, 'guest', { latency: 20, level: FOUR_PLAYERS });
+  run(network, [host, guest], 20);
+  guest.session.claim(host.session.slots[1], true);
+  run(network, [host, guest], 20);
+  // The next level: the host restores its remembered peers and picks (see net.remember).
+  const again = new Session({
+    host: true,
+    id: 'host',
+    transport: { send() {} },
+    playerCount: 4,
+    slots: host.session.slots,
+    peers: host.session.peerIds,
+    claims: host.session.claims,
+    now: network.now,
+  });
+  assert.equal(again.claimedBy(host.session.slots[1]), 1);
+  assert.equal(again.owners[1], 1);
+});
+
+test('a pick of a colour the level lacks does not leave its machine without a jelly', () => {
+  const session = new Session({
+    host: true,
+    id: 'host',
+    transport: { send() {} },
+    playerCount: 2,
+    slots: [1, 2],
+    peers: ['guest'],
+    claims: { 0: 'host', 3: 'guest' },
+    now: () => 0,
+  });
+  assert.deepEqual(session.owners, [0, 1]);
+});

@@ -136,13 +136,15 @@ export async function loadLevels({
       const params = new URLSearchParams(location.search);
       const levelParam = params.get('level');
       const extraMatch = /^extra-(\d+)$/.exec(levelParam || '');
-      const isExtra = !!extraMatch;
+      const isExtra = !!extraMatch,
+        isLobby = levelParam === 'lobby';
       const extraSelected = extraMatch ? Number(extraMatch[1]) : 0;
       let selected = Number(levelParam) || 1;
       // A guest in a network room follows the host, whatever its own progress.
       const guest = params.has('room') && params.get('host') !== '1';
       if (
         !isExtra &&
+        !isLobby &&
         !guest &&
         params.get('level') !== 'editor' &&
         params.has('level') &&
@@ -152,7 +154,9 @@ export async function loadLevels({
         selected = 1;
         history.replaceState(null, '', '?level=1');
       }
-      if (isExtra) {
+      if (isLobby) {
+        if (!catalog.lobby) throw Error('Unknown level: lobby');
+      } else if (isExtra) {
         if (!extraFiles[extraSelected - 1]) throw Error('Unknown level: extra-' + extraSelected);
       } else {
         if (!catalog.standard[selected - 1]) throw Error('Unknown level: ' + selected);
@@ -173,10 +177,17 @@ export async function loadLevels({
           if (errors.length) throw Error(file + ': ' + errors.join('\n'));
           maps['extra-' + (index + 1)] = map;
         }),
+        // The lobby has no finishes on purpose: it only needs to parse.
+        catalog.lobby &&
+          (async () => {
+            if (!/^[a-z0-9-]+\.json$/i.test(catalog.lobby)) throw Error('Invalid level file');
+            maps.lobby = Levels.read(await readJSON('levels/' + catalog.lobby));
+          })(),
       ]);
       configureMaps(maps);
       if ($overlay && !menuOnly) {
-        if (isExtra) {
+        if (isLobby) $title.textContent = Levels.displayName(maps.lobby, i18n?.language);
+        else if (isExtra) {
           $title.textContent =
             `E${String(extraSelected).padStart(2, '0')}. ` +
             Levels.displayName(maps['extra-' + extraSelected], i18n?.language);

@@ -19,11 +19,16 @@ const sign = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);
 
 export class Session {
   // peers: machine ids in joining order, remembered by the host across level loads.
-  constructor({ host, id, transport, playerCount, level = '', peers = [], now }) {
+  // slots: the colour slot of every player. claims (host): colour slot -> machine id, the
+  // colours players picked in the lobby; they hold across level loads.
+  constructor({ host, id, transport, playerCount, level = '', peers = [], slots, claims, now }) {
     this.host = host;
     this.id = id;
     this.transport = transport;
     this.playerCount = playerCount;
+    this.slots = slots ?? Array.from({ length: playerCount }, (_, i) => i);
+    this.claims = { ...claims };
+    this.claimed = {}; // colour slot -> machine index, as the host last dealt
     this.level = level;
     this.now = now ?? (() => performance.now());
     this.tick = 0; // ticks handed to the game since the level (re)started
@@ -91,11 +96,43 @@ export class Session {
     return this.lagging.has(this.owners[player]);
   }
 
-  // Players are dealt round-robin to machines in joining order.
+  // A claimed colour goes to the machine that picked it. The rest are dealt round-robin, in
+  // joining order, to machines that picked none of this level's colours (to everybody when all
+  // of them did). Picks of colours this level lacks are kept for later levels.
   assign() {
-    this.owners = Array.from({ length: this.playerCount }, (_, i) => i % this.peers.length);
-    this.pending.push({ type: 'owners', owners: this.owners });
+    const indexOf = (id) => this.peers.findIndex((peer) => peer.id === id);
+    this.claimed = {};
+    for (const slot of this.slots)
+      if (indexOf(this.claims[slot]) >= 0) this.claimed[slot] = indexOf(this.claims[slot]);
+    const picking = new Set(Object.values(this.claimed)),
+      idle = this.peers.map((_, index) => index).filter((index) => !picking.has(index)),
+      pool = idle.length ? idle : this.peers.map((_, index) => index);
+    let dealt = 0;
+    this.owners = this.slots.map((slot) => this.claimed[slot] ?? pool[dealt++ % pool.length]);
+    this.pending.push({ type: 'owners', owners: this.owners, claims: this.claimed });
     this.onroster?.();
+  }
+  // The machine that picked colour `slot`, or -1.
+  claimedBy(slot) {
+    return this.claimed[slot] ?? -1;
+  }
+  // Pick (take) or give back a colour for this machine. A colour another machine picked
+  // stays theirs; a guest asks the host, which deals anew.
+  claim(slot, take) {
+    if (this.host) return this.claimFor(0, slot, take);
+    if (this.ready) this.transport.send({ type: 'claim', slot, take: Boolean(take) });
+  }
+  claimFor(index, slot, take) {
+    if (!this.slots.includes(slot)) return;
+    const id = this.peers[index].id,
+      holder = this.claims[slot];
+    if (take) {
+      if (holder !== undefined && holder !== id && this.peers.some((peer) => peer.id === holder))
+        return;
+      this.claims[slot] = id;
+    } else if (holder === id) delete this.claims[slot];
+    else return;
+    this.assign();
   }
   // What this machine's players hold now: one { x, z } per player; other machines' are ignored.
   setIntent(inputs) {
@@ -229,6 +266,7 @@ export class Session {
       // The host dealt them itself (assign) and may have dealt again since this order.
       if (this.host) return items.push({ command });
       this.owners = command.owners;
+      this.claimed = command.claims ?? {};
       this.sent = ''; // tell the host afresh what this machine's players hold
     } else if (command.type === 'lag') this.lagging = new Set(command.peers);
     else if (command.type === 'restart') {
@@ -269,6 +307,7 @@ export class Session {
       this.run = message.run;
       this.me = message.me;
       this.owners = message.owners;
+      this.claimed = message.claims ?? {};
       this.lagging = new Set(message.lagging);
       this.epoch = message.epoch;
       this.next = message.next;
@@ -319,6 +358,7 @@ export class Session {
           run: this.run,
           me: index,
           owners: this.owners,
+          claims: this.claimed,
           lagging: [...this.lagging],
           epoch: this.epoch,
           log: this.log.map((entry) => ({ ...entry })),
@@ -337,7 +377,8 @@ export class Session {
       peer.inputs = message.q;
       for (const [player, x, z] of message.i)
         if (this.owners[player] === index) this.current[player] = { x: sign(x), z: sign(z) };
-    } else if (message.type === 'ack')
+    } else if (message.type === 'claim') this.claimFor(index, Number(message.slot), message.take);
+    else if (message.type === 'ack')
       this.transport.send({ type: 'pong', sent: message.sent }, from);
     else if (message.type === 'ask') {
       if (this.now() - (peer.lastAsk ?? -Infinity) < ASK_EVERY) return;

@@ -151,6 +151,8 @@ function configureMaps(maps) {
     } else if (Number.isInteger(Number(id))) {
       const file = campaign.standard[Number(id) - 1];
       if (file) mapsByFile.set(file, copy(map));
+    } else if (id === 'lobby' && campaign.lobby) {
+      mapsByFile.set(campaign.lobby, copy(map));
     } else {
       mapsByFile.set(id, copy(map));
     }
@@ -169,6 +171,12 @@ function extraLevel(id) {
   if (!file) throw Error('Unknown extra level: ' + id);
   const data = mapsByFile.get(file);
   if (!data) throw Error('Level has not been loaded: extra-' + id);
+  return copy(data);
+}
+// The network lobby (see levels/catalog.js): a room without finishes, opened as level=lobby.
+function lobbyLevel() {
+  const data = campaign.lobby && mapsByFile.get(campaign.lobby);
+  if (!data) throw Error('Lobby has not been loaded');
   return copy(data);
 }
 function displayName(map, language = 'en') {
@@ -769,6 +777,7 @@ function instantiate(map, Physics, Soft) {
   };
 }
 function forGame(storage, search = '') {
+  if (/(?:^|[?&])level=lobby(?:&|$)/.test(search)) return read(lobbyLevel());
   const extra = /(?:^|[?&])level=extra-(\d+)(?:&|$)/.exec(search);
   if (extra) return read(extraLevel(Number(extra[1])));
   const standard = /(?:^|[?&])level=(\d+)(?:&|$)/.exec(search);
@@ -811,6 +820,7 @@ const api = {
   },
   standardLevel,
   extraLevel,
+  lobbyLevel,
   displayName,
 };
 export default api;
@@ -835,6 +845,7 @@ export {
   droneOrigin,
   standardLevel,
   extraLevel,
+  lobbyLevel,
   displayName,
   configureMaps,
 };

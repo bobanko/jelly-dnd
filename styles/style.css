@@ -2613,3 +2613,128 @@ body:has(#win:not([hidden])) #run-skulls {
 #scene {
   touch-action: none;
 }
+
+/* Network lobby: who drives which jelly, colour picks and hotseat keys (see updateLobby). */
+#lobby {
+  position: fixed;
+  right: 3%;
+  top: 84px;
+  z-index: 5;
+  width: min(330px, 92vw);
+  padding: 14px 16px;
+  border: 1px solid #bc995d3d;
+  border-top: 2px solid #c8a66b;
+  border-radius: 6px;
+  background: #141718d9;
+  box-shadow: 0 8px 30px #0006;
+  color: #d8ccb4;
+}
+#lobby[hidden],
+.menu-open #lobby,
+.level-won #lobby {
+  display: none;
+}
+#lobby h2 {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: 24px;
+  font-weight: 400;
+  color: #f2e4c4;
+}
+.lobby-room {
+  margin: 2px 0 10px;
+  color: #b48c4e;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+#lobby-slots {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lobby-slot {
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: #ffffff08;
+}
+.lobby-slot.mine {
+  background: #d4b16b14;
+  box-shadow: inset 2px 0 #c8a66b;
+}
+.lobby-slot .stat-icon svg {
+  width: 30px;
+  height: 32px;
+  display: block;
+}
+.lobby-owner {
+  font-size: 14px;
+}
+.lobby-owner small {
+  margin-left: 6px;
+  color: #b48c4e;
+  font-size: 11px;
+}
+.lobby-slot button {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.lobby-seats {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+  color: #a99a7f;
+}
+.lobby-seats legend {
+  float: left;
+  margin-right: 4px;
+  padding: 0;
+}
+.lobby-seats label {
+  display: flex;
+  gap: 2px;
+  padding: 3px 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.lobby-seats label:has(input:checked) {
+  border-color: #c8a66b;
+  background: #d4b16b1f;
+}
+.lobby-seats input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.lobby-seats label:has(input:focus-visible) {
+  outline: 2px solid #c8a66b;
+}
+.lobby-seats kbd {
+  min-width: 18px;
+  padding: 1px 4px;
+  font-size: 11px;
+  text-align: center;
+}
+.lobby-next {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid #c8a66b55;
+  font-size: 12px;
+  color: #a99a7f;
+}
+.lobby-next kbd {
+  padding: 1px 5px;
+}

@@ -46,17 +46,23 @@ export function inviteLink(room, search = globalThis.location?.search || '') {
 }
 
 // Returns null when the address asks for no room.
-export function createNet(search, playerCount, level) {
+// slots: the colour slot of every player of the level.
+export function createNet(search, playerCount, level, slots) {
   const room = param(search, 'room');
   if (!room || typeof BroadcastChannel !== 'function' || !globalThis.location) return null;
   const host = param(search, 'host') === '1',
     ping = Number(param(search, 'ping')) || 0,
     // Kept for the tab's lifetime, so a reloaded page returns as the same machine.
     id = stored('jelly-dnd.net.id', () => Math.random().toString(36).slice(2, 10)),
-    peersKey = 'jelly-dnd.net.peers.' + room;
-  let peers = [];
+    peersKey = 'jelly-dnd.net.peers.' + room,
+    claimsKey = 'jelly-dnd.net.claims.' + room;
+  let peers = [],
+    claims = {};
   try {
-    if (host) peers = JSON.parse(sessionStorage.getItem(peersKey) || '[]');
+    if (host) {
+      peers = JSON.parse(sessionStorage.getItem(peersKey) || '[]');
+      claims = JSON.parse(sessionStorage.getItem(claimsKey) || '{}');
+    }
   } catch {}
   const choice = param(search, 'relay'),
     relay =
@@ -69,7 +75,7 @@ export function createNet(search, playerCount, level) {
       relay ? wsTransport(relay, room, id, host) : localTransport(room, id, host),
       ping,
     ),
-    session = new Session({ host, id, transport, playerCount, level, peers });
+    session = new Session({ host, id, transport, playerCount, level, peers, slots, claims });
   return {
     session,
     transport,
@@ -87,10 +93,14 @@ export function createNet(search, playerCount, level) {
       );
     },
     invite: inviteLink(room, search),
-    // The host keeps the joining order across level loads: everybody keeps their jelly.
+    // The host keeps the joining order and the picked colours across level loads: everybody
+    // keeps their jelly.
     remember() {
       try {
-        if (host) sessionStorage.setItem(peersKey, JSON.stringify(session.peerIds));
+        if (host) {
+          sessionStorage.setItem(peersKey, JSON.stringify(session.peerIds));
+          sessionStorage.setItem(claimsKey, JSON.stringify(session.claims));
+        }
       } catch {}
     },
   };

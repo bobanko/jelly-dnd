@@ -112,7 +112,12 @@ const { start, players, crates, bodies, plates, goals, bridges, floor, world, so
 const net =
   menuOnly || mapError || /(?:^|[?&])level=editor(?:&|$)/.test(globalThis.location?.search || '')
     ? null
-    : createNet(globalThis.location?.search || '', players.length, levelKey());
+    : createNet(
+        globalThis.location?.search || '',
+        players.length,
+        levelKey(),
+        players.map((p, i) => p.slot ?? i),
+      );
 const gameAudio = new GameAudio(() => (audio ??= new AudioContext()));
 const spikeSounds = new SpikeSounds();
 const mechanismSounds = new MechanismSounds();
@@ -169,8 +174,49 @@ const keySets = {
 // Assign controls by the active roster's order, independently of character colour. In network
 // play the roster is the jellies this machine drives; the others have no keys here.
 let controlOwners, movementKeys;
+// Hotseat seats: seat 0 is WASD, 1 the arrows, 2 IJKL, 3 TFGH, 4 the numpad (two jellies share
+// them as WASD+TFGH and arrows+IJKL+numpad). This machine's jellies take seats in the order
+// of their colours here, picked in the lobby; others keep the roster order after them.
+const SEAT_KEY = 'jelly-dnd.controls.seats';
+function readSeats() {
+  try {
+    const seats = JSON.parse(globalThis.localStorage?.getItem(SEAT_KEY) || '[]');
+    return Array.isArray(seats) ? seats.filter(Number.isInteger) : [];
+  } catch {
+    return [];
+  }
+}
+// Puts colour `slot` on `seat` among this machine's jellies, swapping with whoever sat there.
+function chooseSeat(slot, seat) {
+  const order = localJellies().map((i) => players[i].slot ?? i),
+    from = order.indexOf(slot);
+  if (from < 0 || seat < 0 || seat >= order.length || from === seat) return;
+  [order[from], order[seat]] = [order[seat], order[from]];
+  try {
+    globalThis.localStorage?.setItem(
+      SEAT_KEY,
+      JSON.stringify([...order, ...readSeats().filter((s) => !order.includes(s))]),
+    );
+  } catch {}
+  heldKeys.clear();
+  downKeys.clear();
+  assignControls();
+  touchSticks?.refresh();
+  if (JellyI18n) createPlayerHints();
+}
+function localJellies() {
+  const seats = readSeats(),
+    rank = (i) => {
+      const at = seats.indexOf(players[i].slot ?? i);
+      return at < 0 ? seats.length + i : at;
+    };
+  return players
+    .map((_, i) => i)
+    .filter((i) => !net || net.session.owns(i))
+    .sort((a, b) => rank(a) - rank(b));
+}
 function assignControls() {
-  const local = players.map((_, i) => i).filter((i) => !net || net.session.owns(i));
+  const local = localJellies();
   controlOwners =
     local.length === 1
       ? [0, 0, 0, 0, 0].map(() => local[0])
@@ -834,8 +880,118 @@ function openNetLevel(key) {
 // The host dealt the jellies out anew: this machine's keys and hints follow. Keys already
 // held survive when its own jellies stay the same (somebody else joined or is lagging).
 let netLocalPlayers = '';
+// Lobby panel: one row per colour with who drives it, a take/release button for picking it,
+// and for this machine's jellies (when it drives several) which keys move which.
+const SEAT_KEYS = [
+  ['W', 'A', 'S', 'D'],
+  ['↑', '←', '↓', '→'],
+  ['I', 'J', 'K', 'L'],
+  ['T', 'F', 'G', 'H'],
+  ['8', '4', '5', '6'],
+];
+const SEAT_NAMES = ['WASD', 'lobbyArrows', 'IJKL', 'TFGH', 'Numpad'];
+function updateLobby() {
+  const panel = document.querySelector('#lobby');
+  panel.hidden = !inLobby() || !JellyI18n;
+  if (panel.hidden) return;
+  const session = net?.session,
+    me = session ? session.me : 0,
+    local = localJellies(),
+    list = document.querySelector('#lobby-slots');
+  document.querySelector('#lobby-room').textContent = net?.room ?? '—';
+  list.replaceChildren(
+    ...players.map((p, i) => {
+      const slot = p.slot ?? i,
+        owner = session ? session.owners[i] : 0,
+        picked = session ? session.claimedBy(slot) : -1,
+        mine = !session || owner === me,
+        row = document.createElement('li'),
+        who = document.createElement('span');
+      row.className = 'lobby-slot' + (mine ? ' mine' : '');
+      row.dataset.slot = String(slot);
+      const icon = statIcon('jelly', slot);
+      icon.setAttribute('role', 'img');
+      icon.setAttribute('aria-label', JellyLevels.characters[slot]?.name ?? String(slot));
+      icon.removeAttribute('aria-hidden');
+      who.className = 'lobby-owner';
+      who.textContent =
+        owner === undefined || owner < 0
+          ? tr('lobbyFree')
+          : owner === me
+            ? tr('lobbyYou')
+            : owner === 0
+              ? tr('lobbyHost')
+              : tr('lobbyPlayer') + ' ' + (owner + 1);
+      if (picked >= 0) {
+        const mark = document.createElement('small');
+        mark.textContent = tr('lobbyPicked');
+        who.append(mark);
+      }
+      row.append(icon, who);
+      if (session) {
+        // A colour somebody else picked is theirs; any other can be taken.
+        const action = picked === me ? 'release' : picked < 0 ? 'take' : null;
+        if (action) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.dataset.lobby = action;
+          button.textContent = tr(action === 'take' ? 'lobbyTake' : 'lobbyRelease');
+          button.onclick = () => {
+            session.claim(slot, action === 'take');
+            button.blur();
+          };
+          row.append(button);
+        } else row.append(document.createElement('span'));
+      } else row.append(document.createElement('span'));
+      // Several jellies here: pick which keys each one takes.
+      const seat = local.indexOf(i);
+      if (seat >= 0 && local.length > 1) {
+        const seats = document.createElement('fieldset'),
+          legend = document.createElement('legend');
+        seats.className = 'lobby-seats';
+        legend.textContent = tr('lobbyMove');
+        seats.append(legend);
+        for (let k = 0; k < Math.min(local.length, SEAT_KEYS.length); k++) {
+          const label = document.createElement('label'),
+            input = document.createElement('input');
+          input.type = 'radio';
+          input.name = 'lobby-seat-' + slot;
+          input.value = String(k);
+          input.checked = k === seat;
+          input.setAttribute(
+            'aria-label',
+            SEAT_NAMES[k].startsWith('lobby') ? tr(SEAT_NAMES[k]) : SEAT_NAMES[k],
+          );
+          // Focus leaves the panel, so the new keys move the jelly straight away.
+          input.onchange = () => {
+            chooseSeat(slot, k);
+            updateLobby();
+            document.activeElement?.blur?.();
+          };
+          label.append(input);
+          for (const key of SEAT_KEYS[k]) {
+            const kbd = document.createElement('kbd');
+            kbd.textContent = key;
+            label.append(kbd);
+          }
+          seats.append(label);
+        }
+        row.append(seats);
+      }
+      return row;
+    }),
+  );
+  // The host moves everybody on from the pause menu's level list; a guest waits.
+  const next = document.querySelector('#lobby-next');
+  if (!session || session.host) {
+    const key = document.createElement('kbd');
+    key.textContent = 'Esc';
+    next.replaceChildren(key, ' ' + tr('helpMenu') + ' → ' + tr('lobbyHostNext'));
+  } else next.textContent = tr('lobbyGuestNext');
+}
 function netRosterChanged() {
   net.remember();
+  updateLobby();
   const local = players.map((_, i) => net.session.owns(i)).join();
   if (local === netLocalPlayers) return;
   netLocalPlayers = local;
@@ -1759,6 +1915,7 @@ addEventListener('pageshow', (e) => {
   if (e.persisted && leaving) globalThis.location.reload();
 });
 function levelTitle(id) {
+  if (id === 'lobby') return JellyLevels.displayName(JellyLevels.lobbyLevel(), JellyI18n?.language);
   if (typeof id === 'string' && id.startsWith('extra-')) {
     const extraNum = Number(id.slice(6));
     return (
@@ -2048,9 +2205,15 @@ function refreshLanguage() {
   updateLevelLocks();
   updateUI();
   if (won && JellyI18n) refreshWin();
+  if (JellyI18n) updateLobby();
+}
+// The network lobby (levels/lobby.json): no finishes, no campaign progress.
+function inLobby() {
+  return /(?:^|[?&])level=lobby(?:&|$)/.test(globalThis.location?.search || '');
 }
 function currentStandardLevel() {
   if (globalThis.location?.search?.includes('level=editor')) return 0;
+  if (inLobby()) return 0;
   if (/(?:^|[?&])level=extra-\d+(?:&|$)/.test(globalThis.location?.search || '')) return 0;
   const match = /(?:^|[?&])level=(\d+)(?:&|$)/.exec(globalThis.location?.search || '');
   return match ? Number(match[1]) : 1;
@@ -2060,6 +2223,7 @@ function currentExtraLevel() {
   return match ? Number(match[1]) : 0;
 }
 function levelKey() {
+  if (inLobby()) return 'lobby';
   const extraId = currentExtraLevel();
   return extraId ? 'extra-' + extraId : String(currentStandardLevel());
 }
@@ -2430,6 +2594,7 @@ function setMenu(open) {
 }
 if (JellyI18n) {
   createPlayerHints();
+  updateLobby();
   if (!menuOnly) createTouchSticks();
   updateRunSkulls();
   document.querySelector('#win-next').onclick = () => {
@@ -2478,7 +2643,14 @@ if (JellyI18n) {
     } catch {
       hostingRoom ??= newRoomCode();
     }
-    showMenuScreen('levels');
+    // Everybody gathers in the lobby first; the host picks the level from there.
+    navigate(
+      '?level=lobby&play=1&room=' +
+        hostingRoom +
+        '&host=1' +
+        (/(?:^|[?&])(relay=\w+)/.exec(location.search)?.[1].replace(/^/, '&') ?? ''),
+      levelTitle('lobby'),
+    );
   };
   document.querySelector('#copy-invite').onclick = copyInvite;
   document.querySelector('#net-join-form').onsubmit = (e) => {

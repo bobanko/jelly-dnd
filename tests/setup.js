@@ -22,5 +22,6 @@ configureMaps(
   Object.fromEntries([
     ...catalog.standard.map((file, index) => [index + 1, readLevelFile(file)]),
     ...extraFiles.map((file, index) => [`extra-${index + 1}`, readLevelFile(file)]),
+    ...(catalog.lobby ? [['lobby', readLevelFile(catalog.lobby)]] : []),
   ]),
 );

@@ -59,6 +59,12 @@
     </div>
     <main>
       <div id="player-hints" aria-hidden="true"></div>
+      <section id="lobby" hidden aria-labelledby="lobby-title">
+        <h2 id="lobby-title" data-t="lobbyTitle"></h2>
+        <p class="lobby-room"><span data-t="netRoom"></span> <b id="lobby-room"></b></p>
+        <ul id="lobby-slots"></ul>
+        <p id="lobby-next" class="lobby-next"></p>
+      </section>
       <div id="status" class="sr-only" role="status" aria-live="polite"></div>
       <div id="net-wait" hidden role="dialog" aria-labelledby="net-wait-title">
         <div class="net-wait-panel">

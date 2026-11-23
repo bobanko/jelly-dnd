@@ -1,6 +1,8 @@
 // Campaign order. Map files remain JSON.
 const catalog = {
   version: 1,
+  // The network lobby: a small room where everybody gathers and picks a colour.
+  lobby: 'lobby.json',
   standard: [
     '01-first-steps.json',
     '02-helping-hands.json',
@@ -41,4 +43,4 @@ const catalog = {
     },
   ],
 };
-export const { version, standard, extra } = catalog;
+export const { version, lobby, standard, extra } = catalog;

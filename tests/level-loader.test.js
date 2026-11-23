@@ -92,7 +92,11 @@ test('module loader publishes validated campaign maps before launching the menu'
   const result = await boot();
   assert.deepEqual(result.entries, ['game.js']);
   assert.equal(result.menuOnly, true);
-  assert.equal(Object.keys(result.maps).length, catalog.standard.length + extraCount);
+  // The campaign, the extra maps and the network lobby (not listed among the levels).
+  assert.equal(
+    Object.keys(result.maps).length,
+    catalog.standard.length + extraCount + (catalog.lobby ? 1 : 0),
+  );
   assert.equal(result.maps[1].name, Levels.standardLevel(1).name);
   assert.equal(
     result.elements['#menu-levels .level-list'].children.length,

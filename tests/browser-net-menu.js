@@ -1,5 +1,5 @@
-// The online menu: creating a room and picking its first level, the invite link, joining by a
-// typed code, the guest's wait for its host, and the pause menu of a network game.
+// The online menu: creating a room in the lobby, the invite link, joining by a typed code, the
+// guest's wait for its host, picking colours and hotseat keys, and the pause menu of a game.
 // Needs the dev server (npm start) and Chrome with WebGPU. Runs between two pages of one
 // browser (&relay=local), without the relay.
 import { chromium } from './browser-harness.js';
@@ -45,21 +45,34 @@ import fs from 'node:fs';
     };
     const visible = (page, selector) => page.locator(selector).isVisible();
 
-    // The host creates a room: a five-character code, then the usual level list.
+    // A page in the background draws no frames: poll it by the clock.
+    const poll = { polling: 100 };
+    // The guest typing a code nobody has opened yet waits for its host, with a way out.
+    const early = await open();
+    await early.locator('#show-online').click();
+    await early.locator('#net-code').fill('zzzzz');
+    await early.keyboard.press('Enter');
+    await early.waitForFunction(() => sceneRenderer.ready && !loadingActive);
+    await early.waitForFunction(() => !document.querySelector('#net-wait').hidden);
+    assert.equal(await early.locator('#net-wait-code').innerText(), 'ZZZZZ');
+    await early.screenshot({ path: 'artifacts/net-menu-waiting.png' });
+    await early.close();
+
+    // The host creates a room and lands in the lobby, driving every colour for now.
     const host = await open();
     await host.locator('#show-online').click();
     assert.equal(await visible(host, '#menu-online'), true);
     assert.equal(await visible(host, '#room-card'), false, 'no room before creating one');
     await host.screenshot({ path: 'artifacts/net-menu-online.png' });
     await host.locator('#net-create').click();
-    assert.equal(await visible(host, '#menu-levels'), true);
-    const code = await host.locator('#room-code').innerText();
-    assert.match(code, /^[A-HJ-NP-Z2-9]{5}$/);
-    assert.equal(await visible(host, '#room-note'), true);
-    // Back and forth keeps the code, so a link already sent stays good.
+    await host.waitForURL(/\?level=lobby&play=1&room=[A-HJ-NP-Z2-9]{5}&host=1&relay=local$/);
+    await host.waitForFunction(() => sceneRenderer.ready && !loadingActive && net?.session.ready);
+    const code = await host.evaluate(() => net.room);
+    assert.equal(await visible(host, '#lobby'), true);
+    assert.equal(await host.locator('#lobby-room').innerText(), code);
+    assert.equal(await host.evaluate(() => net.session.owners.join()), '0,0,0,0');
+    // The pause menu carries the room's code and its invite link.
     await host.keyboard.press('Escape');
-    assert.equal(await visible(host, '#menu-online'), true);
-    await host.locator('#net-create').click();
     assert.equal(await host.locator('#room-code').innerText(), code);
     await host.locator('#copy-invite').click();
     await host.waitForFunction(
@@ -67,7 +80,7 @@ import fs from 'node:fs';
     );
     const link = await host.evaluate(() => navigator.clipboard.readText());
     assert.equal(link, `http://localhost:3000/?room=${code}&play=1&relay=local`);
-    await host.screenshot({ path: 'artifacts/net-menu-create.png' });
+    await host.keyboard.press('Escape');
 
     // The guest types the code (any case, with a stray space); a wrong one is refused.
     const guest = await open();
@@ -77,26 +90,54 @@ import fs from 'node:fs';
     assert.equal(await visible(guest, '#net-join-error'), true);
     await guest.locator('#net-code').fill(' ' + code.toLowerCase());
     await guest.keyboard.press('Enter');
-    await guest.waitForURL(link);
-    await guest.waitForFunction(() => sceneRenderer.ready && !loadingActive);
-    // The host has not opened the room yet: the guest waits, with a way out.
-    await guest.waitForFunction(() => !document.querySelector('#net-wait').hidden);
-    assert.equal(await guest.locator('#net-wait-code').innerText(), code);
-    await guest.screenshot({ path: 'artifacts/net-menu-waiting.png' });
-
-    // The host picks a level; both end up on it, a jelly each.
-    await host.bringToFront();
-    await host.locator('[data-level="1"]').click();
-    await host.waitForURL(new RegExp(`\\?level=1&play=1&room=${code}&host=1&relay=local$`));
-    await host.waitForFunction(() => sceneRenderer.ready && !loadingActive && net?.session.ready);
-    // A page in the background draws no frames: poll it by the clock.
-    const poll = { polling: 100 };
+    // It follows the host into the lobby; the colours are dealt round-robin.
+    await guest.waitForURL(new RegExp(`\\?level=lobby&play=1&room=${code}&relay=local$`));
     await guest.waitForFunction(
-      () => net.session.ready && net.session.owners.join() === '0,1',
+      () => net?.session.ready && net.session.owners.join() === '0,1,0,1',
       null,
       poll,
     );
-    await guest.waitForFunction(() => document.querySelector('#net-wait').hidden, null, poll);
+    // Picking colours: the guest takes violet, the host green; the rest are dealt anew.
+    await guest.locator('#lobby-slots [data-slot="3"] [data-lobby="take"]').click();
+    await host.bringToFront();
+    await host.waitForFunction(() => net.session.claimedBy(3) === 1, null, poll);
+    await host.locator('#lobby-slots [data-slot="0"] [data-lobby="take"]').click();
+    await guest.waitForFunction(() => net.session.owners.join() === '0,0,1,1', null, poll);
+    assert.equal(
+      await guest.locator('#lobby-slots [data-slot="0"] .lobby-owner').textContent(),
+      'Hostpicked',
+    );
+    assert.equal(await guest.locator('#lobby-slots [data-slot="0"] button').count(), 0);
+    // Two jellies on the host's keyboard: blue takes WASD, green moves to the arrows.
+    const keysOf = (page, slot) =>
+      page.evaluate((slot) => {
+        const player = players.findIndex((p) => p.slot === slot);
+        return Object.entries(movementKeys)
+          .filter(([, [owner]]) => owner === player)
+          .map(([key]) => key)
+          .sort()
+          .join();
+      }, slot);
+    assert.match(await keysOf(host, 0), /KeyW/);
+    await host.locator('#lobby-slots [data-slot="1"] label:has(input[value="0"])').click();
+    assert.match(await keysOf(host, 1), /KeyW/);
+    assert.match(await keysOf(host, 0), /ArrowUp/);
+    await host.screenshot({ path: 'artifacts/net-lobby-host.png' });
+    await guest.screenshot({ path: 'artifacts/net-lobby-guest.png' });
+
+    // The host picks a level from the pause menu; both end up on it, a jelly each.
+    await host.keyboard.press('Escape');
+    await host.locator('#show-levels').click();
+    await host.locator('[data-level="1"]').click();
+    await host.waitForURL(new RegExp(`\\?level=1&play=1&room=${code}&host=1&relay=local$`));
+    await host.waitForFunction(() => sceneRenderer.ready && !loadingActive && net?.session.ready);
+    await guest.waitForFunction(
+      () => location.search.includes('level=1&') && net?.session.ready,
+      null,
+      poll,
+    );
+    await guest.waitForFunction(() => net.session.owners.join() === '0,1', null, poll);
+    assert.equal(await host.evaluate(() => document.querySelector('#lobby').hidden), true);
 
     // A guest's pause menu: no level choice, no new game, a way to leave, the room's code.
     await guest.bringToFront();
