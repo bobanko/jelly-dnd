@@ -68,48 +68,85 @@ export function beholderGeometry(eye = beamColors[2], stalkEye = eye) {
 export function droneGeometry(color) {
   const mesh = [],
     crystal = [],
-    rings = [
+    bronze = [0.38, 0.24, 0.1];
+  // A faceted spindle: `rings` are [height, radius] pairs, `place` maps local points (for
+  // the small tilted shards). Facets alternate in brightness so the cut reads at a glance.
+  const facets = (rings, sides, place = (p) => p, shade = 1) => {
+    for (let r = 0; r < rings.length - 1; r++)
+      for (let i = 0; i < sides; i++) {
+        const a = (i * Math.PI * 2) / sides,
+          b = ((i + 1) * Math.PI * 2) / sides,
+          p = (ring, angle) =>
+            place([Math.cos(angle) * ring[1], ring[0], Math.sin(angle) * ring[1]]),
+          quad = [p(rings[r], a), p(rings[r + 1], a), p(rings[r + 1], b), p(rings[r], b)],
+          uv = [
+            [0, 0],
+            [0, 1],
+            [1, 1],
+            [1, 0],
+          ];
+        for (const triangle of [
+          [0, 1, 2],
+          [0, 2, 3],
+        ]) {
+          const ps = triangle.map((i) => quad[i]),
+            n = normalize(
+              cross(
+                ps[1].map((v, k) => v - ps[0][k]),
+                ps[2].map((v, k) => v - ps[0][k]),
+              ),
+            );
+          if (Math.hypot(...n) < 0.1) continue;
+          for (const j of triangle)
+            crystal.push(
+              ...quad[j],
+              ...n,
+              ...color.map((v) => v * shade * (0.6 + (i % 3) * 0.16 + r * 0.04)),
+              25,
+              ...uv[j],
+            );
+        }
+      }
+  };
+  // The main crystal: a long upper point, a cut girdle and a shorter lower point.
+  facets(
+    [
       [-0.56, 0],
-      [-0.22, 0.255],
-      [0.19, 0.28],
-      [0.36, 0.19],
+      [-0.3, 0.17],
+      [-0.08, 0.27],
+      [0.14, 0.3],
+      [0.3, 0.2],
       [0.56, 0],
     ],
-    bronze = [0.38, 0.24, 0.1];
-  for (let r = 0; r < rings.length - 1; r++)
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4,
-        b = ((i + 1) * Math.PI) / 4,
-        p = (ring, angle) => [Math.cos(angle) * ring[1], ring[0], Math.sin(angle) * ring[1]],
-        quad = [p(rings[r], a), p(rings[r + 1], a), p(rings[r + 1], b), p(rings[r], b)];
-      const uv = [
-        [0, 0],
-        [0, 1],
-        [1, 1],
-        [1, 0],
-      ];
-      for (const triangle of [
-        [0, 1, 2],
-        [0, 2, 3],
-      ]) {
-        const ps = triangle.map((i) => quad[i]),
-          n = normalize(
-            cross(
-              ps[1].map((v, k) => v - ps[0][k]),
-              ps[2].map((v, k) => v - ps[0][k]),
-            ),
-          );
-        if (Math.hypot(...n) < 0.1) continue;
-        for (const j of triangle)
-          crystal.push(
-            ...quad[j],
-            ...n,
-            ...color.map((v) => v * (0.63 + (i % 3) * 0.15 + r * 0.035)),
-            25,
-            ...uv[j],
-          );
-      }
-    }
+    8,
+  );
+  const main = crystal.length;
+  // A crown of three small shards leaning out of the upper ring.
+  for (let k = 0; k < 3; k++) {
+    const a = (k * Math.PI * 2) / 3 + 0.9,
+      tilt = 0.55,
+      c = Math.cos(tilt),
+      t = Math.sin(tilt);
+    facets(
+      [
+        [-0.09, 0],
+        [0.02, 0.05],
+        [0.17, 0],
+      ],
+      5,
+      ([x, y, z]) => {
+        // Lean outwards about the shard's base, then turn to its place on the ring.
+        const ox = x * c + y * t,
+          oy = -x * t + y * c;
+        return [
+          Math.cos(a) * (0.3 + ox) - Math.sin(a) * z,
+          0.24 + oy,
+          Math.sin(a) * (0.3 + ox) + Math.cos(a) * z,
+        ];
+      },
+      1.15,
+    );
+  }
   for (const y of [-0.23, 0.16]) {
     pressureSurface(
       mesh,
@@ -145,8 +182,19 @@ export function droneGeometry(color) {
       z = Math.sin(a) * 0.29;
     rod(mesh, [x, -0.16, z], [x, 0.18, z], 0.025, bronze, 12);
   }
+  // Glowing gems set into the lower ring, between its rivets.
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + 0.4 + Math.PI / 4;
+    sphere(
+      mesh,
+      [Math.cos(a) * 0.315, -0.195, Math.sin(a) * 0.315],
+      [0.032, 0.04, 0.032],
+      color,
+      33,
+    );
+  }
   // A small luminous heart is visible through the independently blended facets.
-  for (let k = 0; k < crystal.length; k += 12)
+  for (let k = 0; k < main; k += 12)
     mesh.push(
       crystal[k] * 0.26,
       crystal[k + 1] * 0.32,
