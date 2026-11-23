@@ -2038,6 +2038,61 @@ function drawSpatialOverlay() {
       });
     }
   }
+  // A following crystal flies straight to its target: keep a ghost where it was placed.
+  ctx.lineWidth = 1.5;
+  for (const d of model.map.drones) {
+    if (!d.follow?.length) continue;
+    const base = d.y ?? L.surfaceY(model.map, d.x, d.z) ?? 0,
+      rest = L.droneOrigin(d, base),
+      now = previewRuntime?.world.droneOrigin(d) ?? rest;
+    if (Math.hypot(...now.map((v, k) => v - rest[k])) < 0.05) continue;
+    const color = colors[d.color] ?? '#ffffff',
+      [x, y, z] = rest,
+      // Height and radius of the crystal's rings, as in droneGeometry.
+      profile = [
+        [-0.56, 0],
+        [-0.22, 0.255],
+        [0.19, 0.28],
+        [0.36, 0.19],
+        [0.56, 0],
+      ];
+    for (const [ax, az] of [
+      [1, 0],
+      [0, 1],
+    ])
+      path(
+        [
+          ...profile.map(([h, r]) => [x + ax * r, y + h, z + az * r]),
+          ...profile
+            .slice(1, -1)
+            .reverse()
+            .map(([h, r]) => [x - ax * r, y + h, z - az * r]),
+        ],
+        color + 'e0',
+        color + '26',
+        true,
+      );
+    square(d, base + 0.045, color + 'b0', color + '1c', true);
+    path(
+      Array.from({ length: 8 }, (_, i) => [
+        x + Math.cos((i * Math.PI) / 4) * 0.28,
+        y + 0.19,
+        z + Math.sin((i * Math.PI) / 4) * 0.28,
+      ]),
+      color + 'e0',
+      null,
+      true,
+    );
+    const ps = [rest, now].map(project);
+    if (ps.every((p) => p.visible)) {
+      ctx.beginPath();
+      ctx.moveTo(ps[0].x, ps[0].y);
+      ctx.lineTo(ps[1].x, ps[1].y);
+      ctx.strokeStyle = color + 'a0';
+      ctx.setLineDash([2, 4]);
+      ctx.stroke();
+    }
+  }
   ctx.lineWidth = 2;
   if (selected)
     square(selected, (selected.y ?? floor(selected.x, selected.z)) + 0.04, '#e2edb4', '#d6eea714');

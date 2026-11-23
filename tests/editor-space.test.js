@@ -64,3 +64,21 @@ test('empty construction planes and locked drag planes keep strokes stable after
     null,
   );
 });
+
+test('a following crystal stays pickable at its authored spot as well as where it flew', () => {
+  const map = L.blank();
+  map.blocks.push({ x: 1, y: 0, z: 1 });
+  map.drones = [{ x: 1, y: 0, z: 1, color: 0, target: 0, hover: 0, follow: ['x', 'z'] }];
+  const moved = S.boxes(map, { droneOrigin: () => [4, 0.64, 4] }).filter((b) => b.key === 'drones'),
+    resting = S.boxes(map, { droneOrigin: (p) => L.droneOrigin(p, 0) }).filter(
+      (b) => b.key === 'drones',
+    );
+  assert.deepEqual(
+    moved.map((b) => [b.index, (b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2]),
+    [
+      [0, 4, 4],
+      [0, 1, 1],
+    ],
+  );
+  assert.equal(resting.length, 1);
+});

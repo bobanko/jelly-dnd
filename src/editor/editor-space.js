@@ -121,15 +121,18 @@ function boxes(
   }
   for (const [pickIndex, p] of (map.drones || []).entries()) {
     const y = p.y ?? heights.get(`${p.x},${p.z}`) ?? Levels.surfaceY(map, p.x, p.z) ?? 0;
-    const origin = droneOrigin({ ...p, y });
-    result.push({
-      ...p,
-      y,
-      key: 'drones',
-      index: pickIndex,
-      min: [origin[0] - 0.32, origin[1] - 0.56, origin[2] - 0.32],
-      max: [origin[0] + 0.32, origin[1] + 0.56, origin[2] + 0.32],
-    });
+    const origin = droneOrigin({ ...p, y }),
+      rest = Levels.droneOrigin(p, y);
+    // A following crystal flies off to its target; its authored spot stays pickable too.
+    for (const o of origin.some((v, k) => Math.abs(v - rest[k]) > 0.05) ? [origin, rest] : [origin])
+      result.push({
+        ...p,
+        y,
+        key: 'drones',
+        index: pickIndex,
+        min: [o[0] - 0.32, o[1] - 0.56, o[2] - 0.32],
+        max: [o[0] + 0.32, o[1] + 0.56, o[2] + 0.32],
+      });
   }
   for (const [index, p] of (map.torches || []).entries()) {
     const f = Levels.torchFrame(p),
