@@ -795,6 +795,19 @@ function colorRadios(
   group.append(options);
   card.append(group);
 }
+// Card title buttons: line icons, with the localized action kept for tooltips and screen readers.
+const cardActionIcons = {
+  move: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3',
+  delete: 'M4 7h16M10 3h4M6 7l1 13h10l1-13M10 11v6M14 11v6',
+};
+function cardAction(kind, label) {
+  const button = element('button', undefined, 'card-action ' + kind);
+  button.type = 'button';
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${cardActionIcons[kind]}"/></svg>`;
+  return button;
+}
 function renderProperties() {
   const root = $('properties');
   root.replaceChildren();
@@ -1313,9 +1326,9 @@ function renderProperties() {
         set('firstShot', v),
       );
     }
-    const actions = element('div', undefined, 'object-actions');
+    const actions = element('span', undefined, 'object-actions');
     if (key !== 'tiles') {
-      const move = element('button', 'Перенести');
+      const move = cardAction('move', 'Перенести');
       move.onclick = () => {
         selectTool('select');
         moveObject = { key, index };
@@ -1327,12 +1340,12 @@ function renderProperties() {
       };
       actions.append(move);
     }
-    const remove = element('button', key === 'tiles' ? 'Убрать пол' : 'Удалить', 'delete');
+    const remove = cardAction('delete', key === 'tiles' ? 'Убрать пол' : 'Удалить');
     remove.onclick = () => {
       if (model.remove(key, index)) changed();
     };
     actions.append(remove);
-    card.append(actions);
+    head.append(actions);
     root.append(card);
   }
 }

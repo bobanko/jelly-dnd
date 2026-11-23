@@ -283,6 +283,12 @@ button[data-tool][aria-pressed='true'] {
   display: flex;
   gap: 5px;
 }
+#beholder-glyphs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
 #viewport {
   position: relative;
   overflow: hidden;
@@ -424,16 +430,35 @@ kbd {
 }
 .object-actions {
   display: flex;
-  gap: 6px;
-  margin-top: 12px;
+  gap: 4px;
+  margin-left: auto;
 }
-.object-actions button {
-  font-size: 9px;
-  padding: 6px 7px;
-  flex: 1;
+.object-actions .card-action {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  color: #9fb8a3;
+}
+.object-actions .card-action svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .object-actions .delete {
   color: #c69886;
+}
+.object-actions .card-action:hover {
+  color: #e2edb4;
+}
+.object-actions .delete:hover {
+  color: #f2a78b;
 }
 #stats {
   display: flex;
@@ -936,9 +961,6 @@ body.preview-mode .viewport-footer > span:nth-child(2) {
 }
 .object-head {
   margin-bottom: 2px;
-}
-.object-actions {
-  margin-top: 2px;
 }
 .block-colors {
   border: 0;
