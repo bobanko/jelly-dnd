@@ -256,9 +256,10 @@ export function conveyorTile(
   { code, speed, openBack, openFront, railLeft = true, railRight = true },
 ) {
   const iron = [0.16, 0.14, 0.12],
-    bronze = [0.34, 0.25, 0.15],
+    bronze = [0.46, 0.31, 0.15],
     from = mesh.length;
-  box(mesh, [0, 0.007, 0], [0.76, 0.022, 1], [0.13, 0.12, 0.11], 0.004, 16, 2);
+  // Dark slate treads, as in the conveyor concept.
+  box(mesh, [0, 0.007, 0], [0.76, 0.022, 1], [0.11, 0.115, 0.12], 0.004, 16, 2);
   for (let k = from; k < mesh.length; k += 12) {
     mesh[k + 10] = code;
     mesh[k + 11] = speed;
@@ -267,8 +268,8 @@ export function conveyorTile(
     if (!(side < 0 ? railLeft : railRight)) continue;
     box(mesh, [side * 0.425, 0.024, 0], [0.075, 0.05, 1], iron, 0.014, 1, 2);
     box(mesh, [side * 0.425, 0.05, 0], [0.05, 0.008, 1], bronze, 0.003, 1, 1);
-    for (const z of [-0.33, 0, 0.33])
-      box(mesh, [side * 0.425, 0.055, z], [0.024, 0.012, 0.024], [0.62, 0.48, 0.28], 0.01, 1, 2);
+    for (const z of [-0.375, -0.125, 0.125, 0.375])
+      box(mesh, [side * 0.425, 0.056, z], [0.026, 0.014, 0.026], [0.7, 0.54, 0.3], 0.012, 1, 2);
   }
   for (const [end, open] of [
     [-1, openBack],

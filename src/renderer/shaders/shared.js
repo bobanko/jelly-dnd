@@ -513,6 +513,7 @@ export const shared = `
   if(o.material>29.5&&o.material<31.5){color=textureSampleGrad(barrelTexture,materialSampler,uv,dx,dy).rgb*o.color;}
   if(o.material>11.5&&o.material<12.5){let age=.5+.5*sin(o.world.x*11.+sin(o.world.y*7.))*sin(o.world.z*13.+o.world.y*5.);color=mix(color,vec3f(.065,.125,.095),smoothstep(.67,.95,age)*.32);}
   if(o.material>13.5&&o.material<14.5){let stone=textureSampleGrad(stoneAtlas,materialSampler,uv,dx,dy).rgb;color*=clamp(dot(stone,vec3f(.25,.6,.15))*3.5,.3,1.35);}
+  var beltGlow=vec3f(0.);
   if(o.material>15.5&&o.material<16.5){
    let axes=array<vec2f,4>(vec2f(0,1),vec2f(1,0),vec2f(0,-1),vec2f(-1,0));let axis=axes[min(u32(round(o.local.x)),3u)];
    let across=dot(o.world.xz-round(o.world.xz),vec2f(axis.y,-axis.x));let track=dot(o.world.xz,axis)-scene.options.z*o.local.z;
@@ -522,13 +523,16 @@ export const shared = `
    let seam=1.-smoothstep(.025,.075,min(f,1.-f));let bevel=smoothstep(.06,.1,f)*(1.-smoothstep(.1,.2,f));
    let grit=textureSampleGrad(stoneAtlas,materialSampler,vec2f(across*.9,fract(plate*.37))*.5+.25,dx,dy).rgb;
    let wear=clamp(dot(grit,vec3f(.25,.6,.15))*3.,.7,1.2);
-   let arrow=abs(f-.72+.62*abs(w));let aa=max(pixel*3.,.004);
-   let chevron=(1.-smoothstep(.09-aa,.09+aa,arrow))*(1.-smoothstep(.5,.56,abs(w)))*(1.-seam);
-   color=o.color*wear*(1.+bevel*.9)*(1.-seam*.82);
-   color=mix(color,vec3f(.78,.46,.16)*(.85+.15*wear),chevron);
+   // A bold painted chevron with a faint glow, readable from across the room like the concept.
+   let arrow=abs(f-.7+.66*abs(w));let aa=max(pixel*3.,.004);
+   let chevron=(1.-smoothstep(.12-aa,.12+aa,arrow))*(1.-smoothstep(.56,.62,abs(w)))*(1.-seam);
+   let ridge=.75+.25*smoothstep(.0,.35,f)*(1.-smoothstep(.65,1.,f));
+   color=o.color*wear*ridge*(1.+bevel*1.1)*(1.-seam*.86);
+   color=mix(color,vec3f(.95,.55,.18)*(.85+.15*wear),chevron);
+   beltGlow=vec3f(.5,.22,.05)*chevron;
   }
   let lit=dungeonLight(o.world,n,n.y,1.);let light=lit.light;let marks=lit.marks;
-  var result=color*light;
+  var result=color*light+beltGlow;
   if(o.material>16.5&&o.material<17.5){result+=color*.22;}
   if(o.material>.5&&o.material<1.5){result+=vec3f(.28)*pow(max(0.,dot(n,h)),55.);}
   if(o.material>25.5&&o.material<26.5){let rim=pow(1.-max(0.,dot(n,v)),1.6);result=o.color*(.22+rim*1.25)+vec3f(1.5,1.5,1.4)*pow(max(0.,dot(n,h)),36.);}
