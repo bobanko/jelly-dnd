@@ -61,6 +61,7 @@ export default {
   netPing: 'ping',
   netMachines: 'machines connected',
   netPlayerLagging: 'Connection lost',
+  netPlayerCovered: 'Player away: the host drives this jelly',
   levels: 'Levels',
   extraLevels: 'Extra',
   editor: 'Level editor',

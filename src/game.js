@@ -204,11 +204,12 @@ function chooseSeat(slot, seat) {
   touchSticks?.refresh();
   if (JellyI18n) createPlayerHints();
 }
+// Jellies the host drives for a machine that is away come after its own: its own keep their keys.
 function localJellies() {
   const seats = readSeats(),
     rank = (i) => {
       const at = seats.indexOf(players[i].slot ?? i);
-      return at < 0 ? seats.length + i : at;
+      return (at < 0 ? seats.length + i : at) + (net?.session.covering(i) ? 2 * players.length : 0);
     };
   return players
     .map((_, i) => i)
@@ -1528,9 +1529,15 @@ function updateNetStatus() {
   netLagMarks.forEach((node, i) => {
     const p = players[i],
       point = project(p.rx, (p.y || 0) + 1.25, p.rz);
-    node.hidden = !session.playerLagging(i) || !point.visible;
+    // Also over a jelly the host drives while its player is away, unless its keys show there.
+    const covered = session.covering(i);
+    node.hidden =
+      !(session.playerLagging(i) || covered) ||
+      !point.visible ||
+      (covered && playerHints[i]?.node.hidden === false);
     if (node.hidden) return;
-    node.setAttribute('aria-label', tr('netPlayerLagging'));
+    node.classList.toggle('covered', covered);
+    node.setAttribute('aria-label', tr(covered ? 'netPlayerCovered' : 'netPlayerLagging'));
     node.style.left = point.x + 'px';
     node.style.top = point.y + 'px';
   });

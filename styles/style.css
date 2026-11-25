@@ -1557,6 +1557,11 @@ html[lang='ru'] .menu-panel h1 {
 .player-net-lag[hidden] {
   display: none;
 }
+/* The host drives this jelly until its player is back: steady, not blinking. */
+.player-net-lag.covered {
+  border-style: dashed;
+  animation: none;
+}
 .player-net-lag svg {
   width: 20px;
   height: 20px;

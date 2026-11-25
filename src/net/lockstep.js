@@ -7,6 +7,7 @@
 // setIntent() with what its own players are holding, and advance(steps) to learn what to
 // simulate. A transport delivers plain objects: send(message, to) and onmessage(message, from).
 export const SILENT_AFTER = 700, // ms without a word before a machine is shown as lagging
+  TAKEOVER_AFTER = 3000, // ms without a word before the host drives that machine's jellies
   CHECK_EVERY = 120; // ticks between state hash comparisons
 const HELLO_EVERY = 500,
   ACK_EVERY = 200,
@@ -36,6 +37,7 @@ export class Session {
     this.owners = []; // machine index for every player
     this.me = host ? 0 : -1;
     this.lagging = new Set(); // machine indexes the host has not heard from
+    this.covered = new Set(); // players the host drives while their own machine is away
     this.desync = null; // "epoch:tick" of the first hash mismatch
     this.ping = null; // ms round trip to the host
     this.goto = null; // level this machine must (re)load to rejoin the host
@@ -56,6 +58,7 @@ export class Session {
       this.pendingHash = null;
       this.lastSent = 0;
       this.recent = [];
+      this.away = new Set(); // machine indexes silent for TAKEOVER_AFTER: the host covers them
       this.assign();
     } else {
       this.queue = [];
@@ -95,21 +98,43 @@ export class Session {
   playerLagging(player) {
     return this.lagging.has(this.owners[player]);
   }
+  // The host drives this player until its own machine is back.
+  covering(player) {
+    return this.covered.has(player);
+  }
 
   // A claimed colour goes to the machine that picked it. The rest are dealt round-robin, in
   // joining order, to machines that picked none of this level's colours (to everybody when all
   // of them did). Picks of colours this level lacks are kept for later levels.
+  // The jellies of a machine that has been away a while go to the host, so the level never
+  // waits for them; they go back as soon as that machine is heard from again.
   assign() {
     const indexOf = (id) => this.peers.findIndex((peer) => peer.id === id);
     this.claimed = {};
     for (const slot of this.slots)
       if (indexOf(this.claims[slot]) >= 0) this.claimed[slot] = indexOf(this.claims[slot]);
     const picking = new Set(Object.values(this.claimed)),
-      idle = this.peers.map((_, index) => index).filter((index) => !picking.has(index)),
-      pool = idle.length ? idle : this.peers.map((_, index) => index);
+      free = this.peers.map((_, index) => index).filter((index) => !picking.has(index)),
+      pool = free.length ? free : this.peers.map((_, index) => index);
     let dealt = 0;
-    this.owners = this.slots.map((slot) => this.claimed[slot] ?? pool[dealt++ % pool.length]);
-    this.pending.push({ type: 'owners', owners: this.owners, claims: this.claimed });
+    const before = this.owners;
+    this.covered = new Set();
+    this.owners = this.slots.map((slot, player) => {
+      const owner = this.claimed[slot] ?? pool[dealt++ % pool.length];
+      if (!this.away.has(owner)) return owner;
+      this.covered.add(player);
+      return 0;
+    });
+    // A jelly that changes hands starts from standing still, not from what the last one held.
+    this.owners.forEach((owner, player) => {
+      if (before[player] !== owner) this.current[player] = idle();
+    });
+    this.pending.push({
+      type: 'owners',
+      owners: this.owners,
+      claims: this.claimed,
+      covered: [...this.covered],
+    });
     this.onroster?.();
   }
   // The machine that picked colour `slot`, or -1.
@@ -187,8 +212,13 @@ export class Session {
       return;
     }
     const lagging = this.peers.flatMap((peer, index) =>
-      index && now - peer.lastSeen > SILENT_AFTER ? [index] : [],
-    );
+        index && now - peer.lastSeen > SILENT_AFTER ? [index] : [],
+      ),
+      away = lagging.filter((index) => now - this.peers[index].lastSeen > TAKEOVER_AFTER);
+    if (away.join() !== [...this.away].join()) {
+      this.away = new Set(away);
+      this.assign();
+    }
     if (lagging.join() !== (this.pendingLag() ?? [...this.lagging]).join())
       this.pending.push({ type: 'lag', peers: lagging });
     // Lets clients tell a paused host from a lost one. Commands wait for advance().
@@ -267,6 +297,7 @@ export class Session {
       if (this.host) return items.push({ command });
       this.owners = command.owners;
       this.claimed = command.claims ?? {};
+      this.covered = new Set(command.covered);
       this.sent = ''; // tell the host afresh what this machine's players hold
     } else if (command.type === 'lag') this.lagging = new Set(command.peers);
     else if (command.type === 'restart') {
@@ -308,6 +339,7 @@ export class Session {
       this.me = message.me;
       this.owners = message.owners;
       this.claimed = message.claims ?? {};
+      this.covered = new Set(message.covered);
       this.lagging = new Set(message.lagging);
       this.epoch = message.epoch;
       this.next = message.next;
@@ -347,6 +379,7 @@ export class Session {
       }
       this.peers[index].lastSeen = this.now();
       this.peers[index].inputs = 0;
+      if (this.away.delete(index)) this.assign();
       // Whatever it held before it dropped is forgotten.
       this.owners.forEach((owner, player) => {
         if (owner === index) this.current[player] = idle();
@@ -359,6 +392,7 @@ export class Session {
           me: index,
           owners: this.owners,
           claims: this.claimed,
+          covered: [...this.covered],
           lagging: [...this.lagging],
           epoch: this.epoch,
           log: this.log.map((entry) => ({ ...entry })),
@@ -370,6 +404,7 @@ export class Session {
     }
     if (index < 0) return;
     this.peers[index].lastSeen = this.now();
+    if (this.away.delete(index)) this.assign();
     const peer = this.peers[index];
     if (message.type === 'input') {
       // An input that was overtaken by a newer one is out of date.

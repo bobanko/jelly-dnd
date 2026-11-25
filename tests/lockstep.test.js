@@ -137,8 +137,8 @@ test('a silent machine is flagged, its jelly stops, and it rejoins with the same
   assert.ok(host.session.playerLagging(1));
   assert.ok(!host.session.playerLagging(0));
   const tick = host.session.tick;
-  run(network, [host, client], 120);
-  assert.equal(host.session.tick, tick + 240, 'the host plays on');
+  run(network, [host, client], 60);
+  assert.equal(host.session.tick, tick + 120, 'the host plays on');
   assert.deepEqual(host.session.log.at(-1).i.slice(2), [0, 0], 'the silent jelly stands still');
   // The player reloads the page: same id, fresh world.
   const back = machine(network, 'a', { latency: 20, seed: 4 });
@@ -146,7 +146,42 @@ test('a silent machine is flagged, its jelly stops, and it rejoins with the same
   assert.equal(back.session.me, 1);
   assert.equal(host.session.lagging.size, 0);
   assert.equal(back.session.lagging.size, 0);
-  assertInSync(host, back, 10);
+  assertInSync(host, back, 9);
+});
+
+test('the host drives the jellies of a machine away for long, and gives them back', () => {
+  const network = new MemoryNetwork(),
+    host = machine(network, 'h', { host: true, seed: 1 }),
+    client = machine(network, 'a', { latency: 20, seed: 2 });
+  run(network, [host, client], 120);
+  assert.equal(host.session.owners[1], 1);
+  client.link.online = false;
+  run(network, [host, client], 120);
+  assert.equal(host.session.owners[1], 1, 'a two-second silence is only shown as lag');
+  run(network, [host, client], 90);
+  assert.equal(host.session.owners[1], 0, 'after three seconds the host takes the jelly');
+  assert.ok(host.session.covering(1) && !host.session.covering(0));
+  assert.ok(host.session.owns(1) && !host.session.playerLagging(1));
+  // The host's keys now move it: its scripted input reaches the log.
+  run(network, [host, client], 120);
+  assert.ok(
+    host.session.log.slice(-20).some((entry) => entry.i[2] || entry.i[3]),
+    'the covered jelly moves',
+  );
+  // The machine is back: its jelly is returned, and everybody agrees on the world.
+  client.link.online = true;
+  run(network, [host, client], 300);
+  assert.equal(host.session.owners[1], 1);
+  assert.equal(client.session.owners[1], 1);
+  assert.ok(!host.session.covering(1) && !client.session.covering(1));
+  assert.ok(client.session.owns(1));
+  // A machine that joins while a jelly is covered learns so from its welcome.
+  client.link.online = false;
+  run(network, [host], 240);
+  const late = machine(network, 'b', { latency: 20, seed: 3 });
+  run(network, [host, late], 200);
+  assert.ok(late.session.covering(1));
+  assertInSync(host, late, 3);
 });
 
 test('bundles that arrive out of order or get lost are put right', () => {

@@ -50,6 +50,7 @@ export default {
   netPing: 'пинг',
   netMachines: 'подключено компьютеров',
   netPlayerLagging: 'Связь потеряна',
+  netPlayerCovered: 'Игрок отключился: желейкой управляет хост',
   lobbyTitle: 'Лобби',
   lobbyYou: 'Вы',
   lobbyHost: 'Хост',
