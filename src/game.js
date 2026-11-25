@@ -607,7 +607,7 @@ function simulate(dt, elapsed = dt) {
       );
   // A machine catching up replays minutes in seconds: silently.
   netReplaying = Boolean(net) && !net.session.host && net.session.queued > 30;
-  gameAudio.setActive(active && !won && !netReplaying);
+  gameAudio.setActive(active && !won && !netReplaying && !document.hidden);
   gameAudio.updateWind();
   if (!active) return;
   if (net) simulateNet(dt);
@@ -1147,7 +1147,45 @@ addEventListener('blur', stopInput);
 document.addEventListener('visibilitychange', () => {
   last = 0;
   if (document.hidden) stopInput();
+  if (net?.session.host) runHiddenHost(document.hidden);
 });
+// A hidden page gets no animation frames, and its own timers are slowed to once a second or
+// rarer. A host hidden like that would stop the game for everybody, so while hidden it runs the
+// simulation, without drawing, from a worker's timer, which keeps its pace.
+const HIDDEN_TICK = 20;
+let hiddenTicker = null,
+  hiddenLast = 0;
+function runHiddenHost(hidden) {
+  hiddenTicker?.stop();
+  hiddenTicker = null;
+  if (!hidden) return;
+  hiddenLast = performance.now();
+  const tick = () => {
+    const now = performance.now();
+    let remaining = Math.min(1, (now - hiddenLast) / 1000);
+    hiddenLast = now;
+    if (!sceneRenderer.ready) return;
+    while (remaining > 0) {
+      const dt = Math.min(remaining, 0.05);
+      simulate(dt, dt);
+      remaining -= dt;
+    }
+  };
+  try {
+    const url = URL.createObjectURL(
+        new Blob([`setInterval(() => postMessage(0), ${HIDDEN_TICK});`], {
+          type: 'text/javascript',
+        }),
+      ),
+      worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    worker.onmessage = tick;
+    hiddenTicker = { stop: () => worker.terminate() };
+  } catch {
+    const timer = setInterval(tick, HIDDEN_TICK);
+    hiddenTicker = { stop: () => clearInterval(timer) };
+  }
+}
 
 document.querySelector('#again').onclick = () => restartLevel();
 function restartLevel() {

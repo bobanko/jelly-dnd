@@ -4,6 +4,8 @@
 // A machine connects to wss://<relay>/room/<CODE>?id=<machine id>[&host=1].
 // A frame is "<to>\n<payload>" on the way in and "<from>\n<payload>" on the way out. A guest's
 // frames always go to the host; the host names one guest in <to>, or leaves it empty for all.
+// A bare "ping" frame is answered with "pong". Once a direct WebRTC link is up, game messages
+// skip the relay; it still carries the messages that set the link up (type "rtc").
 import { DurableObject } from 'cloudflare:workers';
 
 const NAME = /^[\w-]{1,32}$/,
@@ -22,6 +24,11 @@ export default {
 };
 
 export class Room extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    // Machines ping to learn that their socket still works; the answer does not wake the room.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
   fetch(request) {
     const query = new URL(request.url).searchParams,
       id = query.get('id') || '',
