@@ -49,11 +49,21 @@ export function colliderLines(boxes) {
   }
   return new Float32Array(data);
 }
-export function surfaceBindings(soft) {
+// The jelly's skin: a 15×15 vertex grid per face, rounded onto the lattice's rest box.
+// radius: the rounded edges' radius. edgeSteps: grid intervals spent on each rounded band
+// (0 spaces the grid evenly); the rest stay on the flat face. The vertex count is fixed.
+export function surfaceBindings(soft, { radius = 0.085, edgeSteps = 0 } = {}) {
   const vertices = [],
     indices = [],
     steps = 14,
-    half = soft.WIDTH / 2;
+    half = soft.WIDTH / 2,
+    flat = half - radius,
+    coordinate = (i) => {
+      if (!edgeSteps) return ((i / steps) * 2 - 1) * half;
+      if (i <= edgeSteps) return -half + (i / edgeSteps) * radius;
+      if (i >= steps - edgeSteps) return half - ((steps - i) / edgeSteps) * radius;
+      return -flat + ((i - edgeSteps) / (steps - 2 * edgeSteps)) * 2 * flat;
+    };
   for (const [axis, u, v, sign] of [
     [0, 1, 2, 1],
     [0, 1, 2, -1],
@@ -67,10 +77,10 @@ export function surfaceBindings(soft) {
       for (let i = 0; i <= steps; i++) {
         const p = [0, 0, 0];
         p[axis] = sign * half;
-        p[u] = ((i / steps) * 2 - 1) * half;
-        p[v] = ((j / steps) * 2 - 1) * half;
-        const rest = soft.rounded(p),
-          core = p.map((x) => Math.max(-half + 0.085, Math.min(half - 0.085, x))),
+        p[u] = coordinate(i);
+        p[v] = coordinate(j);
+        const rest = soft.rounded(p, radius),
+          core = p.map((x) => Math.max(-flat, Math.min(flat, x))),
           n = normalize(p.map((x, k) => x - core[k]));
         vertices.push(...p, 0, ...rest, 0, ...n, 0);
       }
