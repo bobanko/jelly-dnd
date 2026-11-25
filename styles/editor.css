@@ -1062,13 +1062,30 @@ body.preview-mode .viewport-footer > span:nth-child(2) {
   border: 1px solid #52605b;
   border-radius: 5px;
   background: #172326;
-  color: #c9d5c4;
+  color: var(--axis-color, #c9d5c4);
   font-size: 22px;
 }
 .direction-options input:checked + span {
   background: #aecb7e;
-  color: #142023;
+  color: var(--axis-color, #142023);
   border-color: #e1edba;
+}
+.direction-options .axis-option > span:has(small) {
+  height: 38px;
+  align-content: center;
+  row-gap: 1px;
+  line-height: 1;
+}
+.direction-options .axis-option small {
+  font-size: 10px;
+  font-weight: 700;
+}
+.direction-options:has(.axis-option small) > label {
+  align-self: center;
+}
+.direction-options .axis-option > input:checked + span {
+  border-color: var(--axis-color);
+  background: color-mix(in srgb, var(--axis-color) 17%, #172326);
 }
 .direction-options input:focus-visible + span {
   outline: 2px solid #f6d998;

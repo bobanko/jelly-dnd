@@ -128,9 +128,10 @@ const cubeTool = (value) =>
 // The eraser removes either terrain voxels or the objects placed on them, never both at once.
 const terrainKeys = new Set(['blocks', 'tiles', 'walls', 'grates']);
 const eraseLayer = (key) => (key ? (terrainKeys.has(key) ? 'terrain' : 'objects') : null);
+const axisColors = { X: '#ef6a5b', Y: '#8fd66a', Z: '#5f9df2' };
 const grateAxes = [
-  ['x', '↔', 'Вдоль X'],
-  ['z', '↕', 'Вдоль Z'],
+  ['x', '↔', 'Вдоль X', 'X'],
+  ['z', '↕', 'Вдоль Z', 'Z'],
 ];
 const labels = {
   blocks: 'Каменный куб',
@@ -671,11 +672,11 @@ function field(card, label, value, options, onChange) {
 function faceRadios(card, title, value, name, onChange, top = false, auto = false) {
   const choices = [
     ...(auto ? [['auto', 'A', 'По грани автоматически']] : []),
-    ...(top ? [['top', '⊥', 'Пол · вверх']] : []),
-    ['north', '↑', 'Север −Z'],
-    ['east', '→', 'Восток +X'],
-    ['south', '↓', 'Юг +Z'],
-    ['west', '←', 'Запад −X'],
+    ...(top ? [['top', '⊥', 'Пол · вверх', '+Y']] : []),
+    ['north', '↑', 'Север', '−Z'],
+    ['east', '→', 'Восток', '+X'],
+    ['south', '↓', 'Юг', '+Z'],
+    ['west', '←', 'Запад', '−X'],
   ];
   directionRadios(card, title, value, name, onChange, choices);
 }
@@ -686,24 +687,26 @@ function directionRadios(
   name,
   onChange,
   choices = [
-    ['0,-1', '↑', 'Север'],
-    ['1,0', '→', 'Восток'],
-    ['0,1', '↓', 'Юг'],
-    ['-1,0', '←', 'Запад'],
+    ['0,-1', '↑', 'Север', '−Z'],
+    ['1,0', '→', 'Восток', '+X'],
+    ['0,1', '↓', 'Юг', '+Z'],
+    ['-1,0', '←', 'Запад', '−X'],
   ],
 ) {
   const group = element('fieldset', undefined, 'block-colors direction-radios'),
     options = element('div', undefined, 'direction-options');
   group.append(element('legend', title));
-  for (const [v, arrow, label] of choices) {
+  for (const [v, arrow, label, axis] of choices) {
     const row = element('label'),
-      input = element('input');
+      input = element('input'),
+      icon = element('span', arrow),
+      description = axis && !label.includes(axis) ? `${label} · ${axis}` : label;
     input.type = 'radio';
     input.name = name;
     input.value = v;
     input.checked = v === value;
-    input.setAttribute('aria-label', label);
-    row.title = label;
+    input.setAttribute('aria-label', description);
+    row.title = description;
     input.onchange = () => {
       const focused = document.activeElement === input;
       onChange(v);
@@ -712,7 +715,12 @@ function directionRadios(
           .querySelector('input[name="' + name + '"][value="' + v + '"]')
           ?.focus({ preventScroll: true });
     };
-    row.append(input, element('span', arrow));
+    if (axis) {
+      row.classList.add('axis-option');
+      row.style.setProperty('--axis-color', axisColors[axis.at(-1)]);
+      icon.append(element('small', axis));
+    }
+    row.append(input, icon);
     options.append(row);
   }
   group.append(options);
@@ -724,21 +732,23 @@ function droneAxisControls(card, p, onChange) {
     options = element('div', undefined, 'direction-options');
   group.append(element('legend', 'Двигаться по осям'));
   for (const axis of ['x', 'y', 'z']) {
-    const row = element('label'),
-      input = element('input');
+    const row = element('label', undefined, 'axis-option'),
+      input = element('input'),
+      letter = axis.toUpperCase();
+    row.style.setProperty('--axis-color', axisColors[letter]);
     input.type = 'checkbox';
     input.name = 'follow-' + card.dataset.object;
     input.id = input.name + '-' + axis;
     input.value = axis;
     input.checked = p.follow?.includes(axis) ?? false;
-    input.setAttribute('aria-label', 'Следовать по ' + axis.toUpperCase());
-    row.title = 'Следовать по ' + axis.toUpperCase();
+    input.setAttribute('aria-label', 'Следовать по ' + letter);
+    row.title = 'Следовать по ' + letter;
     input.onchange = () => {
       const focused = document.activeElement === input;
       onChange(['x', 'y', 'z'].filter((a) => (a === axis ? input.checked : p.follow?.includes(a))));
       if (focused) document.getElementById(input.id)?.focus({ preventScroll: true });
     };
-    row.append(input, element('span', axis.toUpperCase()));
+    row.append(input, element('span', letter));
     options.append(row);
   }
   group.append(options);
@@ -774,17 +784,17 @@ function grateControls(card, name, p, onChange) {
   const sides =
     p.plane === 'horizontal'
       ? [
-          ['⊥', 'Нижняя граница'],
-          ['⊤', 'Верхняя граница'],
+          ['⊥', 'Нижняя граница', '−Y'],
+          ['⊤', 'Верхняя граница', '+Y'],
         ]
       : p.axis === 'z'
         ? [
-            ['←', 'Западная граница'],
-            ['→', 'Восточная граница'],
+            ['←', 'Западная граница', '−X'],
+            ['→', 'Восточная граница', '+X'],
           ]
         : [
-            ['↑', 'Северная граница'],
-            ['↓', 'Южная граница'],
+            ['↑', 'Северная граница', '−Z'],
+            ['↓', 'Южная граница', '+Z'],
           ];
   directionRadios(
     card,
@@ -1125,12 +1135,6 @@ function renderProperties() {
             const [dx, dz] = v.split(',').map(Number);
             Object.assign(map.beholders[index], { dx, dz });
           }),
-        [
-          ['0,-1', '↑', 'Север'],
-          ['1,0', '→', 'Восток'],
-          ['0,1', '↓', 'Юг'],
-          ['-1,0', '←', 'Запад'],
-        ],
       );
       colorRadios(
         card,
@@ -1393,8 +1397,8 @@ function renderProperties() {
             map.crates[index].barrel = v;
           }),
         [
-          ['x', '↔', 'Вдоль X: катится по Z'],
-          ['z', '↕', 'Вдоль Z: катится по X'],
+          ['x', '↔', 'Вдоль X: катится по Z', 'X'],
+          ['z', '↕', 'Вдоль Z: катится по X', 'Z'],
         ],
       );
     if (key === 'archers') {
@@ -2042,9 +2046,9 @@ function previewScale() {
 }
 // A small orientation gizmo in the viewport corner: world X, Y and Z as the camera sees them.
 const gizmoAxes = [
-  { axis: [1, 0, 0], label: 'X', color: '#ef6a5b' },
-  { axis: [0, 1, 0], label: 'Y', color: '#8fd66a' },
-  { axis: [0, 0, 1], label: 'Z', color: '#5f9df2' },
+  { axis: [1, 0, 0], label: 'X', color: axisColors.X },
+  { axis: [0, 1, 0], label: 'Y', color: axisColors.Y },
+  { axis: [0, 0, 1], label: 'Z', color: axisColors.Z },
 ];
 function drawAxisGizmo(ctx, frame, width, height) {
   const view = frame.view,
