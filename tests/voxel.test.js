@@ -145,6 +145,24 @@ test('upward motion collides with cube undersides instead of embedding in a ceil
   assert.ok(p.y < 0.12);
   assert.equal(p.deaths, 0);
 });
+test('a jelly pressed against a wall corner is pushed aside, not into the wall-floor seam', () => {
+  const map = room();
+  for (let z = 3; z < 8; z++) map.blocks.push({ x: 4, y: 1, z });
+  map.spawns[0] = { x: 3, y: 0, z: 1 };
+  const r = runtime(map),
+    b = r.soft.get(r.players[0]);
+  let lowest = Infinity;
+  for (const [n, input] of [
+    [30, { x: 1, z: 0 }],
+    [150, { x: 0.3, z: 1 }],
+  ])
+    for (let i = 0; i < n; i++) {
+      step(r, 1, [input]);
+      for (const node of b.positions) lowest = Math.min(lowest, node[1]);
+    }
+  // Bottom nodes rest 0.035 above the floor; one caught under the wall's base sank to -0.015.
+  assert.ok(lowest > 0.02, `lowest node ${lowest}`);
+});
 test('lift and portal support their selected XYZ layer, with an independent lower tunnel', () => {
   const m = new Model(room());
   m.change(() => m.paint('lift', 3, 3, { voxel: true, y: 3 }));

@@ -625,7 +625,10 @@ class System {
           ex = (o.halfX ?? o.half) + 0.015 - Math.abs(dx),
           ez = (o.halfZ ?? o.half) + 0.015 - Math.abs(dz);
         if (ex > 0 && ez > 0) {
-          if ((o.kind === 'block' || o.kind === 'grate') && old[1] <= o.minY + 0.04) {
+          // Only a node that came from below hits the underside. A wall standing on the floor
+          // has its underside at floor level, where the bottom nodes rest (0.035 above it):
+          // those are pushed aside, or a corner would be pressed into the seam and catch.
+          if ((o.kind === 'block' || o.kind === 'grate') && old[1] < o.minY + 0.005) {
             node[1] = o.minY - 0.015;
             continue;
           }
