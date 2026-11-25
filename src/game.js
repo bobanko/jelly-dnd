@@ -2528,7 +2528,19 @@ function selectMenuItem(index, focus = true) {
     }
   }
 }
+function isDevMenuOpen() {
+  const panel = document.querySelector('#dev-menu-panel');
+  return Boolean(panel && !panel.hidden);
+}
+function setDevMenu(open) {
+  const panel = document.querySelector('#dev-menu-panel'),
+    toggle = document.querySelector('#dev-menu-toggle');
+  if (!panel || !toggle) return;
+  panel.hidden = !open;
+  toggle.setAttribute?.('aria-expanded', String(Boolean(open)));
+}
 function showMenuScreen(screen) {
+  setDevMenu(false);
   menuHelp = screen === 'help';
   menuLevelSelect = screen === 'levels';
   menuOnline = screen === 'online';
@@ -2605,6 +2617,40 @@ function showMenuHelp(show) {
 }
 function handleMenuKey(e) {
   const k = e.code;
+  if (isDevMenuOpen()) {
+    const links = [...document.querySelectorAll('#dev-menu-panel .dev-menu-link')];
+    if (k === 'Escape' || k === 'KeyQ') {
+      e.preventDefault();
+      if (!e.repeat) {
+        setDevMenu(false);
+        document.querySelector('#dev-menu-toggle')?.focus?.({ preventScroll: true });
+      }
+      return;
+    }
+    if (['ArrowDown', 'ArrowUp', 'KeyS', 'KeyW'].includes(k) && links.length) {
+      e.preventDefault();
+      const current = links.indexOf(document.activeElement);
+      const step = k === 'ArrowUp' || k === 'KeyW' ? -1 : 1;
+      const next =
+        current < 0
+          ? step > 0
+            ? 0
+            : links.length - 1
+          : (current + step + links.length) % links.length;
+      links[next].focus({ preventScroll: true });
+      return;
+    }
+    if ((k === 'Enter' || k === 'KeyE') && e.target?.closest?.('#dev-menu-panel')) {
+      if (k === 'KeyE' && !e.repeat) {
+        e.preventDefault();
+        e.target.click();
+      }
+      return;
+    }
+    if ((k === 'Enter' || k === 'Space') && e.target?.id === 'dev-menu-toggle') return;
+  } else if ((k === 'Enter' || k === 'Space') && e.target?.id === 'dev-menu-toggle') {
+    return;
+  }
   if (
     ['ArrowDown', 'ArrowRight', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA'].includes(k)
   ) {
@@ -2642,6 +2688,7 @@ function setMenu(open) {
     refreshLanguage();
     if (JellyI18n) showMenuHelp(false);
   } else {
+    setDevMenu(false);
     hasPlayed = true;
     const active = document.activeElement;
     if (document.querySelector('#main-menu').contains?.(active)) active.blur?.();
@@ -2758,6 +2805,25 @@ if (JellyI18n) {
   document.querySelector('#menu-button').onclick = () => setMenu(true);
   document.querySelector('#show-controls').onclick = () => showMenuHelp(true);
   document.querySelector('#menu-back').onclick = () => showMenuHelp(false);
+  const devMenu = document.querySelector('#dev-menu'),
+    devMenuToggle = document.querySelector('#dev-menu-toggle');
+  if (devMenu && devMenuToggle) {
+    devMenuToggle.onclick = () => {
+      const open = !isDevMenuOpen();
+      setDevMenu(open);
+      if (open)
+        document.querySelector('#dev-menu-panel .dev-menu-link')?.focus?.({ preventScroll: true });
+    };
+    document.addEventListener('pointerdown', (event) => {
+      if (isDevMenuOpen() && !devMenu.contains(event.target)) setDevMenu(false);
+    });
+    document.querySelectorAll('#dev-menu-panel .dev-menu-link').forEach((link) => {
+      link.addEventListener('click', () => {
+        gameAudio.playUI('uiConfirm');
+        setDevMenu(false);
+      });
+    });
+  }
   document.querySelectorAll('#main-menu button').forEach((button) => {
     button.addEventListener('pointerenter', () => {
       const index = menuButtons().indexOf(button);

@@ -2283,11 +2283,109 @@ html[lang='ru'] .menu-panel h1 {
   }
 }
 
-.menu-key-hints .build-version {
+.dev-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.menu-key-hints .dev-menu {
+  position: relative;
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
+.menu-key-hints .dev-menu-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid #b5996733;
+  border-radius: 4px;
+  background: #141718b8;
   color: #a89e88;
-  font: 11px/1.4 monospace;
+  font: 11px/1.2 monospace;
+  transition:
+    color 0.15s,
+    border-color 0.15s,
+    background 0.15s;
+}
+.menu-key-hints .dev-menu-toggle:hover,
+.menu-key-hints .dev-menu-toggle[aria-expanded='true'] {
+  color: #fff0ce;
+  border-color: #c8a66b88;
+  background: #b8934b1f;
+}
+#main-menu .dev-menu-toggle:focus-visible,
+#main-menu .dev-menu-link:focus-visible {
+  outline: 1px solid #cfaa6499;
+  outline-offset: 2px;
+}
+.menu-key-hints .build-version {
+  color: inherit;
+  font: inherit;
   overflow-wrap: anywhere;
+}
+.dev-menu-caret {
+  font-size: 9px;
+  line-height: 1;
+  transition: transform 0.15s;
+}
+.dev-menu-toggle[aria-expanded='true'] .dev-menu-caret {
+  transform: rotate(180deg);
+}
+.dev-menu-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 12;
+  min-width: 196px;
+  max-width: calc(100vw / var(--ui-density-scale) - 30px);
+  padding: 6px;
+  border: 1px solid #bc995d3d;
+  border-top: 2px solid #c8a66b;
+  border-radius: 5px;
+  background: #151718f2;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px #0009;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dev-menu-heading {
+  padding: 5px 9px 6px;
+  border-bottom: 1px solid #bc995d24;
+  margin-bottom: 2px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  color: #b48c4e;
+}
+.dev-menu-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 9px;
+  border-radius: 4px;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  color: #d8ccb4;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 0.15s,
+    background 0.15s;
+}
+.dev-menu-link:hover,
+.dev-menu-link:focus-visible {
+  background: #b8934b24;
+  color: #fff0ce;
+}
+.dev-menu-arrow {
+  color: #b48c4e;
+  font-size: 11px;
 }
 
 /*

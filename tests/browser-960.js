@@ -38,6 +38,9 @@ import assert from 'node:assert/strict';
           .evaluate((node) => parseFloat(getComputedStyle(node).height) >= 14),
       );
       await fits('#menu-title,#menu-root button:not([hidden]),.menu-key-hints');
+      await page.locator('#dev-menu-toggle').click();
+      await fits('#dev-menu-panel');
+      await page.keyboard.press('Escape');
       await page.screenshot({ path: 'artifacts/menu-960-' + language + '.png' });
       await page.locator('#show-controls').click();
       assert.equal(await page.locator('#menu-help kbd').count(), 25);

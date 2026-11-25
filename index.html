@@ -106,7 +106,10 @@
         class="developer-settings-title"
         data-t="developerSettings"
       ></h2>
-      <a class="editor-link" href="sounds.html">Галерея звуков</a>
+      <div class="dev-links">
+        <a class="editor-link" href="jelly-edges.html">Рёбра желе</a
+        ><a class="editor-link" href="sounds.html">Галерея звуков</a>
+      </div>
       <label
         >Мягкость<input id="softness" type="range" min="0" max="1" step=".05" value=".5" /></label
       ><label
@@ -383,8 +386,31 @@
             ><kbd>↑</kbd> <kbd>↓</kbd> / <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>
             <span data-t="navigate"></span></span
           ><span><kbd>Enter</kbd> / <kbd>E</kbd> <span data-t="select"></span></span
-          ><span><kbd>Esc</kbd> / <kbd>Q</kbd> <span data-t="back"></span></span
-          ><small class="build-version" id="build-version">dev</small>
+          ><span><kbd>Esc</kbd> / <kbd>Q</kbd> <span data-t="back"></span></span>
+          <div class="dev-menu" id="dev-menu">
+            <div class="dev-menu-panel" id="dev-menu-panel" role="menu" hidden>
+              <div class="dev-menu-heading" data-t="devMenu"></div>
+              <a class="dev-menu-link" href="jelly-edges.html" role="menuitem"
+                ><span>Рёбра желе</span><span class="dev-menu-arrow" aria-hidden="true">→</span></a
+              >
+              <a class="dev-menu-link" href="sounds.html" role="menuitem"
+                ><span>Галерея звуков</span
+                ><span class="dev-menu-arrow" aria-hidden="true">→</span></a
+              >
+            </div>
+            <button
+              type="button"
+              class="dev-menu-toggle"
+              id="dev-menu-toggle"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="dev-menu-panel"
+              aria-label="Дев-меню"
+            >
+              <small class="build-version" id="build-version">dev</small
+              ><span class="dev-menu-caret" aria-hidden="true">▴</span>
+            </button>
+          </div>
         </div>
       </div>
     </section>
