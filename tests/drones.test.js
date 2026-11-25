@@ -8,7 +8,7 @@ import * as S from '../src/world/soft-body.js';
 import { Model } from '../src/editor/editor-model.js';
 import * as Effects from '../src/game/game-effects.js';
 import { effectsMethods } from '../src/renderer/effects.js';
-function scene(slots = [1]) {
+function scene(slots = [1], drone = {}) {
   const m = L.blank();
   m.size = 8;
   for (let x = 0; x < 8; x++) for (let z = 0; z < 8; z++) m.blocks.push({ x, y: 0, z });
@@ -16,7 +16,7 @@ function scene(slots = [1]) {
     m.spawns[slot] = { x: 6, y: 0, z: 2 + i * 2 };
     m.goals[slot] = { x: 7, y: 0, z: 2 + i * 2 };
   });
-  m.drones = [{ x: 1, y: 0, z: 2, hover: 1.16, color: 2, target: slots[0] }];
+  m.drones = [{ x: 1, y: 0, z: 2, hover: 1.16, color: 2, target: slots[0], ...drone }];
   return L.instantiate(L.read(m), P, S);
 }
 function nearVector(actual, expected, message) {
@@ -46,6 +46,87 @@ test('laser tracks the selected identity in sparse rosters, including height and
   purple.x = 2;
   assert.equal(r.world.traceDrones(r.bodies, null)[0].target, 3);
 });
+test('fixed beams fire horizontally in all four directions with no live target', () => {
+  for (const [direction, offset] of Object.entries({
+    north: [0, 0, -32],
+    east: [32, 0, 0],
+    south: [0, 0, 32],
+    west: [-32, 0, 0],
+  })) {
+    const { world, bodies } = scene([], { direction, target: 3 }),
+      origin = [1, 1.8, 2],
+      beams = world.traceDrones(bodies, null);
+    assert.equal(beams.length, 1, direction);
+    const [beam] = beams;
+    nearVector(beam.from, origin);
+    nearVector(
+      beam.to,
+      origin.map((v, i) => v + offset[i]),
+    );
+    assert.equal(beam.target, -1);
+    assert.equal(beam.hit, -1);
+    assert.equal(beam.impact, false);
+  }
+});
+
+test('a fixed drone stays anchored even with configured axes and a previous follow flight', () => {
+  const {
+      world: w,
+      bodies,
+      players: [p],
+    } = scene([1], { follow: ['x', 'y', 'z'] }),
+    d = w.drones[0],
+    anchor = L.droneOrigin(d);
+  w.updateDroneFollowing(bodies, 1 / 120);
+  Object.assign(p, { x: 4, y: 2, z: 6, portalFlash: 0.55 });
+  w.updateDroneFollowing(bodies, 1 / 120);
+  assert.equal(w.droneFollowing[0].flying, true);
+
+  d.direction = 'east';
+  assert.equal(w.droneTarget(d, bodies), null);
+  assert.deepEqual(w.droneOrigin(d, bodies, p), anchor);
+  assert.deepEqual(w.traceDrones(bodies, null)[0].from, anchor);
+  w.updateDroneFollowing(bodies, 1 / 120);
+  assert.equal(w.droneFollowing[0], null);
+  assert.deepEqual(w.droneOrigin(d), anchor);
+  assert.deepEqual(d.follow, ['x', 'y', 'z']);
+});
+
+test('a fixed beam hits the first obstacle or jelly on its line and shares colour immunity', () => {
+  const {
+      world: w,
+      bodies,
+      players,
+    } = scene([1, 3], {
+      direction: 'east',
+      hover: 0,
+      target: 3,
+      color: 1,
+    }),
+    d = w.drones[0],
+    victim = players.find((p) => p.slot === 1),
+    offAxis = players.find((p) => p.slot === 3);
+  w.blocks.push({ x: 3, y: 1, z: 2 });
+  w._blockBoxes = null;
+  w._collisionCache = null;
+  assert.deepEqual(w.afterDrones(bodies, null), []);
+  assert.equal(w.droneBeams[0].impact, true);
+  assert.equal(w.droneBeams[0].hit, -1);
+  assert.ok(w.droneBeams[0].to[0] < 3);
+
+  w.blocks.pop();
+  w._blockBoxes = null;
+  w._collisionCache = null;
+  assert.deepEqual(w.afterDrones(bodies, null), []);
+  assert.equal(w.droneBeams[0].hit, bodies.indexOf(victim));
+  assert.equal(victim.state, 'alive');
+
+  d.color = 2;
+  assert.equal(w.afterDrones(bodies, null)[0].reason, 'beam');
+  assert.equal(victim.state, 'dead');
+  assert.equal(offAxis.state, 'alive');
+});
+
 test('all twenty-five colour pairs use colour immunity, death events, inventory cleanup and a short beam afterglow', () => {
   for (let color = 0; color < L.characters.length; color++)
     for (let slot = 0; slot < L.characters.length; slot++) {
@@ -417,30 +498,31 @@ test('editor can pick the followed preview while retaining authored cell metadat
 });
 
 test('beam modes control light and damage with normal and inverted button signals', () => {
-  for (const mode of ['always', 'off', 'trigger-on', 'trigger-off'])
-    for (const pressed of [false, true]) {
-      const r = scene([1]),
-        w = r.world,
-        d = w.drones[0],
-        victim = r.players[0];
-      w.plates = [{ x: 2, y: 0, z: 6, id: 'switch', color: 'red' }];
-      Object.assign(d, { beamMode: mode, plate: 'switch' });
-      const weight = { x: 2, y: 0, z: pressed ? 6 : 7, kind: 'crate', state: 'alive' },
-        bodies = [...r.bodies, weight],
-        enabled =
-          mode === 'always' ||
-          (mode === 'trigger-on' && pressed) ||
-          (mode === 'trigger-off' && !pressed),
-        events = w.afterDrones(bodies, null);
-      assert.equal(w.droneBeams.length, enabled ? 1 : 0, `${mode}, pressed=${pressed}`);
-      assert.equal(victim.state, enabled ? 'dead' : 'alive');
-      assert.equal(events.length, enabled ? 1 : 0);
-      if (!enabled) {
-        const fx = new Effects.System();
-        fx.step(0.01, w, [], r.players);
-        assert.equal(fx.particles.length, 0, 'disabled laser emits no impact particles');
+  for (const drone of [{}, { direction: 'east', hover: 0 }])
+    for (const mode of ['always', 'off', 'trigger-on', 'trigger-off'])
+      for (const pressed of [false, true]) {
+        const r = scene([1], drone),
+          w = r.world,
+          d = w.drones[0],
+          victim = r.players[0];
+        w.plates = [{ x: 2, y: 0, z: 6, id: 'switch', color: 'red' }];
+        Object.assign(d, { beamMode: mode, plate: 'switch' });
+        const weight = { x: 2, y: 0, z: pressed ? 6 : 7, kind: 'crate', state: 'alive' },
+          bodies = [...r.bodies, weight],
+          enabled =
+            mode === 'always' ||
+            (mode === 'trigger-on' && pressed) ||
+            (mode === 'trigger-off' && !pressed),
+          events = w.afterDrones(bodies, null);
+        assert.equal(w.droneBeams.length, enabled ? 1 : 0, `${mode}, pressed=${pressed}`);
+        assert.equal(victim.state, enabled ? 'dead' : 'alive');
+        assert.equal(events.length, enabled ? 1 : 0);
+        if (!enabled) {
+          const fx = new Effects.System();
+          fx.step(0.01, w, [], r.players);
+          assert.equal(fx.particles.length, 0, 'disabled laser emits no impact particles');
+        }
       }
-    }
 });
 
 test('laser trigger groups accept multiple buttons, height-aware weights and beholder signals', () => {
@@ -618,6 +700,28 @@ test('a jelly waits outlined while a crystal beam crosses its spawn, then reappe
   assert.equal(violet.respawnThreat, false);
   assert.ok(Math.abs(violet.x - 4) < 0.01 && Math.abs(violet.z - 2) < 0.01, 'on its spawn');
 });
+test('a fixed beam blocks respawn even if its only jelly is dead', () => {
+  const {
+      world: w,
+      bodies,
+      players: [p],
+    } = scene([1], { direction: 'east', hover: 0 }),
+    d = w.drones[0],
+    idle = [{ x: 0, z: 0 }];
+  w.step(bodies, idle);
+  assert.equal(p.state, 'dead');
+  p.respawnTimer = 0;
+  w.step(bodies, idle);
+  assert.equal(p.state, 'dead');
+  assert.equal(p.respawnThreat, true);
+  assert.equal(w.droneBeams[0].hit, -1);
+
+  d.beamMode = 'off';
+  w.step(bodies, idle);
+  assert.equal(p.state, 'alive');
+  assert.equal(p.respawnThreat, false);
+});
+
 test('crates ignore beams when they respawn', () => {
   const r = scene(),
     w = r.world;

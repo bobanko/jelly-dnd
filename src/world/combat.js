@@ -1,6 +1,7 @@
 import Levels from './levels.js';
 import * as DMath from './det-math.js';
 // Cardinal archery, durable shields, ballistic bashes and automatic sword attacks.
+const DRONE_BEAM_RANGE = 32;
 const alive = (p) => !p.state || p.state === 'alive';
 const carrying = (p) => alive(p) || (p.state === 'falling' && (p.launchTimer || 0) > 0);
 function cardinal(x = 0, z = 1) {
@@ -110,6 +111,7 @@ function install(World) {
       );
     },
     droneTarget(d, bodies = this.bodies || []) {
+      if (d.direction) return null;
       // Measure nearest targets from the authored anchor so a moving drone does not
       // repeatedly switch targets merely because its own position changed.
       const anchor = Levels.droneOrigin(d, this.heightAt(d.x, d.z) ?? 0);
@@ -135,7 +137,8 @@ function install(World) {
       return target;
     },
     droneOrigin(d, bodies = this.bodies || [], target = null) {
-      const followed = d.follow?.length ? (target ?? this.droneTarget(d, bodies)?.p) : null,
+      const followed =
+          !d.direction && d.follow?.length ? (target ?? this.droneTarget(d, bodies)?.p) : null,
         state = this.droneFollowing?.[this.drones.indexOf(d)],
         targetIndex = followed ? bodies.indexOf(followed) : -1;
       return state && targetIndex >= 0 && state.targetIndex === targetIndex
@@ -222,15 +225,22 @@ function install(World) {
         sight = new Map();
       for (const [index, d] of this.drones.entries()) {
         if (!this.droneBeamEnabled(d, bodies, sight)) continue;
-        const target = this.droneTarget(d, bodies);
-        if (!target) continue;
-        if (this.droneFollowing?.[index]?.flying) continue;
-        const from = this.droneOrigin(d, bodies, target.p),
-          aim = [target.p.x, (target.p.y || 0) + 0.42, target.p.z],
-          delta = aim.map((v, k) => v - from[k]),
-          length = DMath.hypot(...delta);
-        if (length < 0.001) continue;
-        const end = from.map((v, k) => v + (delta[k] / length) * Math.min(32, length + 0.5));
+        const direction = Levels.wallFaces[d.direction],
+          target = this.droneTarget(d, bodies);
+        if (!direction && (!target || this.droneFollowing?.[index]?.flying)) continue;
+        const from = this.droneOrigin(d, bodies, target?.p);
+        let end;
+        if (direction) {
+          end = from.map((v, k) => v + direction[k] * DRONE_BEAM_RANGE);
+        } else {
+          const aim = [target.p.x, (target.p.y || 0) + 0.42, target.p.z],
+            delta = aim.map((v, k) => v - from[k]),
+            length = DMath.hypot(...delta);
+          if (length < 0.001) continue;
+          end = from.map(
+            (v, k) => v + (delta[k] / length) * Math.min(DRONE_BEAM_RANGE, length + 0.5),
+          );
+        }
         let nearest = 1,
           hit = -1;
         for (const box of bounds) {
@@ -254,7 +264,7 @@ function install(World) {
           color: d.color ?? 3,
           hit,
           impact: nearest < 1,
-          target: target.p.slot ?? target.i,
+          target: target?.p.slot ?? target?.i ?? -1,
         });
       }
       return beams;

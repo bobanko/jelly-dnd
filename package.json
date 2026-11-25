@@ -33,6 +33,7 @@
     "test:beholders:browser": "node tests/browser-beholders.js",
     "test:drones:browser": "node tests/browser-drones.js",
     "test:drone-follow:browser": "node tests/browser-drone-follow.js",
+    "test:drone-direction:browser": "node tests/browser-drone-direction.js",
     "test:portals:browser": "node tests/browser-portals.js",
     "test:palette:browser": "node tests/browser-palette.js",
     "test:browser": "node tests/browser-tests.js",

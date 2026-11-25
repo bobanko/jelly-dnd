@@ -1,4 +1,11 @@
 export default {
+  'Наведение луча': 'Beam aiming',
+  'Следить за целью': 'Track target',
+  'Фиксированное направление': 'Fixed direction',
+  'Направление луча': 'Beam direction',
+  'Дрон остаётся на месте и светит в выбранную сторону даже без цели.':
+    'The drone stays in place and beams in the chosen direction even without a target.',
+  'Неизвестное направление луча дрона.': 'Unknown drone beam direction.',
   'Лазерный луч': 'Laser beam',
   'Всегда включён': 'Always on',
   'Всегда выключен': 'Always off',

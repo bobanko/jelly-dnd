@@ -54,7 +54,7 @@ function torchFrame(p) {
 // Hover measures extra clearance above a crystal resting just clear of its tile.
 function droneOrigin(p, base = 0, target = null) {
   const origin = [p.x, (p.y ?? base) + 0.64 + (p.hover ?? 0), p.z];
-  if (target) {
+  if (target && !p.direction) {
     if (p.follow?.includes('x')) origin[0] = target.x;
     if (p.follow?.includes('y')) origin[1] = (target.y ?? 0) + 0.64 + (p.hover ?? 0);
     if (p.follow?.includes('z')) origin[2] = target.z;
@@ -431,6 +431,8 @@ function read(input) {
       fail('Неизвестный цвет луча дрона.');
     if (!Number.isInteger(target) || target < -1 || target >= characters.length)
       fail('Неизвестная цель дрона.');
+    if (p.direction !== undefined && !['north', 'east', 'south', 'west'].includes(p.direction))
+      fail('Неизвестное направление луча дрона.');
     if (
       p.beamMode !== undefined &&
       !['always', 'off', 'trigger-on', 'trigger-off'].includes(p.beamMode)
@@ -448,6 +450,7 @@ function read(input) {
       color,
       target,
       hover: number(p.hover, 0, 0, 6),
+      ...(p.direction ? { direction: p.direction } : {}),
       ...(p.beamMode && p.beamMode !== 'always' ? { beamMode: p.beamMode } : {}),
       ...(p.plate ? { plate: p.plate } : {}),
       ...(p.follow?.length
@@ -646,7 +649,7 @@ function issues(map) {
       )
     )
       result.push(`Триггер луча не найден: ${p.x}, ${p.z}.`);
-    if (p.target >= 0 && !map.spawns[p.target])
+    if (!p.direction && p.target >= 0 && !map.spawns[p.target])
       result.push(`Дрон ${p.x}, ${p.z}: выбранная цель не участвует в уровне.`);
     const y = droneOrigin(p, surfaceY(map, p.x, p.z) ?? 0)[1];
     if (
@@ -685,6 +688,8 @@ function instantiate(map, Physics, Soft) {
   world.grates = copy(map.grates || []);
   world.torches = copy(map.torches || []);
   world.drones = copy(map.drones || []);
+  // Fixed emitters use authored terrain, never the current height of a lift or bridge.
+  for (const d of world.drones) if (d.direction) d.y ??= surfaceY(map, d.x, d.z) ?? 0;
   world.blocks = copy(map.blocks || []);
   world.blockColumns = new Map();
   for (const b of world.blocks) {

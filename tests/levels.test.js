@@ -10,6 +10,66 @@ import * as Physics from '../src/world/physics.js';
 import * as Soft from '../src/world/soft-body.js';
 import { torchDecor } from '../src/renderer/geometry/decor.js';
 
+test('fixed drone directions roundtrip, preserve tracking settings and ignore missing targets', () => {
+  const model = new Model(L.blank());
+  model.change(() => model.paint('drone', 2, 3, { voxel: true, y: 1 }));
+  assert.equal(model.map.drones[0].direction, undefined);
+  model.change((map) => {
+    Object.assign(map.drones[0], { target: 4, follow: ['x', 'y', 'z'], direction: 'east' });
+  });
+  for (const direction of ['north', 'east', 'south', 'west']) {
+    model.change((map) => {
+      map.drones[0].direction = direction;
+    });
+    const saved = L.read(JSON.stringify(model.map));
+    assert.equal(saved.drones[0].direction, direction);
+    assert.deepEqual(L.voxelize(saved).drones, saved.drones);
+    assert.deepEqual(L.instantiate(saved, Physics, Soft).world.drones, saved.drones);
+    assert.ok(!L.issues(saved).some((message) => message.includes('выбранная цель')));
+    const origin = L.droneOrigin(saved.drones[0], 0, { x: 9, y: 5, z: 8 });
+    assert.equal(origin[0], 2);
+    assert.ok(Math.abs(origin[1] - 1.64) < 1e-9);
+    assert.equal(origin[2], 3);
+  }
+  model.move('drones', 0, 5, 6, 2);
+  assert.equal(model.map.drones[0].direction, 'west');
+  model.change((map) => {
+    delete map.drones[0].direction;
+  });
+  assert.ok(L.issues(model.map).some((message) => message.includes('выбранная цель')));
+  assert.equal(model.map.drones[0].target, 4);
+  assert.deepEqual(model.map.drones[0].follow, ['x', 'y', 'z']);
+  model.undo();
+  assert.equal(model.map.drones[0].direction, 'west');
+  model.redo();
+  assert.equal(model.map.drones[0].direction, undefined);
+  for (const direction of ['', 'up', 'NORTH', 0, false, null, {}, ['east']]) {
+    const map = L.copy(model.map);
+    map.drones[0].direction = direction;
+    assert.throws(() => L.read(map), /направление луча дрона/);
+  }
+});
+
+test('fixed drones with omitted Y stay at their authored base above moving supports', () => {
+  const map = L.blank();
+  map.blocks = [{ x: 2, y: 1, z: 2 }];
+  map.lifts = [{ x: 3, z: 3, base: 0, top: 2 }];
+  map.drones = [
+    { x: 3, z: 3, direction: 'east' },
+    { x: 2, z: 2, direction: 'east' },
+  ];
+  const saved = L.read(map),
+    { world } = L.instantiate(saved, Physics, Soft),
+    origin = world.droneOrigin(world.drones[0]);
+  assert.equal(saved.drones[0].y, undefined, 'runtime anchoring leaves the saved definition alone');
+  assert.equal(world.drones[0].y, 0);
+  assert.equal(world.drones[1].y, 1);
+  world.lifts[0].height = 2;
+  assert.equal(world.heightAt(3, 3), 2);
+  assert.deepEqual(world.droneOrigin(world.drones[0]), origin);
+  assert.deepEqual(world.traceDrones([], null)[0].from, origin);
+});
+
 test('starting camera survives level roundtrip, voxel conversion, editor history and reset', () => {
   // The legacy Sunken Sanctum predates start cameras; campaign maps store authored views.
   const original = L.copy(sunkenSanctum),

@@ -996,6 +996,29 @@ function renderProperties() {
     if (key === 'drones') {
       directionRadios(
         card,
+        'Наведение луча',
+        p.direction ? 'fixed' : 'target',
+        'aim-mode-' + card.dataset.object,
+        (v) =>
+          edit((map) => {
+            if (v === 'fixed') map.drones[index].direction = 'south';
+            else delete map.drones[index].direction;
+          }),
+        [
+          ['target', 'Следить за целью', 'Следить за целью'],
+          ['fixed', 'Фиксированное направление', 'Фиксированное направление'],
+        ],
+      ).classList.add('text-radios');
+      if (p.direction)
+        faceRadios(
+          card,
+          'Направление луча',
+          p.direction,
+          'beam-direction-' + card.dataset.object,
+          (v) => set('direction', v),
+        );
+      directionRadios(
+        card,
         'Лазерный луч',
         p.beamMode ?? 'always',
         'beam-mode-' + card.dataset.object,
@@ -1038,7 +1061,13 @@ function renderProperties() {
         );
       }
       card.append(
-        element('p', 'Слежение и движение работают при выключенном луче.', 'empty-state'),
+        element(
+          'p',
+          p.direction
+            ? 'Дрон остаётся на месте и светит в выбранную сторону даже без цели.'
+            : 'Слежение и движение работают при выключенном луче.',
+          'empty-state',
+        ),
       );
       colorRadios(
         card,
@@ -1047,15 +1076,20 @@ function renderProperties() {
         L.characters.map((c, i) => [i, c.name, c.color]),
         (v) => set('color', Number(v)),
       );
-      colorRadios(
-        card,
-        'Цель дрона',
-        p.target,
-        [[-1, 'Ближайшая желейка', '#a5adb3'], ...L.characters.map((c, i) => [i, c.name, c.color])],
-        (v) => set('target', Number(v)),
-        'target-' + card.dataset.object,
-      );
-      droneAxisControls(card, p, (follow) => set('follow', follow));
+      if (!p.direction) {
+        colorRadios(
+          card,
+          'Цель дрона',
+          p.target,
+          [
+            [-1, 'Ближайшая желейка', '#a5adb3'],
+            ...L.characters.map((c, i) => [i, c.name, c.color]),
+          ],
+          (v) => set('target', Number(v)),
+          'target-' + card.dataset.object,
+        );
+        droneAxisControls(card, p, (follow) => set('follow', follow));
+      }
       field(card, 'Высота полёта', p.hover, { min: 0, max: 6, step: 0.1 }, (v) => set('hover', v));
       for (const axis of ['x', 'y', 'z'])
         field(
@@ -2190,7 +2224,7 @@ function drawSpatialOverlay() {
   // A following crystal flies straight to its target: keep a ghost where it was placed.
   ctx.lineWidth = 1.5;
   for (const d of model.map.drones) {
-    if (!d.follow?.length) continue;
+    if (d.direction || !d.follow?.length) continue;
     const base = d.y ?? L.surfaceY(model.map, d.x, d.z) ?? 0,
       rest = L.droneOrigin(d, base),
       now = previewRuntime?.world.droneOrigin(d) ?? rest;
