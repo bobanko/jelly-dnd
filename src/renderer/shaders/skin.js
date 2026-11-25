@@ -117,10 +117,11 @@ export const skin = `
   color+=(vec3f(1.25,1.15,.95)+pigment*.3)*pow(max(0.,dot(bn,h)),260.);
   color+=pigment*.07;
   color+=pigment*.28*pow(max(0.,dot(-n,l)),2.)*exp(-thick*2.);
-  // Glassy rounded edges catch light; the rest-space face grid locates the bevel band.
-  let a=abs(o.local);let mid=a.x+a.y+a.z-max(a.x,max(a.y,a.z))-min(a.x,min(a.y,a.z));
-  let band=smoothstep(.3,.365,mid);let facing=pow(1.-abs(dot(n,ray)),1.4);
-  color+=(vec3f(1.,.98,.93)*(.05+.6*smoothstep(-.1,.9,n.y))+pigment*.28)*band*(.35+.4*facing+.35*max(0.,dot(n,l)));
+  // Glassy rounded edges catch light; a thin band along the bevel crest.
+  let a=abs(o.local);let edge=.38-(a.x+a.y+a.z-max(a.x,max(a.y,a.z))-min(a.x,min(a.y,a.z)));
+  let R=.085;let band=1.-smoothstep(R*.15,R*.6,edge);
+  let facing=pow(1.-max(0.,dot(n,-ray)),1.4);
+  color+=(vec3f(1.,.98,.93)*(.04+.4*smoothstep(-.1,.9,n.y))+pigment*.18)*band*(.3+.35*facing+.3*max(0.,dot(n,l)));
   // Light scattered inside the gel pools near its base.
   color+=pigment*.16*(1.-smoothstep(-.38,.06,o.local.y));
   return vec4f(voidFog(o.world,color),1.);
