@@ -49,6 +49,8 @@ export default {
   netRoom: 'Комната',
   netPing: 'пинг',
   netMachines: 'подключено компьютеров',
+  netDirect: 'напрямую',
+  netRelayed: 'через сервер',
   netPlayerLagging: 'Связь потеряна',
   netPlayerCovered: 'Игрок отключился: желейкой управляет хост',
   lobbyTitle: 'Лобби',

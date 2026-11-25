@@ -1503,6 +1503,11 @@ html[lang='ru'] .menu-panel h1 {
 #net-status.trouble .net-off {
   display: inline;
 }
+/* A guest without a direct link: its messages make the longer trip through the server. */
+#net-status.relayed svg {
+  opacity: 0.55;
+  stroke-dasharray: 2.2 1.6;
+}
 #win-wait {
   margin: 14px 0 0;
   color: #b3c0b7;

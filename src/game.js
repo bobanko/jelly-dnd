@@ -1508,23 +1508,33 @@ function updateNetStatus() {
           ? 'netHostLost'
           : '';
   const detail = session.host
-    ? String(session.peerIds.length)
-    : session.ping === null
-      ? '…'
-      : Math.round(session.ping) + ' ms';
+      ? String(session.peerIds.length)
+      : session.ping === null
+        ? '…'
+        : Math.round(session.ping) + ' ms',
+    // Direct WebRTC links: the guest's own, or how many guests the host has one with.
+    direct = net.transport.direct,
+    route = session.host
+      ? ', ' + tr('netDirect') + ': ' + (direct || 0)
+      : ', ' + tr(direct ? 'netDirect' : 'netRelayed');
   chip.hidden = false;
   chip.classList.toggle('trouble', Boolean(trouble));
+  chip.classList.toggle('relayed', !trouble && !session.host && !direct);
   const text = net.room + ' · ' + (session.desync ? '≠' : trouble ? '…' : detail);
+  const title = trouble
+    ? tr(trouble)
+    : tr('netRoom') +
+      ' ' +
+      net.room +
+      ', ' +
+      (session.host ? tr('netMachines') + ': ' + detail : tr('netPing') + ' ' + detail) +
+      route;
   if (document.querySelector('#net-text').textContent !== text) {
     document.querySelector('#net-text').textContent = text;
-    chip.title = trouble
-      ? tr(trouble)
-      : tr('netRoom') +
-        ' ' +
-        net.room +
-        ', ' +
-        (session.host ? tr('netMachines') + ': ' + detail : tr('netPing') + ' ' + detail);
-    chip.setAttribute('aria-label', chip.title);
+  }
+  if (chip.title !== title) {
+    chip.title = title;
+    chip.setAttribute('aria-label', title);
   }
   netLagMarks.forEach((node, i) => {
     const p = players[i],

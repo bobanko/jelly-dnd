@@ -3,7 +3,8 @@
 // return, and moving on to another level together.
 // Needs the dev server (npm start) and Chrome with WebGPU. With RELAY=dev in the environment
 // the pages talk through the local relay instead (npm run relay:dev); with RELAY=cloud,
-// through the deployed one (src/net/config.js), which adds its own real delay.
+// through the deployed one (src/net/config.js), which adds its own real delay. The pages link
+// up directly (WebRTC) unless DIRECT=0 is set too.
 import { chromium } from './browser-harness.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -20,7 +21,9 @@ import fs from 'node:fs';
       errors = [],
       mode = process.env.RELAY || 'local',
       cloud = mode === 'cloud',
-      relay = cloud ? '' : '&relay=' + mode,
+      // DIRECT=0: no WebRTC links, everything through the relay.
+      direct = process.env.DIRECT !== '0',
+      relay = (cloud ? '' : '&relay=' + mode) + (direct ? '' : '&direct=0'),
       // A room of its own on the shared relay.
       room = cloud ? 't' + Math.random().toString(36).slice(2, 8) : 't1';
     const open = async (url) => {
@@ -35,7 +38,10 @@ import fs from 'node:fs';
     // Once playing, keep the whole physical state (bodies and jelly lattices) at every
     // checkpoint tick, to compare the two machines tick for tick.
     const playing = async (page) => {
-      await page.waitForFunction(() => sceneRenderer.ready && !loadingActive && net?.session.ready);
+      // The host holds the first tick until its level has assembled.
+      await page.waitForFunction(
+        () => sceneRenderer.ready && !loadingActive && net?.session.ready && !level.assembly,
+      );
       await page.evaluate(() => {
         if (globalThis.__marks) return;
         globalThis.__marks = new Map();
@@ -102,6 +108,11 @@ import fs from 'node:fs';
     await playing(guest);
     await guest.waitForFunction(() => net.session.owners.join() === '0,1' && net.session.me === 1);
     assert.deepEqual((await state(host)).owners, [0, 1]);
+    // The two pages link up directly (WebRTC); the relay only introduced them.
+    if (direct) {
+      await guest.waitForFunction(() => net.transport.direct === true, null, { timeout: 20000 });
+      await host.waitForFunction(() => net.transport.direct === 1);
+    }
 
     // Each machine drives its own jelly, with any of its key sets.
     await hold(host, 'KeyD', 500);

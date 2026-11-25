@@ -60,6 +60,8 @@ export default {
   netRoom: 'Room',
   netPing: 'ping',
   netMachines: 'machines connected',
+  netDirect: 'direct',
+  netRelayed: 'through the server',
   netPlayerLagging: 'Connection lost',
   netPlayerCovered: 'Player away: the host drives this jelly',
   levels: 'Levels',

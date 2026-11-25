@@ -1,6 +1,7 @@
 import { Session } from './lockstep.js';
 import { localTransport } from './local-transport.js';
 import { wsTransport } from './ws-transport.js';
+import { rtcTransport } from './rtc-transport.js';
 import { delayed } from './delay.js';
 import { relayUrl } from './config.js';
 
@@ -10,6 +11,7 @@ import { relayUrl } from './config.js';
 //   &ping=120           development: add this much round-trip delay, ms
 //   &relay=dev          use the relay started by `npm run relay:dev` on this address, port 8787
 //   &relay=local        connect tabs of this browser only, even when a relay is configured
+//   &direct=0           development: no direct WebRTC links, everything through the relay
 const param = (search, name) =>
   new RegExp('(?:^|[?&])' + name + '=([\\w-]{1,32})(?:&|$)').exec(search)?.[1];
 
@@ -71,8 +73,11 @@ export function createNet(search, playerCount, level, slots) {
         : choice === 'local'
           ? ''
           : relayUrl;
-  const transport = delayed(
-      relay ? wsTransport(relay, room, id, host) : localTransport(room, id, host),
+  // Players talk directly (WebRTC) once they can; the relay introduces them and stands in
+  // until then, or for good when no direct link can be made.
+  const signal = relay ? wsTransport(relay, room, id, host) : localTransport(room, id, host),
+    transport = delayed(
+      param(search, 'direct') === '0' ? signal : rtcTransport(signal, { id, host }),
       ping,
     ),
     session = new Session({ host, id, transport, playerCount, level, peers, slots, claims });
@@ -89,7 +94,8 @@ export function createNet(search, playerCount, level, slots) {
         room +
         (host ? '&host=1' : '') +
         (delay ? '&ping=' + delay : '') +
-        (choice ? '&relay=' + choice : '')
+        (choice ? '&relay=' + choice : '') +
+        (param(search, 'direct') === '0' ? '&direct=0' : '')
       );
     },
     invite: inviteLink(room, search),

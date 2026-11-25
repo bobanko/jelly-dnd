@@ -27,5 +27,6 @@ export function delayed(inner, ping = 0) {
   inner.onopen = () => transport.onopen?.();
   transport.close = () => inner.close();
   Object.defineProperty(transport, 'connected', { get: () => inner.connected });
+  Object.defineProperty(transport, 'direct', { get: () => inner.direct });
   return transport;
 }
