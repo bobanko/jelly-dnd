@@ -2,6 +2,7 @@ import { PORTAL_LIMIT, KEY_LIMIT } from '../layout.js';
 import { STONE_DETAIL } from '../mesh.js';
 import { ASSEMBLY_BLOCK_END } from '../assembly.js';
 import { runeGlyphShader } from '../geometry/runes.js';
+import { LEVEL_BEAM_FADE } from '../../world/beam-reach.js';
 // Linear HDR colour of the void at the bottom of the screen, shared by fog and sky.
 export const VOID_COLOR = '.0026,.0034,.0068';
 export const shared = `
@@ -175,6 +176,10 @@ export const shared = `
   let cell=floor(x);let a=fract(sin(cell*127.1+seed*311.7)*43758.5453)*2.-1.;let b=fract(sin((cell+1.)*127.1+seed*311.7)*43758.5453)*2.-1.;
   return mix(a,b,fract(x));
  }
+ fn levelBeamFade(reach:f32,along:f32)->f32{
+  if(reach<=0.){return 1.;}
+  return 1.-smoothstep(max(0.,reach-${LEVEL_BEAM_FADE}.),reach,along);
+ }
  @fragment fn beamFS(o:BeamOut)->@location(0) vec4f{
   let uv=o.uv;let time=scene.options.z;let beamAA=fwidth(uv.x);let dashAA=clamp(fwidth(uv.y)/.56,.002,.04);
   if(o.dashed>.5){
@@ -184,8 +189,8 @@ export const shared = `
    let dash=1.-smoothstep(halfDuty-dashAA,halfDuty+dashAA,distance);
    let core=exp(-pow(uv.x/mix(.035,.065,awake),2.));let glow=exp(-pow(uv.x/mix(.1,.16,awake),2.));
    let ends=smoothstep(0.,.025,along)*(1.-smoothstep(o.beamLength-.025,o.beamLength,along));
-   // Past the level edge the gaze fades to nothing over BEHOLDER_SIGHT_FADE (3) cells.
-   let reach=o.dashed-1.;let fade=select(1.,1.-smoothstep(reach-3.,reach,along),reach>0.);
+   // Crystal beams and gazes share the same fade distance beyond the level edge.
+   let fade=levelBeamFade(o.dashed-1.,along);
    return vec4f(o.tint.rgb*mix(1.8,2.2,awake),(core*.85+glow*.1)*dash*ends*fade*o.tint.w*(1.-o.tip));
   }
   let along=uv.y;let progress=clamp(along/o.beamLength,0.,1.);let envelope=sin(progress*3.14159265);
@@ -207,7 +212,8 @@ export const shared = `
    let radius=length(o.uv);let hot=exp(-radius*radius*25.);let halo=exp(-radius*radius*4.8)*(1.-smoothstep(.7,1.,radius));
    color=mix(o.tint.rgb*2.3,vec3f(3.),hot*.85);alpha=(hot*1.2+halo*.5)*o.tint.w*o.impact;
   }
-  return vec4f(color,alpha);
+  let fadeAlong=select(along,o.beamLength,o.tip>.5);
+  return vec4f(color,alpha*levelBeamFade(-o.dashed,fadeAlong));
  }
  @vertex fn goalGlowVS(@location(0) p:vec3f,@builtin(instance_index) instance:u32)->Out{
   let goal=scene.goals[instance];var o:Out;

@@ -42,12 +42,12 @@ test('laser tracks the selected identity in sparse rosters, including height and
   d.target = 0;
   assert.equal(r.world.traceDrones(r.bodies, null).length, 0);
 });
-test('fixed beams fire horizontally in all four directions with no live target', () => {
+test('fixed beams end three cells beyond the level in all four directions with no live target', () => {
   for (const [direction, offset] of Object.entries({
-    north: [0, 0, -32],
-    east: [32, 0, 0],
-    south: [0, 0, 32],
-    west: [-32, 0, 0],
+    north: [0, 0, -5.5],
+    east: [9.5, 0, 0],
+    south: [0, 0, 8.5],
+    west: [-4.5, 0, 0],
   })) {
     const { world, bodies } = scene([], { direction, target: 3 }),
       origin = [1, 1.8, 2],
@@ -59,6 +59,7 @@ test('fixed beams fire horizontally in all four directions with no live target',
       beam.to,
       origin.map((v, i) => v + offset[i]),
     );
+    assert.equal(beam.reach, Math.hypot(...offset));
     assert.equal(beam.target, -1);
     assert.equal(beam.hit, -1);
     assert.equal(beam.impact, false);
@@ -89,10 +90,108 @@ test('a fixed beam keeps its aim as the drone follows selected axes of a moving 
     assert.equal(w.droneTarget(d).p, target);
     nearVector(w.droneOrigin(d), [d.x, height, target.z]);
     nearVector(beam.from, [d.x, height, target.z]);
-    nearVector(beam.to, [d.x + 32, height, target.z]);
+    nearVector(beam.to, [10.5, height, target.z]);
+    assert.equal(beam.reach, 9.5);
     assert.equal(beam.target, -1);
   }
   assert.deepEqual(d, authored);
+});
+
+test('a moving beam uses the last crossed voxel or legacy tile on each row, including across gaps', () => {
+  const m = L.blank();
+  m.blocks = [
+    { x: -3, y: 0, z: -2 },
+    { x: 2, y: 0, z: -2 },
+    { x: 16, y: 0, z: -1 },
+  ];
+  m.tiles = [{ x: 4, z: -3 }];
+  m.spawns[1] = { x: -3, y: 0, z: -2 };
+  m.goals[1] = { x: 2, y: 0, z: -2 };
+  m.drones = [{ ...m.spawns[1], direction: 'east', hover: 1, target: 1, follow: ['x', 'z'] }];
+  const {
+    world,
+    bodies,
+    players: [p],
+  } = L.instantiate(L.read(m), P, S);
+  for (const [x, z, endX] of [
+    [-2.25, -1.75, 5.5],
+    [-2.125, -2.75, 7.5],
+    [-2.125, -4, 1.375],
+  ]) {
+    Object.assign(p, { x, z });
+    world.updateDroneFollowing(bodies, 1 / 120);
+    const [beam] = world.traceDrones(bodies, null);
+    nearVector(beam.from, [x, 1.64, z]);
+    nearVector(beam.to, [endX, 1.64, z]);
+    assert.equal(beam.reach, endX - x);
+    assert.equal(beam.impact, false);
+  }
+});
+
+test('sloped tracking beams measure the fade in world units from the last tile on their diagonal', () => {
+  const {
+    world,
+    bodies,
+    players: [p],
+  } = scene();
+  world.blocks = [
+    { x: 3, y: 0, z: 4 },
+    { x: 10, y: 0, z: 8 },
+  ];
+  const [x, y, z] = world.droneOrigin(world.drones[0]),
+    reach = 2.5 * Math.sqrt(3) + 3;
+  Object.assign(p, { x: x + 8, y: y + 8 - 0.42, z: z + 8 });
+  const [beam] = world.traceDrones(bodies, null);
+  assert.ok(Math.abs(beam.reach - reach) < 1e-9);
+  nearVector(
+    beam.to,
+    beam.from.map((v) => v + reach / Math.sqrt(3)),
+  );
+  assert.equal(beam.impact, false);
+
+  Object.assign(p, { x: x + 1, y: y + 1 - 0.42, z: z + 1 });
+  const [contact] = world.traceDrones(bodies, null);
+  assert.equal(contact.hit, 0);
+  assert.equal(contact.impact, true);
+  assert.ok(Math.abs(contact.reach - reach) < 1e-9);
+});
+
+test('vertical tracking beams retain their reach without a horizontal footprint fade', () => {
+  const {
+    world,
+    bodies,
+    players: [p],
+  } = scene([1], { follow: ['x', 'z'] });
+  Object.assign(p, { x: 20, y: 8, z: -20 });
+  const [beam] = world.traceDrones(bodies, null);
+  nearVector(beam.from, [p.x, 1.8, p.z]);
+  nearVector(beam.to, [p.x, p.y - 0.025, p.z]);
+  assert.equal(beam.hit, 0);
+  assert.equal(beam.reach, undefined);
+});
+
+test('beam damage ends with the fade and long rows still respect the maximum range', () => {
+  const {
+    world,
+    bodies,
+    players: [p],
+  } = scene([1], { direction: 'east', hover: 0 });
+  world.blocks = [{ x: 2, y: 0, z: 2 }];
+  assert.deepEqual(world.afterDrones(bodies, null), []);
+  const [beam] = world.droneBeams;
+  nearVector(beam.to, [5.5, 0.64, 2]);
+  assert.equal(beam.impact, false);
+  assert.equal(world.beamsCross([beam], p), false);
+
+  p.x = 5.25;
+  assert.equal(world.afterDrones(bodies, null)[0].reason, 'beam');
+  assert.equal(world.droneBeams[0].reach, beam.reach);
+  assert.equal(world.droneBeams[0].impact, true);
+
+  world.blocks.push({ x: 36, y: 0, z: 2 });
+  const [long] = world.traceDrones(bodies, null);
+  nearVector(long.to, [33, 0.64, 2]);
+  assert.equal(long.reach, 38.5);
 });
 
 test('a fixed beam hits the first obstacle or jelly on its followed line and shares colour immunity', () => {
@@ -120,6 +219,7 @@ test('a fixed beam hits the first obstacle or jelly on its followed line and sha
   nearVector(w.droneBeams[0].from, [1, 0.64, 5]);
   assert.equal(w.droneBeams[0].impact, true);
   assert.equal(w.droneBeams[0].hit, -1);
+  assert.equal(w.droneBeams[0].reach, 9.5);
   assert.ok(w.droneBeams[0].to[0] < 3);
 
   w.blocks.pop();
@@ -216,15 +316,16 @@ test('stone, colour glass, raised surfaces, closed walls, crates and the first j
 test('a hole does not block a diagonal beam, floating ceilings block only at their own height, torches do not block', () => {
   const r = scene(),
     w = r.world;
-  w.blocks = [];
+  const landing = { x: 6, y: 0, z: 2 };
+  w.blocks = [landing];
   w._blockBoxes = null;
   w.torches = [{ x: 3, y: 1, z: 2, face: 'east' }];
   assert.equal(w.traceDrones(r.bodies, null)[0].hit, 0);
-  w.blocks = [{ x: 3, y: 4, z: 2 }];
+  w.blocks = [landing, { x: 3, y: 4, z: 2 }];
   w._blockBoxes = null;
   w._collisionCache = null;
   assert.equal(w.traceDrones(r.bodies, null)[0].hit, 0);
-  w.blocks = [{ x: 3, y: 2, z: 2 }];
+  w.blocks = [landing, { x: 3, y: 2, z: 2 }];
   w._blockBoxes = null;
   w._collisionCache = null;
   assert.equal(w.traceDrones(r.bodies, null)[0].hit, -1);

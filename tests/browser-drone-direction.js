@@ -70,6 +70,16 @@ try {
       },
       { dx, dz },
     );
+    const { beam, encodedReach } = await page.evaluate(() => ({
+      beam: previewRuntime.world.droneBeams[0],
+      encodedReach: previewRenderer.beamData[3],
+    }));
+    const axis = dx ? 0 : 2;
+    assert.ok(Math.abs(beam.to[axis] - (dx + dz > 0 ? 10.5 : -3.5)) < 1e-5);
+    assert.equal(beam.hit, -1);
+    assert.equal(beam.impact, false);
+    assert.ok(Math.abs(beam.reach - Math.abs(beam.to[axis] - beam.from[axis])) < 1e-5);
+    assert.ok(Math.abs(encodedReach + beam.reach) < 1e-5);
   }
   await radio('beam-mode', 'trigger-off').check();
   await radio('beam-trigger', 'blue').check();
@@ -108,6 +118,9 @@ try {
   await radio('beam-direction', 'east').check();
   await radio('target', '1').check();
   await page.waitForFunction(() => !previewDirty && previewRenderer.beamCount === 1);
+  await page.evaluate(() => {
+    previewZoom = 0.65;
+  });
   await page.screenshot({ path: 'artifacts/drone-direction-editor.png' });
   const draft = await page.evaluate(() => JSON.stringify(model.map));
   await page.reload();
@@ -124,6 +137,12 @@ try {
   assert.ok(start.beam.to[0] > start.beam.from[0]);
   assert.equal(start.beam.to[1], start.beam.from[1]);
   assert.equal(start.beam.to[2], start.beam.from[2]);
+  assert.ok(Math.abs(start.beam.to[0] - 10.5) < 1e-5);
+  assert.equal(start.beam.impact, false);
+  assert.equal(start.beam.hit, -1);
+  assert.ok(
+    Math.abs((await page.evaluate(() => sceneRenderer.beamData[3])) + start.beam.reach) < 1e-4,
+  );
   await page.keyboard.down('KeyD');
   await page.waitForFunction(
     (p) => Math.hypot(players[0].x - p.x, players[0].z - p.z) > 0.7,
@@ -139,6 +158,11 @@ try {
   assert.ok(beam.to[0] > beam.from[0]);
   assert.equal(beam.to[1], beam.from[1]);
   assert.equal(beam.to[2], beam.from[2]);
+  assert.ok(Math.abs(beam.to[0] - 10.5) < 1e-5);
+  assert.equal(beam.impact, false);
+  assert.equal(beam.hit, -1);
+  assert.ok(Math.abs(beam.reach - (beam.to[0] - beam.from[0])) < 1e-5);
+  assert.ok(Math.abs((await page.evaluate(() => sceneRenderer.beamData[3])) + beam.reach) < 0.1);
   assert.ok(
     await page.evaluate(() =>
       sceneRenderer.crystalPieces[0].center.every(
@@ -146,6 +170,7 @@ try {
       ),
     ),
   );
+  await page.evaluate(() => setCameraZoom(0.65));
   await page.screenshot({ path: 'artifacts/drone-direction-game.png' });
   assert.deepEqual(await page.evaluate(() => sceneRenderer.errors), []);
   assert.deepEqual(errors, []);

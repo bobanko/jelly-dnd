@@ -1,4 +1,5 @@
 import { segmentBox, bodyBox } from './combat.js';
+import { LEVEL_BEAM_FADE } from './beam-reach.js';
 
 // Beam palette indices (renderer/geometry/mobs.js beamColors) per trigger group.
 export const groupBeamColor = { green: 0, blue: 1, red: 2, violet: 3, amber: 4, dark: 5 };
@@ -15,7 +16,7 @@ export function beholderOrigin(b, base = 0, time = 0) {
 }
 
 // Past the last level cell in its row, the gaze fades out over this many empty cells.
-export const BEHOLDER_SIGHT_FADE = 3;
+export const BEHOLDER_SIGHT_FADE = LEVEL_BEAM_FADE;
 
 // Stationary, harmless sight triggers. Rendering and activation share the same raycast.
 export function install(World) {

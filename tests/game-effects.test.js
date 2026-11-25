@@ -5,6 +5,7 @@ import { System } from '../src/game/game-effects.js';
 import { World } from '../src/world/physics.js';
 import * as Physics from '../src/world/physics.js';
 import * as SoftBody from '../src/world/soft-body.js';
+import { effectsMethods } from '../src/renderer/effects.js';
 const world = { heightAt: () => 0 },
   players = [{}],
   soft = {
@@ -25,6 +26,32 @@ const contactBeam = {
   hit: -1,
   impact: true,
 };
+
+test('beam uploads preserve level fading for live lasers, afterglows and dashed gaze', () => {
+  const renderer = {
+      beamData: new Float32Array(24 * 12),
+      device: { queue: { writeBuffer() {} } },
+    },
+    live = { ...contactBeam, reach: 8.5, impact: false },
+    afterglow = { ...contactBeam, reach: 6.5, age: 0.09, life: 0.18 },
+    gaze = { ...contactBeam, dashed: true, reach: 9.5, detected: true };
+  effectsMethods.updateBeams.call(renderer, {
+    world: {
+      droneBeams: [live, contactBeam],
+      beholderBeams: [gaze],
+    },
+    effects: { lasers: [afterglow] },
+  });
+  assert.equal(renderer.beamCount, 4);
+  assert.equal(renderer.beamData[3], -8.5, 'live crystal beam fades at its unobstructed reach');
+  assert.equal(renderer.beamData[7], 0, 'a natural beam ending is not a contact flare');
+  assert.equal(renderer.beamData[15], 0, 'legacy beams without reach keep their original style');
+  assert.equal(renderer.beamData[19], 1, 'contact flares remain enabled for actual hits');
+  assert.equal(renderer.beamData[27], -6.5, 'death afterglows retain their spatial fade');
+  assert.equal(renderer.beamData[35], 0.5, 'spatial fading preserves the lifetime fade');
+  assert.equal(renderer.beamData[39], 10.5, 'gaze retains its separate dashed style');
+  assert.equal(renderer.beamData[43], 1, 'gaze detection remains visible');
+});
 
 test('laser sparks track the contact point, fly back from it, fall and stop after contact ends', () => {
   const effects = new System(),

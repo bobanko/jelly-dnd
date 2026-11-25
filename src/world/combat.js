@@ -1,5 +1,6 @@
 import Levels from './levels.js';
 import * as DMath from './det-math.js';
+import { levelBeamReach } from './beam-reach.js';
 // Cardinal archery, durable shields, ballistic bashes and automatic sword attacks.
 const DRONE_BEAM_RANGE = 32;
 const alive = (p) => !p.state || p.state === 'alive';
@@ -211,18 +212,18 @@ function install(World) {
         if (!direction && !target) continue;
         if (d.follow?.length && follow?.flying && follow.targetIndex === target?.i) continue;
         const from = this.droneOrigin(d, bodies, target?.p);
-        let end;
-        if (direction) {
-          end = from.map((v, k) => v + direction[k] * DRONE_BEAM_RANGE);
-        } else {
+        let ray = direction,
+          range = DRONE_BEAM_RANGE;
+        if (!ray) {
           const aim = [target.p.x, (target.p.y || 0) + 0.42, target.p.z],
             delta = aim.map((v, k) => v - from[k]),
             length = DMath.hypot(...delta);
           if (length < 0.001) continue;
-          end = from.map(
-            (v, k) => v + (delta[k] / length) * Math.min(DRONE_BEAM_RANGE, length + 0.5),
-          );
+          ray = delta.map((v) => v / length);
+          range = Math.min(range, length + 0.5);
         }
+        const reach = levelBeamReach(this, from, ray),
+          end = from.map((v, k) => v + ray[k] * Math.min(range, reach ?? range));
         let nearest = 1,
           hit = -1;
         for (const box of bounds) {
@@ -247,6 +248,7 @@ function install(World) {
           hit,
           impact: nearest < 1,
           target: direction ? -1 : (target.p.slot ?? target.i),
+          ...(reach === undefined ? {} : { reach }),
         });
       }
       return beams;
