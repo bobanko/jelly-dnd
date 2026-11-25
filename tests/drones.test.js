@@ -28,8 +28,7 @@ function nearVector(actual, expected, message) {
 test('laser tracks the selected identity in sparse rosters, including height and diagonal aim', () => {
   const r = scene([3, 1]),
     d = r.world.drones[0],
-    blue = r.players.find((p) => p.slot === 1),
-    purple = r.players.find((p) => p.slot === 3);
+    blue = r.players.find((p) => p.slot === 1);
   d.target = 1;
   blue.y = 2;
   blue.z = 5;
@@ -42,9 +41,6 @@ test('laser tracks the selected identity in sparse rosters, including height and
   assert.equal(r.world.traceDrones(r.bodies, null).length, 0);
   d.target = 0;
   assert.equal(r.world.traceDrones(r.bodies, null).length, 0);
-  d.target = -1;
-  purple.x = 2;
-  assert.equal(r.world.traceDrones(r.bodies, null)[0].target, 3);
 });
 test('fixed beams fire horizontally in all four directions with no live target', () => {
   for (const [direction, offset] of Object.entries({
@@ -69,30 +65,37 @@ test('fixed beams fire horizontally in all four directions with no live target',
   }
 });
 
-test('a fixed drone stays anchored even with configured axes and a previous follow flight', () => {
+test('a fixed beam keeps its aim as the drone follows selected axes of a moving jelly', () => {
   const {
       world: w,
       bodies,
-      players: [p],
-    } = scene([1], { follow: ['x', 'y', 'z'] }),
+      players,
+    } = scene([1, 3], {
+      direction: 'east',
+      follow: ['y', 'z'],
+      target: 3,
+    }),
     d = w.drones[0],
-    anchor = L.droneOrigin(d);
-  w.updateDroneFollowing(bodies, 1 / 120);
-  Object.assign(p, { x: 4, y: 2, z: 6, portalFlash: 0.55 });
-  w.updateDroneFollowing(bodies, 1 / 120);
-  assert.equal(w.droneFollowing[0].flying, true);
-
-  d.direction = 'east';
-  assert.equal(w.droneTarget(d, bodies), null);
-  assert.deepEqual(w.droneOrigin(d, bodies, p), anchor);
-  assert.deepEqual(w.traceDrones(bodies, null)[0].from, anchor);
-  w.updateDroneFollowing(bodies, 1 / 120);
-  assert.equal(w.droneFollowing[0], null);
-  assert.deepEqual(w.droneOrigin(d), anchor);
-  assert.deepEqual(d.follow, ['x', 'y', 'z']);
+    target = players.find((p) => p.slot === 3),
+    authored = L.copy(d);
+  for (const position of [
+    { x: 5.25, y: 1.5, z: 4.75 },
+    { x: 6.125, y: 2.25, z: 3.5 },
+  ]) {
+    Object.assign(target, position);
+    w.updateDroneFollowing(bodies, 1 / 120);
+    const [beam] = w.traceDrones(bodies, null),
+      height = target.y + 0.64 + d.hover;
+    assert.equal(w.droneTarget(d).p, target);
+    nearVector(w.droneOrigin(d), [d.x, height, target.z]);
+    nearVector(beam.from, [d.x, height, target.z]);
+    nearVector(beam.to, [d.x + 32, height, target.z]);
+    assert.equal(beam.target, -1);
+  }
+  assert.deepEqual(d, authored);
 });
 
-test('a fixed beam hits the first obstacle or jelly on its line and shares colour immunity', () => {
+test('a fixed beam hits the first obstacle or jelly on its followed line and shares colour immunity', () => {
   const {
       world: w,
       bodies,
@@ -102,14 +105,19 @@ test('a fixed beam hits the first obstacle or jelly on its line and shares colou
       hover: 0,
       target: 3,
       color: 1,
+      follow: ['z'],
     }),
     d = w.drones[0],
     victim = players.find((p) => p.slot === 1),
-    offAxis = players.find((p) => p.slot === 3);
-  w.blocks.push({ x: 3, y: 1, z: 2 });
+    followed = players.find((p) => p.slot === 3);
+  Object.assign(victim, { z: 5 });
+  Object.assign(followed, { x: 7, z: 5 });
+  w.updateDroneFollowing(bodies, 1 / 120);
+  w.blocks.push({ x: 3, y: 1, z: 5 });
   w._blockBoxes = null;
   w._collisionCache = null;
   assert.deepEqual(w.afterDrones(bodies, null), []);
+  nearVector(w.droneBeams[0].from, [1, 0.64, 5]);
   assert.equal(w.droneBeams[0].impact, true);
   assert.equal(w.droneBeams[0].hit, -1);
   assert.ok(w.droneBeams[0].to[0] < 3);
@@ -124,7 +132,7 @@ test('a fixed beam hits the first obstacle or jelly on its line and shares colou
   d.color = 2;
   assert.equal(w.afterDrones(bodies, null)[0].reason, 'beam');
   assert.equal(victim.state, 'dead');
-  assert.equal(offAxis.state, 'alive');
+  assert.equal(followed.state, 'alive');
 });
 
 test('all twenty-five colour pairs use colour immunity, death events, inventory cleanup and a short beam afterglow', () => {
@@ -341,27 +349,49 @@ test('all eight axis masks follow exact target coordinates while locked axes ret
   }
 });
 
-test('axis following uses the selected live jelly, ignores crates and keeps nearest-target ties stable', () => {
+test('axis following uses the selected live jelly and ignores other jellies and crates', () => {
   const r = scene([3, 1]),
     w = r.world,
-    d = w.drones[0];
-  d.target = -1;
-  d.follow = ['x', 'z'];
-  Object.assign(r.players[0], { x: 2, z: 2 });
-  Object.assign(r.players[1], { x: 2, z: 2 });
-  r.bodies.push({ kind: 'crate', state: 'alive', x: 1, y: 1, z: 2 });
-  assert.equal(w.droneTarget(d).p, r.players[0], 'equal distance keeps roster order');
-  assert.equal(w.traceDrones(r.bodies, null)[0].target, r.players[0].slot);
-  r.players[0].state = 'dead';
-  Object.assign(r.players[1], { x: 4.25, z: 5.5 });
-  assert.equal(w.droneTarget(d).p, r.players[1]);
+    d = w.drones[0],
+    blue = r.players.find((p) => p.slot === 1),
+    violet = r.players.find((p) => p.slot === 3);
+  Object.assign(d, { target: 1, follow: ['x', 'z'] });
+  Object.assign(violet, { x: 2, z: 2 });
+  Object.assign(blue, { x: 4.25, z: 5.5 });
+  r.bodies.push({ kind: 'crate', state: 'alive', slot: 1, x: 1, y: 1, z: 2 });
+  assert.equal(w.droneTarget(d).p, blue);
   nearVector(w.droneOrigin(d), [4.25, 1.8, 5.5]);
-  d.target = r.players[0].slot;
-  assert.deepEqual(
-    w.droneOrigin(d),
-    L.droneOrigin(d),
-    'a missing selected colour does not switch targets',
-  );
+  blue.state = 'dead';
+  assert.equal(w.droneTarget(d), null);
+  assert.deepEqual(w.droneOrigin(d), L.droneOrigin(d));
+});
+
+test('an unassigned target leaves the drone anchored and only permits a fixed beam', () => {
+  for (const target of [-1, undefined]) {
+    const {
+        world: w,
+        bodies,
+        players: [p],
+      } = scene([1], { follow: ['x', 'y', 'z'] }),
+      d = w.drones[0],
+      anchor = L.droneOrigin(d);
+    w.updateDroneFollowing(bodies, 1 / 120);
+    Object.assign(p, { x: 4, y: 2, z: 6, portalFlash: 0.55 });
+    w.updateDroneFollowing(bodies, 1 / 120);
+    assert.equal(w.droneFollowing[0].flying, true);
+
+    if (target === undefined) delete d.target;
+    else d.target = target;
+    assert.equal(w.droneTarget(d), null);
+    assert.deepEqual(w.droneOrigin(d), anchor);
+    assert.deepEqual(w.traceDrones(bodies, null), []);
+
+    d.direction = 'east';
+    assert.deepEqual(w.traceDrones(bodies, null)[0].from, anchor);
+    w.updateDroneFollowing(bodies, 1 / 120);
+    assert.equal(w.droneFollowing[0], null);
+    assert.deepEqual(w.droneOrigin(d), anchor);
+  }
 });
 
 test('beam collisions and colour immunity use the followed origin', () => {
@@ -448,37 +478,44 @@ test('following restores from body positions after snapshot, death, respawn and 
   assert.deepEqual(w.droneOrigin(d), [p.x, p.y + 0.64 + d.hover, p.z]);
 });
 
-test('axis-following drone flies to a teleported target instead of teleporting with it', () => {
-  const r = scene([1]),
-    w = r.world,
-    d = w.drones[0],
-    p = r.players[0];
-  d.follow = ['x', 'z'];
-  d.target = 1;
-  w.updateDroneFollowing(r.bodies, 1 / 120);
-  const before = w.droneOrigin(d);
-  Object.assign(p, { x: p.x + 8, z: p.z + 4, portalFlash: 0.55 });
-  w.updateDroneFollowing(r.bodies, 0.1);
-  const flying = w.droneOrigin(d),
-    destination = L.droneOrigin(d, 0, p),
-    firstStep = Math.hypot(flying[0] - before[0], flying[2] - before[2]);
-  assert.ok(flying[0] > before[0] && flying[0] < destination[0]);
-  assert.ok(flying[2] > before[2] && flying[2] < destination[2]);
-  assert.equal(w.droneFollowing[0].flying, true);
-  assert.deepEqual(w.traceDrones(r.bodies, null), [], 'beam stays off while the drone is flying');
-  const snapshot = w.combatSnapshot();
-  w.updateDroneFollowing(r.bodies, 0.1);
-  const second = w.droneOrigin(d),
-    secondStep = Math.hypot(second[0] - flying[0], second[2] - flying[2]);
-  assert.ok(secondStep > firstStep, 'smooth easing accelerates at the start of the flight');
-  w.restoreCombat(snapshot);
-  assert.deepEqual(w.droneOrigin(d), flying, 'undo restores the in-flight position');
-  p.portalFlash = 0;
-  for (let i = 0; i < 40; i++) w.updateDroneFollowing(r.bodies, 0.1);
-  assert.deepEqual(w.droneOrigin(d), destination);
-  assert.equal(w.droneFollowing[0].flying, false);
-  assert.deepEqual(w.traceDrones(r.bodies, null)[0].from, destination, 'beam turns on at arrival');
-});
+for (const direction of [undefined, 'north']) {
+  test(`axis-following drone with ${direction ? 'fixed' : 'tracking'} aim flies to a teleported target`, () => {
+    const r = scene([1], { direction, follow: ['x', 'z'] }),
+      w = r.world,
+      d = w.drones[0],
+      p = r.players[0];
+    w.updateDroneFollowing(r.bodies, 1 / 120);
+    const before = w.droneOrigin(d);
+    Object.assign(p, { x: p.x + 8, z: p.z + 4, portalFlash: 0.55 });
+    w.updateDroneFollowing(r.bodies, 0.1);
+    const flying = w.droneOrigin(d),
+      destination = L.droneOrigin(d, 0, p),
+      firstStep = Math.hypot(flying[0] - before[0], flying[2] - before[2]);
+    assert.ok(flying[0] > before[0] && flying[0] < destination[0]);
+    assert.ok(flying[2] > before[2] && flying[2] < destination[2]);
+    assert.equal(w.droneFollowing[0].flying, true);
+    assert.deepEqual(w.traceDrones(r.bodies, null), [], 'beam stays off while the drone is flying');
+    const snapshot = w.combatSnapshot();
+    w.updateDroneFollowing(r.bodies, 0.1);
+    const second = w.droneOrigin(d),
+      secondStep = Math.hypot(second[0] - flying[0], second[2] - flying[2]),
+      secondState = w.combatSnapshot();
+    assert.ok(secondStep > firstStep, 'smooth easing accelerates at the start of the flight');
+    w.restoreCombat(snapshot);
+    assert.deepEqual(w.droneOrigin(d), flying, 'undo restores the in-flight position');
+    w.updateDroneFollowing(r.bodies, 0.1);
+    assert.deepEqual(w.combatSnapshot(), secondState, 'replay reproduces the flight state');
+    p.portalFlash = 0;
+    for (let i = 0; i < 40; i++) w.updateDroneFollowing(r.bodies, 0.1);
+    assert.deepEqual(w.droneOrigin(d), destination);
+    assert.equal(w.droneFollowing[0].flying, false);
+    assert.deepEqual(
+      w.traceDrones(r.bodies, null)[0].from,
+      destination,
+      'beam turns on at arrival',
+    );
+  });
+}
 
 test('editor can pick the followed preview while retaining authored cell metadata', () => {
   const m = L.blank();
@@ -658,48 +695,49 @@ test('switching a laser off also hides its short death afterglow', () => {
   effectsMethods.updateBeams.call(renderer, { ...r, effects: fx });
   assert.equal(renderer.beamCount, 0);
 });
-test('a jelly waits outlined while a crystal beam crosses its spawn, then reappears there', () => {
-  const m = L.blank();
-  m.size = 8;
-  for (let x = 0; x < 8; x++) for (let z = 0; z < 8; z++) m.blocks.push({ x, y: 0, z });
-  // The drone tracks blue; violet's spawn lies on the line between them.
-  m.spawns[1] = { x: 6, y: 0, z: 2 };
-  m.goals[1] = { x: 7, y: 0, z: 7 };
-  m.spawns[3] = { x: 4, y: 0, z: 2 };
-  m.goals[3] = { x: 7, y: 0, z: 6 };
-  m.drones = [{ x: 1, y: 0, z: 2, hover: 0, color: 1, target: 1 }];
-  const r = L.instantiate(L.read(m), P, S),
-    w = r.world,
-    blue = r.players.find((p) => p.slot === 1),
-    violet = r.players.find((p) => p.slot === 3),
-    idle = r.players.map(() => ({ x: 0, z: 0 })),
-    reappear = () => {
-      for (let i = 0; i < 90 && violet.state === 'dead'; i++) w.step(r.bodies, idle);
-    };
-  Object.assign(violet, { state: 'dead', respawnTimer: 0, x: 4, z: 5, y: -5 });
-  reappear();
-  assert.equal(violet.state, 'dead', 'not respawned into the beam');
-  assert.equal(violet.respawnBlocked, true);
-  assert.equal(violet.respawnThreat, true, 'the game can tell a threat from a taken spawn');
-  assert.ok(w.respawnThreats(violet, r.bodies).length);
-  assert.equal(w.respawnPosition(violet, r.bodies), undefined);
-  const beams = w.respawnThreats(violet, r.bodies);
-  assert.ok(!w.beamsCross(beams, { x: 4, z: 3 }), 'the next row is clear');
+for (const direction of [undefined, 'east']) {
+  test(`a jelly waits outlined while a ${direction ? 'fixed' : 'tracking'} beam crosses its spawn`, () => {
+    const m = L.blank();
+    m.size = 8;
+    for (let x = 0; x < 8; x++) for (let z = 0; z < 8; z++) m.blocks.push({ x, y: 0, z });
+    m.spawns[1] = { x: 6, y: 0, z: 2 };
+    m.goals[1] = { x: 7, y: 0, z: 7 };
+    m.spawns[3] = { x: 4, y: 0, z: 2 };
+    m.goals[3] = { x: 7, y: 0, z: 6 };
+    m.drones = [{ x: 1, y: 0, z: 2, hover: 0, color: 1, target: 1, direction, follow: ['z'] }];
+    const r = L.instantiate(L.read(m), P, S),
+      w = r.world,
+      blue = r.players.find((p) => p.slot === 1),
+      violet = r.players.find((p) => p.slot === 3),
+      idle = r.players.map(() => ({ x: 0, z: 0 })),
+      reappear = () => {
+        for (let i = 0; i < 90 && violet.state === 'dead'; i++) w.step(r.bodies, idle);
+      };
+    Object.assign(violet, { state: 'dead', respawnTimer: 0, x: 4, z: 5, y: -5 });
+    reappear();
+    assert.equal(violet.state, 'dead', 'not respawned into the beam');
+    assert.equal(violet.respawnBlocked, true);
+    assert.equal(violet.respawnThreat, true, 'the game can tell a threat from a taken spawn');
+    assert.ok(w.respawnThreats(violet, r.bodies).length);
+    assert.equal(w.respawnPosition(violet, r.bodies), undefined);
+    const beams = w.respawnThreats(violet, r.bodies);
+    assert.ok(!w.beamsCross(beams, { x: 4, z: 3 }), 'the next row is clear');
 
-  // A beam of the jelly's own colour is harmless to it.
-  w.drones[0].color = 3;
-  assert.equal(w.respawnThreats(violet, r.bodies).length, 0);
-  w.drones[0].color = 1;
+    // A beam of the jelly's own colour is harmless to it.
+    w.drones[0].color = 3;
+    assert.equal(w.respawnThreats(violet, r.bodies).length, 0);
+    w.drones[0].color = 1;
 
-  // Blue steps out of line: the beam swings away and violet appears exactly on its spawn.
-  Object.assign(blue, { x: 6, z: 5 });
-  r.soft.get(blue).reset(blue);
-  reappear();
-  assert.equal(violet.state, 'alive');
-  assert.equal(violet.respawnBlocked, false);
-  assert.equal(violet.respawnThreat, false);
-  assert.ok(Math.abs(violet.x - 4) < 0.01 && Math.abs(violet.z - 2) < 0.01, 'on its spawn');
-});
+    // Following blue to the next row clears violet's spawn.
+    Object.assign(blue, { x: 6, z: 5 });
+    r.soft.get(blue).reset(blue);
+    reappear();
+    assert.equal(violet.state, 'alive');
+    assert.equal(violet.respawnBlocked, false);
+    assert.equal(violet.respawnThreat, false);
+    assert.ok(Math.abs(violet.x - 4) < 0.01 && Math.abs(violet.z - 2) < 0.01, 'on its spawn');
+  });
+}
 test('a fixed beam blocks respawn even if its only jelly is dead', () => {
   const {
       world: w,

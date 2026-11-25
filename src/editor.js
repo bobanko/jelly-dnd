@@ -756,7 +756,7 @@ function droneAxisControls(card, p, onChange) {
     group,
     element(
       'p',
-      'Разрешённые оси повторяют координаты цели. Высота полёта сохраняется.',
+      'Разрешённые оси повторяют координаты цели. Без цели дрон остаётся на месте. Высота полёта сохраняется.',
       'empty-state',
     ),
   );
@@ -1004,6 +1004,15 @@ function renderProperties() {
         );
     }
     if (key === 'drones') {
+      colorRadios(
+        card,
+        'Цель дрона',
+        p.target,
+        [[-1, 'Без цели', '#a5adb3'], ...L.characters.map((c, i) => [i, c.name, c.color])],
+        (v) => set('target', Number(v)),
+        'target-' + card.dataset.object,
+      );
+      droneAxisControls(card, p, (follow) => set('follow', follow));
       directionRadios(
         card,
         'Наведение луча',
@@ -1074,8 +1083,8 @@ function renderProperties() {
         element(
           'p',
           p.direction
-            ? 'Дрон остаётся на месте и светит в выбранную сторону даже без цели.'
-            : 'Слежение и движение работают при выключенном луче.',
+            ? 'Фиксированный луч сохраняет направление при движении дрона и работает без цели.'
+            : 'Луч направлен на выбранную цель. Без цели луч не испускается.',
           'empty-state',
         ),
       );
@@ -1086,20 +1095,6 @@ function renderProperties() {
         L.characters.map((c, i) => [i, c.name, c.color]),
         (v) => set('color', Number(v)),
       );
-      if (!p.direction) {
-        colorRadios(
-          card,
-          'Цель дрона',
-          p.target,
-          [
-            [-1, 'Ближайшая желейка', '#a5adb3'],
-            ...L.characters.map((c, i) => [i, c.name, c.color]),
-          ],
-          (v) => set('target', Number(v)),
-          'target-' + card.dataset.object,
-        );
-        droneAxisControls(card, p, (follow) => set('follow', follow));
-      }
       field(card, 'Высота полёта', p.hover, { min: 0, max: 6, step: 0.1 }, (v) => set('hover', v));
       for (const axis of ['x', 'y', 'z'])
         field(
@@ -2228,7 +2223,7 @@ function drawSpatialOverlay() {
   // A following crystal flies straight to its target: keep a ghost where it was placed.
   ctx.lineWidth = 1.5;
   for (const d of model.map.drones) {
-    if (d.direction || !d.follow?.length) continue;
+    if (!d.follow?.length) continue;
     const base = d.y ?? L.surfaceY(model.map, d.x, d.z) ?? 0,
       rest = L.droneOrigin(d, base),
       now = previewRuntime?.world.droneOrigin(d) ?? rest;

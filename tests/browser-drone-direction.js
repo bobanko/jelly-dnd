@@ -30,8 +30,25 @@ try {
   assert.equal(await radio('aim-mode', 'target').isChecked(), true);
   await radio('aim-mode', 'fixed').check();
   assert.equal(await radio('beam-direction', 'south').isChecked(), true);
-  assert.equal(await page.locator('#properties input[name="target-drones-0"]').count(), 0);
-  assert.equal(await page.locator('#properties input[name="follow-drones-0"]').count(), 0);
+  assert.equal(await radio('target', '1').isChecked(), true);
+  assert.equal(await page.locator('#properties input[name="follow-drones-0"]').count(), 3);
+  assert.equal(await radio('follow', 'x').isChecked(), true);
+  assert.equal(await radio('follow', 'z').isChecked(), true);
+  await radio('follow', 'y').check();
+  assert.equal(await radio('target', '1').isChecked(), true);
+  assert.equal(await radio('aim-mode', 'fixed').isChecked(), true);
+  const selectDrone = () =>
+    page.evaluate(() => {
+      selected = { x: 3, y: 0, z: 3 };
+      renderProperties();
+    });
+  await page.locator('#undo').click();
+  await selectDrone();
+  assert.equal(await radio('follow', 'y').isChecked(), false);
+  await page.locator('#redo').click();
+  await selectDrone();
+  assert.equal(await radio('follow', 'y').isChecked(), true);
+  await radio('follow', 'y').uncheck();
   assert.deepEqual(
     await page.evaluate(() => [model.map.drones[0].target, model.map.drones[0].follow]),
     [1, ['x', 'z']],
@@ -75,12 +92,21 @@ try {
   await radio('aim-mode', 'fixed').check();
   await radio('beam-direction', 'east').check();
   await radio('beam-mode', 'always').check();
-  // A legacy follow setting must not move a fixed drone, even with no target field.
-  await page.evaluate(() =>
-    edit((map) => {
-      delete map.drones[0].target;
-    }),
+  // No target leaves a fixed beam at its anchor, but target aiming has no beam.
+  await radio('target', '-1').check();
+  await page.waitForFunction(() => !previewDirty && previewRenderer.beamCount === 1);
+  assert.deepEqual(
+    await page.evaluate(() => previewRuntime.world.droneBeams[0].from),
+    await page.evaluate(() => L.droneOrigin(model.map.drones[0])),
   );
+  await radio('aim-mode', 'target').check();
+  assert.equal(await radio('target', '-1').isChecked(), true);
+  assert.equal(await radio('follow', 'x').isChecked(), true);
+  await page.waitForFunction(() => !previewDirty && previewRenderer.beamCount === 0);
+  assert.equal(await page.evaluate(() => previewRuntime.world.droneBeams.length), 0);
+  await radio('aim-mode', 'fixed').check();
+  await radio('beam-direction', 'east').check();
+  await radio('target', '1').check();
   await page.waitForFunction(() => !previewDirty && previewRenderer.beamCount === 1);
   await page.screenshot({ path: 'artifacts/drone-direction-editor.png' });
   const draft = await page.evaluate(() => JSON.stringify(model.map));
@@ -104,9 +130,15 @@ try {
     start.player,
   );
   await page.keyboard.up('KeyD');
+  await page.waitForFunction(
+    (from) => world.droneBeams[0].from[0] > from[0] + 0.2,
+    start.beam.from,
+  );
   const beam = await page.evaluate(() => world.droneBeams[0]);
-  assert.deepEqual(beam.from, start.beam.from);
-  assert.deepEqual(beam.to, start.beam.to);
+  assert.ok(beam.from[0] > start.beam.from[0]);
+  assert.ok(beam.to[0] > beam.from[0]);
+  assert.equal(beam.to[1], beam.from[1]);
+  assert.equal(beam.to[2], beam.from[2]);
   assert.ok(
     await page.evaluate(() =>
       sceneRenderer.crystalPieces[0].center.every(
@@ -118,7 +150,7 @@ try {
   assert.deepEqual(await page.evaluate(() => sceneRenderer.errors), []);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: fixed drone directions, independent controls, editor history and persistence, and stationary playtest beam.',
+    'PASS: fixed drone directions, independent controls, editor history and persistence, and following playtest beam with a fixed world direction.',
   );
 } finally {
   await browser.close();

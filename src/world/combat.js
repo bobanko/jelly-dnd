@@ -111,34 +111,14 @@ function install(World) {
       );
     },
     droneTarget(d, bodies = this.bodies || []) {
-      if (d.direction) return null;
-      // Measure nearest targets from the authored anchor so a moving drone does not
-      // repeatedly switch targets merely because its own position changed.
-      const anchor = Levels.droneOrigin(d, this.heightAt(d.x, d.z) ?? 0);
-      let target = null,
-        nearest = Infinity;
-      bodies.forEach((p, i) => {
-        if (
-          p.state === 'dead' ||
-          p.kind === 'crate' ||
-          (d.target !== undefined && d.target !== -1 && (p.slot ?? i) !== d.target)
-        )
-          return;
-        const distance = DMath.hypot(
-          p.x - anchor[0],
-          (p.y || 0) + 0.42 - anchor[1],
-          p.z - anchor[2],
-        );
-        if (distance < nearest) {
-          nearest = distance;
-          target = { p, i };
-        }
-      });
-      return target;
+      if (d.target == null || d.target < 0) return null;
+      const i = bodies.findIndex(
+        (p, i) => p.state !== 'dead' && p.kind !== 'crate' && (p.slot ?? i) === d.target,
+      );
+      return i < 0 ? null : { p: bodies[i], i };
     },
     droneOrigin(d, bodies = this.bodies || [], target = null) {
-      const followed =
-          !d.direction && d.follow?.length ? (target ?? this.droneTarget(d, bodies)?.p) : null,
+      const followed = d.follow?.length ? (target ?? this.droneTarget(d, bodies)?.p) : null,
         state = this.droneFollowing?.[this.drones.indexOf(d)],
         targetIndex = followed ? bodies.indexOf(followed) : -1;
       return state && targetIndex >= 0 && state.targetIndex === targetIndex
@@ -226,8 +206,10 @@ function install(World) {
       for (const [index, d] of this.drones.entries()) {
         if (!this.droneBeamEnabled(d, bodies, sight)) continue;
         const direction = Levels.wallFaces[d.direction],
-          target = this.droneTarget(d, bodies);
-        if (!direction && (!target || this.droneFollowing?.[index]?.flying)) continue;
+          target = this.droneTarget(d, bodies),
+          follow = this.droneFollowing?.[index];
+        if (!direction && !target) continue;
+        if (d.follow?.length && follow?.flying && follow.targetIndex === target?.i) continue;
         const from = this.droneOrigin(d, bodies, target?.p);
         let end;
         if (direction) {
@@ -264,7 +246,7 @@ function install(World) {
           color: d.color ?? 3,
           hit,
           impact: nearest < 1,
-          target: target?.p.slot ?? target?.i ?? -1,
+          target: direction ? -1 : (target.p.slot ?? target.i),
         });
       }
       return beams;

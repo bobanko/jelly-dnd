@@ -3,8 +3,8 @@ export default {
   'Следить за целью': 'Track target',
   'Фиксированное направление': 'Fixed direction',
   'Направление луча': 'Beam direction',
-  'Дрон остаётся на месте и светит в выбранную сторону даже без цели.':
-    'The drone stays in place and beams in the chosen direction even without a target.',
+  'Фиксированный луч сохраняет направление при движении дрона и работает без цели.':
+    'The fixed beam keeps its direction as the drone moves and works without a target.',
   'Неизвестное направление луча дрона.': 'Unknown drone beam direction.',
   'Лазерный луч': 'Laser beam',
   'Всегда включён': 'Always on',
@@ -15,8 +15,8 @@ export default {
   'Выключать луч по триггеру': 'Disable beam with trigger',
   'Группа триггера': 'Trigger group',
   'Триггер удалён': 'Trigger deleted',
-  'Слежение и движение работают при выключенном луче.':
-    'Tracking and movement continue while the beam is off.',
+  'Луч направлен на выбранную цель. Без цели луч не испускается.':
+    'The beam aims at the selected target. Without a target, no beam is emitted.',
   'Неизвестный режим луча дрона.': 'Unknown drone beam mode.',
   'Неверный триггер луча дрона.': 'Invalid drone beam trigger.',
   'Триггер луча не найден:': 'Beam trigger not found:',
@@ -31,8 +31,8 @@ export default {
   'Следовать по X': 'Follow X',
   'Следовать по Y': 'Follow Y',
   'Следовать по Z': 'Follow Z',
-  'Разрешённые оси повторяют координаты цели. Высота полёта сохраняется.':
-    'Enabled axes follow the target. Hover height is preserved.',
+  'Разрешённые оси повторяют координаты цели. Без цели дрон остаётся на месте. Высота полёта сохраняется.':
+    'Enabled axes follow the target. Without a target, the drone stays in place. Hover height is preserved.',
   'Для движения дрона выберите оси X, Y или Z.': 'Choose X, Y or Z axes for drone movement.',
   'Плоскость решётки': 'Grate plane',
   Вертикально: 'Vertical',
@@ -208,7 +208,7 @@ export default {
   'Высота пола': 'Floor height',
   'Цвет луча': 'Beam color',
   'Цель дрона': 'Drone target',
-  'Ближайшая желейка': 'Nearest jelly',
+  'Без цели': 'No target',
   'Высота полёта': 'Hover height',
   Дрон: 'Drone',
   'Группа:': 'Group:',

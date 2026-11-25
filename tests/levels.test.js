@@ -10,7 +10,7 @@ import * as Physics from '../src/world/physics.js';
 import * as Soft from '../src/world/soft-body.js';
 import { torchDecor } from '../src/renderer/geometry/decor.js';
 
-test('fixed drone directions roundtrip, preserve tracking settings and ignore missing targets', () => {
+test('drone directions roundtrip independently of target and follow axes', () => {
   const model = new Model(L.blank());
   model.change(() => model.paint('drone', 2, 3, { voxel: true, y: 1 }));
   assert.equal(model.map.drones[0].direction, undefined);
@@ -25,11 +25,18 @@ test('fixed drone directions roundtrip, preserve tracking settings and ignore mi
     assert.equal(saved.drones[0].direction, direction);
     assert.deepEqual(L.voxelize(saved).drones, saved.drones);
     assert.deepEqual(L.instantiate(saved, Physics, Soft).world.drones, saved.drones);
-    assert.ok(!L.issues(saved).some((message) => message.includes('выбранная цель')));
+    assert.ok(L.issues(saved).some((message) => message.includes('выбранная цель')));
     const origin = L.droneOrigin(saved.drones[0], 0, { x: 9, y: 5, z: 8 });
-    assert.equal(origin[0], 2);
-    assert.ok(Math.abs(origin[1] - 1.64) < 1e-9);
-    assert.equal(origin[2], 3);
+    assert.equal(origin[0], 9);
+    assert.ok(Math.abs(origin[1] - 5.64) < 1e-9);
+    assert.equal(origin[2], 8);
+    const withoutFollow = L.copy(saved);
+    delete withoutFollow.drones[0].follow;
+    assert.ok(!L.issues(withoutFollow).some((message) => message.includes('выбранная цель')));
+    const withoutTarget = L.copy(saved);
+    withoutTarget.drones[0].target = -1;
+    assert.deepEqual(L.read(JSON.stringify(withoutTarget)), withoutTarget);
+    assert.ok(!L.issues(withoutTarget).some((message) => message.includes('выбранная цель')));
   }
   model.move('drones', 0, 5, 6, 2);
   assert.equal(model.map.drones[0].direction, 'west');
