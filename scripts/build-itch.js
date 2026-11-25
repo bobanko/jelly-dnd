@@ -85,7 +85,8 @@ function assets(folder) {
   for (const entry of fs.readdirSync(path.join(root, folder), { withFileTypes: true })) {
     const name = folder + '/' + entry.name;
     if (entry.isDirectory()) assets(name);
-    else if (/\.(?:png|jpg|jpeg|webp|gif|svg|ogg|mp3|wav|woff2?|ttf|json)$/i.test(name)) add(name);
+    else if (/\.(?:png|jpg|jpeg|webp|gif|svg|ogg|mp3|wav|woff2?|ttf|json|webmanifest)$/i.test(name))
+      add(name);
   }
 }
 assets('assets');

@@ -55,6 +55,7 @@ export function createDevServer({ secure = false, directory = root } = {}) {
           '.css': 'text/css',
           '.js': 'text/javascript',
           '.json': 'application/json; charset=utf-8',
+          '.webmanifest': 'application/manifest+json; charset=utf-8',
           '.png': 'image/png',
           '.svg': 'image/svg+xml',
           '.mp3': 'audio/mpeg',
