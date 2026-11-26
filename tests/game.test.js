@@ -1,6 +1,7 @@
 import * as menuSceneModule from '../src/game/menu-scene.js';
 import * as SharedCamera from '../src/camera/shared-camera.js';
 import * as LevelCamera from '../src/camera/level-camera.js';
+import { CameraShake } from '../src/camera/camera-shake.js';
 import Levels from '../src/world/levels.js';
 import * as GameEffects from '../src/game/game-effects.js';
 import * as GameAudio from '../src/game/game-audio.js';
@@ -93,6 +94,7 @@ async function game(options = {}) {
     './renderer/index.js': sandbox.JellyGPU,
     './camera/shared-camera.js': SharedCamera,
     './camera/level-camera.js': LevelCamera,
+    './camera/camera-shake.js': { CameraShake },
     './game/menu-scene.js': menuSceneModule,
     // Beholder glyphs are DOM nodes; the sandbox document only stubs lookups.
     './game/beholder-glyphs.js': {
@@ -686,6 +688,81 @@ test('fall clears only the affected controls; respawn resets height and undo res
   assert.equal(g.run('players[0].state'), 'alive');
   assert.equal(g.run('players[0].y'), 0);
 });
+function dieFromFall(g, body = 'players[0]') {
+  g.run(`
+    Object.assign(${body}, { state: 'falling', y: JellyPhysics.DEATH_HEIGHT - 0.1 });
+    soft.reset();
+    stepWorld(inputs());
+  `);
+}
+
+test('jelly deaths shake the rendered camera and world overlays until the effect decays', async () => {
+  const g = await game({ map: partyMap([0]) });
+  const facing = g.run('JSON.stringify(controlTurn())');
+  g.run('rememberMove(); players[0].x=20; soft.reset(); stepWorld(inputs())');
+  assert.equal(g.run('players[0].state'), 'falling');
+  assert.equal(g.run('gameplayCamera() === camera'), true);
+
+  dieFromFall(g);
+  assert.equal(g.run('players[0].state'), 'dead');
+  assert.equal(g.run('runDeaths[0]'), 1);
+  assert.equal(g.run('JSON.stringify(cameraShake.offset())'), '[4.5,0]');
+  assert.equal(g.run('JSON.stringify(controlTurn())'), facing);
+
+  // Physics ticks alone do not consume the shake.
+  g.run('for (let i = 0; i < 40; i++) stepWorld(inputs())');
+  assert.equal(g.run('JSON.stringify(cameraShake.offset())'), '[4.5,0]');
+  g.run(`
+    sceneRenderer.render = (_level, _players, view) => (globalThis.renderedCamera = view);
+    frame(1000);
+  `);
+  assert.equal(g.run('JSON.stringify(renderedCamera.screenOffset)'), '[4.5,0]');
+  assert.equal(g.run('camera.screenOffset'), undefined);
+  assert.ok(
+    g.run(`(() => {
+      const point = [camera.x, camera.targetY, camera.z];
+      const base = JellyGPU.projectPoint(
+        JellyGPU.cameraFrame(camera, angle, W, H, scale), ...point, W, H
+      );
+      return Math.abs(project(...point).x - base.x - 4.5) < 0.001;
+    })()`),
+  );
+
+  g.run('hasPlayed=true; menuOpen=true; frame(1050)');
+  assert.equal(g.run('renderedCamera === camera'), true);
+  assert.ok(g.run('Math.hypot(...cameraShake.offset()) > 0'));
+  g.run('menuOpen=false; undo()');
+  assert.equal(g.run('gameplayCamera() === camera'), true);
+
+  dieFromFall(g);
+  g.run('frame(1400)');
+  assert.equal(g.run('renderedCamera === camera'), true);
+  g.run('reset()');
+  dieFromFall(g);
+  assert.ok(g.run('Math.hypot(...cameraShake.offset()) > 0'));
+  g.run('reset()');
+  assert.equal(g.run('gameplayCamera() === camera'), true);
+});
+
+test('crate deaths, network catch-up and reduced motion leave the camera steady', async () => {
+  const map = partyMap([0]);
+  map.crates.push({ x: 5, z: 4 });
+  const g = await game({ map });
+  dieFromFall(g, 'crates[0]');
+  assert.equal(g.run('crates[0].state'), 'dead');
+  assert.equal(g.run('gameplayCamera() === camera'), true);
+
+  g.run('netReplaying=true');
+  dieFromFall(g);
+  assert.equal(g.run('players[0].state'), 'dead');
+  assert.equal(g.run('gameplayCamera() === camera'), true);
+
+  const reduced = await game({ map, reducedMotion: true });
+  dieFromFall(reduced);
+  assert.equal(reduced.run('players[0].state'), 'dead');
+  assert.equal(reduced.run('gameplayCamera() === camera'), true);
+});
+
 test('undo restores a raised lift and the full passenger lattice', async () => {
   const g = await game();
   g.run('players[0].x=4.1;players[0].z=7;players[0].rx=4.1;players[0].rz=7;soft.reset()');

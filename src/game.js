@@ -13,6 +13,7 @@ import {
 import { playProceduralSound } from './game/sound-catalog.js';
 import * as JellySharedCamera from './camera/shared-camera.js';
 import * as LevelCamera from './camera/level-camera.js';
+import { CameraShake } from './camera/camera-shake.js';
 import { createMenuScene } from './game/menu-scene.js';
 import { syncBeholderGlyphs } from './game/beholder-glyphs.js';
 import { TouchSticks } from './game/touch-sticks.js';
@@ -144,6 +145,7 @@ const cameraPitches = { ortho: 30, perspective: camera.pitch };
 let targetPitch = camera.pitch,
   orbitGesture = null;
 const effects = new JellyEffects.System({ reducedMotion });
+const cameraShake = new CameraShake({ reducedMotion });
 const level = { ...runtime, effects, won: false, finishProgress: 0, reducedMotion };
 const heldKeys = new Set();
 // Movement keys physically held down. A fall drops a jelly's keys from heldKeys; those still
@@ -240,8 +242,18 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+function gameplayCamera() {
+  return menuOpen ? camera : cameraShake.camera(camera);
+}
 function project(x, y, z) {
-  return JellyGPU.projectPoint(JellyGPU.cameraFrame(camera, angle, W, H, scale), x, y, z, W, H);
+  return JellyGPU.projectPoint(
+    JellyGPU.cameraFrame(gameplayCamera(), angle, W, H, scale),
+    x,
+    y,
+    z,
+    W,
+    H,
+  );
 }
 function active(i) {
   return world.active(i, players);
@@ -450,6 +462,7 @@ function reset(replayAssembly = false) {
   jellyCollisionSounds.reset(players);
   soft.reset();
   effects.clear();
+  cameraShake.clear();
   level.assembly = replayAssembly && !menuOnly && !reducedMotion ? { progress: 0 } : null;
   sceneRenderer.bridgeKey = undefined;
   accumulator = 0;
@@ -480,6 +493,7 @@ function undo(ordered = false) {
   if (!history.length) return;
   const previous = history.pop();
   effects.clear();
+  cameraShake.clear();
   clearGoalVisuals();
   sceneRenderer.platePress = [];
   players.forEach((p, i) =>
@@ -559,9 +573,10 @@ const turnKey = ([x, z], quarter) => {
 const CONTROL_LEAN = (2 * Math.PI) / 180;
 function controlTurn() {
   const y = camera.targetY ?? 0,
-    origin = project(camera.x, y, camera.z),
-    alongX = project(camera.x + 1, y, camera.z),
-    alongZ = project(camera.x, y, camera.z + 1),
+    frame = JellyGPU.cameraFrame(camera, angle, W, H, scale),
+    origin = JellyGPU.projectPoint(frame, camera.x, y, camera.z, W, H),
+    alongX = JellyGPU.projectPoint(frame, camera.x + 1, y, camera.z, W, H),
+    alongZ = JellyGPU.projectPoint(frame, camera.x, y, camera.z + 1, W, H),
     // Screen direction of a grid vector [x, z].
     screen = ([x, z]) => {
       const sx = x * (alongX.x - origin.x) + z * (alongZ.x - origin.x),
@@ -730,6 +745,7 @@ function stepWorld(input) {
     effects.burst(event, players, soft, angle);
     if (event.type === 'death') {
       runDeaths[event.player]++;
+      if (!netReplaying) cameraShake.trigger();
       updateRunSkulls();
       relightTorches();
     }
@@ -1659,6 +1675,7 @@ function frame(t) {
   camera.pitch = reducedMotion
     ? targetPitch
     : camera.pitch + (targetPitch - camera.pitch) * (1 - Math.exp(-dt * 11));
+  cameraShake.step(elapsed);
   if (sceneRenderer.ready) simulate(dt, elapsed);
   if (!netTicking()) effects.step(dt, world, goals, players);
   updateGameCamera(dt);
@@ -1683,7 +1700,17 @@ function frame(t) {
       Math.min(W / 7.5, H / 5),
       dt,
     );
-  } else sceneRenderer.render(level, players, camera, angle, reducedMotion ? 0 : time, scale, dt);
+  } else {
+    sceneRenderer.render(
+      level,
+      players,
+      gameplayCamera(),
+      angle,
+      reducedMotion ? 0 : time,
+      scale,
+      dt,
+    );
+  }
   updatePlayerHints(dt);
   requestAnimationFrame(frame);
 }

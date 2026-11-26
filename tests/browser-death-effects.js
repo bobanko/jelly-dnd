@@ -44,6 +44,43 @@ import fs from 'node:fs';
       await page.keyboard.up('KeyD');
       assert.equal(await page.evaluate(() => players[0].deathReason), 'spikes');
     };
+    await page.evaluate(() => {
+      window.shakeTriggers = 0;
+      window.shakeSamples = [];
+      const trigger = cameraShake.trigger.bind(cameraShake);
+      cameraShake.trigger = () => {
+        window.shakeTriggers++;
+        return trigger();
+      };
+      const render = sceneRenderer.render;
+      sceneRenderer.render = function (...args) {
+        const viewCamera = args[2];
+        if (viewCamera.screenOffset) {
+          const base = JellyGPU.projectPoint(
+            JellyGPU.cameraFrame(camera, angle, W, H, scale),
+            3,
+            0,
+            9,
+            W,
+            H,
+          );
+          const shifted = JellyGPU.projectPoint(
+            JellyGPU.cameraFrame(viewCamera, angle, W, H, scale),
+            3,
+            0,
+            9,
+            W,
+            H,
+          );
+          window.shakeSamples.push({
+            offset: [...viewCamera.screenOffset],
+            delta: [shifted.x - base.x, shifted.y - base.y],
+            baseHasOffset: Object.hasOwn(camera, 'screenOffset'),
+          });
+        }
+        return render.apply(this, args);
+      };
+    });
     await die();
     const initial = await page.evaluate(() =>
       effects.jellyRemains.map((p) => ({
@@ -71,7 +108,23 @@ import fs from 'node:fs';
       `missing rendered geometry: ${counts}`,
     );
     await page.screenshot({ path: 'artifacts/jelly-death-start.png' });
-    await page.waitForTimeout(1700);
+    await page.waitForFunction(() => shakeSamples.length > 0);
+    const shake = await page.evaluate(() => ({ triggers: shakeTriggers, samples: shakeSamples }));
+    assert.equal(shake.triggers, 1);
+    assert.ok(
+      shake.samples.every(
+        ({ offset, delta, baseHasOffset }) =>
+          !baseHasOffset &&
+          Math.hypot(...offset) <= 8.1 &&
+          Math.abs(delta[0] - offset[0]) < 0.001 &&
+          Math.abs(delta[1] - offset[1]) < 0.001,
+      ),
+    );
+    assert.ok(shake.samples.some(({ offset }) => Math.hypot(...offset) > 0.1));
+    await page.waitForFunction(() => cameraShake.strength === 0);
+    assert.deepEqual(await page.evaluate(() => cameraShake.offset()), [0, 0]);
+    assert.equal(await page.evaluate(() => Object.hasOwn(camera, 'screenOffset')), false);
+    await page.waitForTimeout(1400);
     const settled = await page.evaluate(() =>
       effects.jellyRemains.map((p) => ({ position: [...p.position], age: p.age })),
     );
@@ -89,6 +142,7 @@ import fs from 'node:fs';
     await die();
     await page.keyboard.press('KeyZ');
     assert.equal(await page.evaluate(() => effects.jellyRemains.length), 0, 'undo clears remains');
+    assert.equal(await page.evaluate(() => cameraShake.strength), 0, 'undo clears shake');
     await die();
     await page.keyboard.press('KeyR');
     await page.waitForFunction(() => restartTransition === null);
@@ -97,6 +151,24 @@ import fs from 'node:fs';
       0,
       'restart clears remains',
     );
+    assert.equal(await page.evaluate(() => cameraShake.strength), 0, 'restart clears shake');
+    // A physical crate falling off the board generates a death event too; it must not shake.
+    const triggerCount = await page.evaluate(() => {
+      const count = shakeTriggers;
+      const crate = bodies.find((body) => body.kind === 'crate');
+      Object.assign(crate, { x: -10, z: -10, y: -5, state: 'falling' });
+      soft.reset();
+      return count;
+    });
+    await page.waitForFunction(() =>
+      bodies.some((body) => body.kind === 'crate' && body.state === 'dead'),
+    );
+    assert.equal(
+      await page.evaluate(() => shakeTriggers),
+      triggerCount,
+      'crate death does not shake',
+    );
+    assert.equal(await page.evaluate(() => cameraShake.strength), 0);
     // The preference is read at startup. Reduced motion still leaves the skull and
     // crossed bones readable rather than suppressing the death indicator.
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -104,6 +176,12 @@ import fs from 'node:fs';
     await page.waitForFunction(() => sceneRenderer.ready && !loadingActive && !level.assembly);
     await die();
     assert.equal(await page.evaluate(() => reducedMotion), true);
+    assert.equal(
+      await page.evaluate(() => cameraShake.strength),
+      0,
+      'reduced motion disables shake',
+    );
+    assert.deepEqual(await page.evaluate(() => cameraShake.offset()), [0, 0]);
     assert.equal(await page.evaluate(() => effects.jellyRemains.length), 3);
     const reducedCounts = await page.evaluate(() =>
       effects.jellyRemains.map((piece) =>
@@ -118,7 +196,7 @@ import fs from 'node:fs';
     assert.deepEqual(await page.evaluate(() => sceneRenderer.errors), []);
     assert.deepEqual(errors, []);
     console.log(
-      'PASS: spike death produces three visible tumbling remains, ages and expires after respawn, and undo/restart clears it without GPU errors.',
+      'PASS: spike death produces three visible tumbling remains, ages and expires after respawn, undo/restart clears it, and camera shake is bounded, transient and disabled for crates and reduced motion without GPU errors.',
     );
   } finally {
     await browser.close();

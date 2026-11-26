@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CameraShake } from '../src/camera/camera-shake.js';
 import { cameraFrame, projectPoint } from '../src/renderer/index.js';
 const frame = (mode = 'perspective', extra = {}, angle = 0, w = 1440, h = 1000) =>
   cameraFrame(
@@ -137,6 +138,64 @@ test('gameplay framing moves the party upwards in both projections without chang
         assert.ok(Math.abs(a.x - b.x) < 0.002);
         assert.ok(Math.abs(a.scale - b.scale) < 0.002);
         assert.equal(b.visible, true);
+      }
+    }
+});
+
+test('camera shake accumulates within its cap and decays to the base camera', () => {
+  const shake = new CameraShake(),
+    camera = Object.freeze({ x: 5, z: 6, pitch: 55, fov: 45 });
+  assert.equal(shake.camera(camera), camera);
+  shake.trigger();
+  assert.deepEqual(shake.camera(camera), { ...camera, screenOffset: [4.5, 0] });
+  for (let i = 0; i < 5; i++) shake.trigger();
+  assert.deepEqual(shake.offset(), [8, 0]);
+  shake.step(0.04);
+  const [x, y] = shake.offset();
+  assert.ok(x < 0 && y > 0, 'the offset oscillates along both axes');
+  assert.ok(Math.hypot(x, y) < 8);
+  shake.step(0.11);
+  assert.ok(Math.hypot(...shake.offset()) < Math.hypot(x, y));
+  shake.step(0.15);
+  assert.equal(shake.camera(camera), camera);
+
+  shake.trigger();
+  shake.clear();
+  assert.equal(shake.camera(camera), camera);
+  shake.trigger();
+  assert.deepEqual(shake.offset(), [4.5, 0]);
+});
+
+test('reduced motion keeps the base camera when a shake is triggered', () => {
+  const shake = new CameraShake({ reducedMotion: true }),
+    camera = { x: 5, z: 6 };
+  shake.trigger();
+  assert.equal(shake.camera(camera), camera);
+});
+
+test('camera shake translates projections in CSS pixels across depths and viewport sizes', () => {
+  const screenOffset = [4.5, -3];
+  for (const mode of ['ortho', 'perspective'])
+    for (const [w, h] of [
+      [1280, 800],
+      [390, 844],
+    ]) {
+      const base = frame(mode, {}, 0.2, w, h),
+        shaken = frame(mode, { screenOffset }, 0.2, w, h);
+      assert.deepEqual(shaken.eye, base.eye);
+      assert.deepEqual(shaken.view, base.view);
+      for (const point of [
+        [5, 0, 6],
+        [5, 1, 6],
+        [2, 0, 4],
+      ]) {
+        const a = project(base, point, w, h),
+          b = project(shaken, point, w, h);
+        assert.ok(Math.abs(b.x - a.x - screenOffset[0]) < 0.001);
+        assert.ok(Math.abs(b.y - a.y - screenOffset[1]) < 0.001);
+        assert.equal(b.depth, a.depth);
+        assert.equal(b.scale, a.scale);
+        assert.equal(b.visible, a.visible);
       }
     }
 });

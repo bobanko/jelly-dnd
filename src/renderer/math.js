@@ -24,6 +24,22 @@ export function viewMatrix(center, view, width, height, offset = 0, depthRange =
   return m;
 }
 export function cameraFrame(camera, angle, width, height, scale) {
+  const frame = cameraProjection(camera, angle, width, height, scale);
+  if (!camera.screenOffset || !width || !height) return frame;
+
+  const { vp } = frame,
+    [x, y] = camera.screenOffset,
+    dx = (2 * x) / width,
+    dy = (-2 * y) / height;
+  frame.horizontalScale = Math.hypot(vp[0], vp[4], vp[8]);
+  // Adding a multiple of clip W gives the same pixel shift after division at every depth.
+  for (let k = 0; k < 16; k += 4) {
+    vp[k] += dx * vp[k + 3];
+    vp[k + 1] += dy * vp[k + 3];
+  }
+  return frame;
+}
+function cameraProjection(camera, angle, width, height, scale) {
   const perspective = camera.mode === 'perspective',
     pitch = ((camera.pitch ?? 30) * Math.PI) / 180,
     azimuth = angle + Math.PI / 4;
@@ -91,6 +107,6 @@ export function projectPoint(frame, x, y, z, width, height) {
     y: (0.5 - ((m[1] * x + m[5] * y + m[9] * z + m[13]) / w) * 0.5) * height,
     depth,
     visible: w > 0 && depth >= 0 && depth <= 1,
-    scale: (Math.hypot(m[0], m[4], m[8]) * width * 0.5) / w,
+    scale: ((frame.horizontalScale ?? Math.hypot(m[0], m[4], m[8])) * width * 0.5) / w,
   };
 }
