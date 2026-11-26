@@ -147,23 +147,28 @@ test('camera shake accumulates within its cap and decays to the base camera', ()
     camera = Object.freeze({ x: 5, z: 6, pitch: 55, fov: 45 });
   assert.equal(shake.camera(camera), camera);
   shake.trigger();
-  assert.deepEqual(shake.camera(camera), { ...camera, screenOffset: [4.5, 0] });
+  assert.deepEqual(shake.camera(camera), { ...camera, screenOffset: [8, 0] });
   for (let i = 0; i < 5; i++) shake.trigger();
-  assert.deepEqual(shake.offset(), [8, 0]);
-  shake.step(0.04);
+  assert.deepEqual(shake.offset(), [12, 0]);
+  shake.step(0.001);
+  assert.ok(shake.amplitude > 11.999, 'the amplitude eases into its decay');
+  shake.step(0.039);
   const [x, y] = shake.offset();
   assert.ok(x < 0 && y > 0, 'the offset oscillates along both axes');
-  assert.ok(Math.hypot(x, y) < 8);
-  shake.step(0.11);
-  assert.ok(Math.hypot(...shake.offset()) < Math.hypot(x, y));
-  shake.step(0.15);
+  assert.ok(Math.hypot(x, y) < 12);
+  shake.step(0.185);
+  assert.equal(shake.amplitude, 6);
+  shake.step(0.215);
+  assert.ok(shake.amplitude > 0 && shake.amplitude < 0.02, 'the amplitude eases to zero');
+  shake.step(0.011);
+  assert.deepEqual(shake.offset(), [0, 0]);
   assert.equal(shake.camera(camera), camera);
 
   shake.trigger();
   shake.clear();
   assert.equal(shake.camera(camera), camera);
   shake.trigger();
-  assert.deepEqual(shake.offset(), [4.5, 0]);
+  assert.deepEqual(shake.offset(), [8, 0]);
 });
 
 test('reduced motion keeps the base camera when a shake is triggered', () => {

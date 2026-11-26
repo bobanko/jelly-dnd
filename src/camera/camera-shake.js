@@ -1,7 +1,7 @@
-const DURATION = 0.3,
-  IMPULSE = 4.5,
-  MAX_AMPLITUDE = 8,
-  PHASE_RATE = 2 * Math.PI * 12;
+const DURATION = 0.45,
+  IMPULSE = 8,
+  MAX_AMPLITUDE = 12,
+  PHASE_RATE = 2 * Math.PI * 7;
 
 export class CameraShake {
   constructor({ reducedMotion = false } = {}) {
@@ -14,7 +14,8 @@ export class CameraShake {
     this.phase = 0;
   }
   get amplitude() {
-    return this.strength * (1 - this.age / DURATION) ** 2;
+    const progress = this.age / DURATION;
+    return this.strength * (1 - progress * progress * (3 - 2 * progress));
   }
   trigger() {
     if (this.reducedMotion) return;

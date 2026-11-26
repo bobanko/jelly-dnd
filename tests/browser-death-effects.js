@@ -117,7 +117,7 @@ import fs from 'node:fs';
       shake.samples.every(
         ({ offset, delta, baseHasOffset }) =>
           !baseHasOffset &&
-          Math.hypot(...offset) <= 8.1 &&
+          Math.hypot(...offset) <= 12.1 &&
           Math.abs(delta[0] - offset[0]) < 0.001 &&
           Math.abs(delta[1] - offset[1]) < 0.001,
       ),

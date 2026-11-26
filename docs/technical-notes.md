@@ -41,7 +41,7 @@ The engine supports up to four characters and finishes, 4096 stone cubes within 
 - Sound starts off. It can be enabled with the top-right button.
 - Losing focus clears movement and horizontal velocity. Reduced-motion mode removes camera interpolation and ambient material animation; gameplay physics remains active.
 
-A jelly death briefly shakes the gameplay view for 0.3 seconds, with a 4.5-pixel impulse and an 8-pixel cap for simultaneous deaths. The offset decays to zero and applies equally to both projections and attached world labels; the HUD and menu stay still. Camera tracking, zoom, movement directions and simulated state do not change. Reduced motion disables shake, and undo/restart clears any remaining impulse. Network catch-up does not replay old death shakes.
+A jelly death shakes the gameplay view for 0.45 seconds, starting with an 8 CSS pixel impulse and capping stacked impulses at 12 CSS pixels. The offset oscillates at 7 Hz and eases to zero along a cubic smoothstep curve. It applies equally to both projections and attached world labels while the HUD and menu stay still. Camera tracking, zoom, movement directions and simulated state do not change. Reduced motion disables shake, and undo/restart clears any remaining impulse. Network catch-up does not replay old death shakes.
 
 Stand on the golden plate to raise the opposite bridge. Moss opens the route for Frost and Ember; Frost's destination plate opens Moss's route. All three must stop on their matching runes. Cubes can push each other over an open edge. The falling creature dies and respawns individually; the others remain playable. Occupied starting positions use a nearby free tile. A powered bridge holds a grounded cube until it leaves; an unpowered bridge is a hole.
 

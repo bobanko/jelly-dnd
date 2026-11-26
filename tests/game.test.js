@@ -706,17 +706,17 @@ test('jelly deaths shake the rendered camera and world overlays until the effect
   dieFromFall(g);
   assert.equal(g.run('players[0].state'), 'dead');
   assert.equal(g.run('runDeaths[0]'), 1);
-  assert.equal(g.run('JSON.stringify(cameraShake.offset())'), '[4.5,0]');
+  assert.equal(g.run('JSON.stringify(cameraShake.offset())'), '[8,0]');
   assert.equal(g.run('JSON.stringify(controlTurn())'), facing);
 
   // Physics ticks alone do not consume the shake.
   g.run('for (let i = 0; i < 40; i++) stepWorld(inputs())');
-  assert.equal(g.run('JSON.stringify(cameraShake.offset())'), '[4.5,0]');
+  assert.equal(g.run('JSON.stringify(cameraShake.offset())'), '[8,0]');
   g.run(`
     sceneRenderer.render = (_level, _players, view) => (globalThis.renderedCamera = view);
     frame(1000);
   `);
-  assert.equal(g.run('JSON.stringify(renderedCamera.screenOffset)'), '[4.5,0]');
+  assert.equal(g.run('JSON.stringify(renderedCamera.screenOffset)'), '[8,0]');
   assert.equal(g.run('camera.screenOffset'), undefined);
   assert.ok(
     g.run(`(() => {
@@ -724,7 +724,7 @@ test('jelly deaths shake the rendered camera and world overlays until the effect
       const base = JellyGPU.projectPoint(
         JellyGPU.cameraFrame(camera, angle, W, H, scale), ...point, W, H
       );
-      return Math.abs(project(...point).x - base.x - 4.5) < 0.001;
+      return Math.abs(project(...point).x - base.x - 8) < 0.001;
     })()`),
   );
 
@@ -735,7 +735,7 @@ test('jelly deaths shake the rendered camera and world overlays until the effect
   assert.equal(g.run('gameplayCamera() === camera'), true);
 
   dieFromFall(g);
-  g.run('frame(1400)');
+  g.run('frame(1510)');
   assert.equal(g.run('renderedCamera === camera'), true);
   g.run('reset()');
   dieFromFall(g);
