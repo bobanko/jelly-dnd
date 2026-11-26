@@ -131,3 +131,11 @@ The browser suite compiles WGSL on an actual WebGPU device, checks GPU validatio
 npm run profile:compare compares three creatures with two visible creatures, disables prop generation and simulation separately, and samples one awake jelly and then every jelly awake. It records per-frame CPU physics, prop preparation and total render submission time, plus a Chrome CPU sample profile, in artifacts/performance-current.json. PERF_LABEL changes the output suffix. The prop-cache change reduced measured idle prop preparation from about 34 ms to about 5 ms per frame at 1440 by 1000 in the development headless browser. Headless frame pacing and GPU/driver limits mean its FPS is not directly interchangeable with an interactive browser's FPS.
 
 npm run profile:solver runs the soft-body solver in Node without a browser: three jellies and a crate walk, collide and get poked for 1440 steps. It prints a bit-exact fingerprint of every node position, velocity and orientation, fails when the fingerprint differs from the recorded one, and then reports milliseconds per step with everyone awake. Solver optimisations must keep the fingerprint unchanged. The current performance plan is in docs/performance-plan.md.
+
+## Дев-страница скинов
+
+Откройте [jelly-skins.html](../jelly-skins.html) через локальный сервер или выберите «Скины желе» в дев-меню игры. На странице рядом показаны желе для сравнения и четыре новых материала кубика: белый пластик, металл, дерево и камень. Цветные пипсы повторяют выбранный цвет игрока. Отдельная группа сравнивает D20 (икосаэдр), D4 (тетраэдр) и дайс из двух кирпичиков LEGO 2 × 2; материал этих форм переключается независимо.
+
+Потяните любую модель, чтобы повернуть все виды, используйте колесо для масштаба и R для сброса ракурса. Вращение и колыхание отключены по умолчанию при уменьшении движения. Это отдельная мастерская внешнего вида; выбор на странице не меняет игру или сохранённые карты. Дерево и камень используют существующие изображения материалов, все модели строятся как 3D-геометрия и входят в обычную сборку itch.io.
+
+`npm run test:skins:browser` проверяет WebGPU, смену цвета пипсов и материала форм, общий ракурс, масштаб, переключатели движения, мобильную ширину и отсутствие WebGPU. `tests/skin-geometry.test.js` включён в `npm test` и проверяет число граней, топологию, пипсы и конструкцию из двух LEGO-блоков.

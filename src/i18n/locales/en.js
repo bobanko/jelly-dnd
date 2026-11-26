@@ -15,6 +15,7 @@ export default {
   devMenu: 'Dev menu',
   'Дев-меню': 'Dev menu',
   'Рёбра желе': 'Jelly edges',
+  'Скины желе': 'Jelly skins',
   'Галерея звуков': 'Sound gallery',
   loadingGraphics: 'Preparing graphics…',
   loadingShaders: 'Preparing shaders…',

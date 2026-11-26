@@ -24,7 +24,13 @@ function add(name) {
     }
 }
 // Explicit entry points and their client scripts/styles; no project-directory copy.
-for (const html of ['index.html', 'editor.html', 'sounds.html', 'jelly-edges.html']) {
+for (const html of [
+  'index.html',
+  'editor.html',
+  'sounds.html',
+  'jelly-edges.html',
+  'jelly-skins.html',
+]) {
   add(html);
   for (const match of files
     .get(html)

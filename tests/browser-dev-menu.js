@@ -36,7 +36,7 @@ import assert from 'node:assert/strict';
     assert.equal(await page.locator('.dev-menu-heading').textContent(), 'Dev menu');
     assert.deepEqual(
       await page.locator('#dev-menu-panel .dev-menu-link span:first-child').allTextContents(),
-      ['Jelly edges', 'Sound gallery'],
+      ['Jelly edges', 'Sound gallery', 'Jelly skins'],
     );
     const panelBox = await panel.boundingBox();
     assert.ok(
@@ -78,7 +78,7 @@ import assert from 'node:assert/strict';
     assert.equal(await page.locator('.dev-menu-heading').textContent(), 'Дев-меню');
     assert.deepEqual(
       await page.locator('#dev-menu-panel .dev-menu-link span:first-child').allTextContents(),
-      ['Рёбра желе', 'Галерея звуков'],
+      ['Рёбра желе', 'Галерея звуков', 'Скины желе'],
     );
 
     // Both dev pages open cleanly and link back to the main menu.
@@ -86,6 +86,14 @@ import assert from 'node:assert/strict';
     await page.waitForURL('**/jelly-edges.html');
     assert.equal(await page.locator('#edge-title').textContent(), 'Рёбра желе');
     await page.locator('a.edge-back').click();
+    await page.waitForURL('**/');
+    await ready();
+
+    await toggle.click();
+    await page.locator('#dev-menu-panel a[href="jelly-skins.html"]').click();
+    await page.waitForURL('**/jelly-skins.html');
+    assert.equal(await page.locator('#skin-title').textContent(), 'Скины желе');
+    await page.locator('a.skin-back').click();
     await page.waitForURL('**/');
     await ready();
 
