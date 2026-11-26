@@ -490,4 +490,69 @@ export class Model {
     });
   }
 }
+const NAME_ADJECTIVES = [
+  'amber',
+  'ancient',
+  'arcane',
+  'ashen',
+  'bouncy',
+  'bronze',
+  'chilled',
+  'copper',
+  'crystal',
+  'cursed',
+  'deep',
+  'dusky',
+  'emerald',
+  'forgotten',
+  'frosted',
+  'gilded',
+  'hidden',
+  'hollow',
+  'iron',
+  'mossy',
+  'quiet',
+  'runic',
+  'sunken',
+  'wobbly',
+];
+const NAME_NOUNS = [
+  'alcove',
+  'arch',
+  'bastion',
+  'bridge',
+  'chamber',
+  'citadel',
+  'corridor',
+  'courtyard',
+  'crypt',
+  'dungeon',
+  'gallery',
+  'gate',
+  'hall',
+  'keep',
+  'labyrinth',
+  'passage',
+  'portal',
+  'sanctum',
+  'shaft',
+  'shrine',
+  'tower',
+  'trial',
+  'vault',
+  'well',
+];
+
+export function randomLevelName(used = new Set(), random = Math.random) {
+  const taken = used instanceof Set ? used : new Set(used);
+  const pick = (list) => list[Math.floor(random() * list.length) % list.length];
+  for (let attempt = 0; attempt < 64; attempt++) {
+    const candidate = `${pick(NAME_ADJECTIVES)}-${pick(NAME_NOUNS)}-${Math.floor(random() * 99) + 1}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  let fallback = 1;
+  while (taken.has(`new-level-${fallback}`)) fallback++;
+  return `new-level-${fallback}`;
+}
+
 export { surface, props };

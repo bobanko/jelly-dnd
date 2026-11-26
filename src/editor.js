@@ -2658,7 +2658,15 @@ function replaceMap(map, filename = sourceFilename) {
     fit();
   } else save();
 }
-$('new').onclick = () => replaceMap(L.blank(), null);
+$('new').onclick = () => {
+  const map = L.blank();
+  const used = new Set([
+    model.map.name,
+    ...[...catalogSelect.options].map((option) => option.value.replace(/\.json$/i, '')),
+  ]);
+  map.name = M.randomLevelName(used);
+  replaceMap(map, null);
+};
 const catalogPicker = element('label', undefined, 'catalog-picker'),
   catalogSelect = element('select');
 catalogSelect.id = 'catalog-map';

@@ -103,6 +103,19 @@ import assert from 'node:assert/strict';
       await page.evaluate(() => model.map.name),
       JSON.parse(fs.readFileSync('levels/' + next)).name,
     );
+    await page.locator('#new').click();
+    const firstNewName = await page.locator('#level-name').inputValue();
+    assert.match(firstNewName, /^[a-z]+-[a-z]+-\d+$/);
+    assert.equal(await page.evaluate(() => sourceFilename), null);
+    const [newExport] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#export').click(),
+    ]);
+    assert.equal(newExport.suggestedFilename(), firstNewName + '.json');
+    await page.locator('#new').click();
+    const secondNewName = await page.locator('#level-name').inputValue();
+    assert.match(secondNewName, /^[a-z]+-[a-z]+-\d+$/);
+    assert.notEqual(secondNewName, firstNewName);
     assert.deepEqual(errors, []);
     console.log(
       'PASS first-map startup, reordered catalog, map titles/translations, locks/next level, editor map picker, filename export, saved draft and undo',

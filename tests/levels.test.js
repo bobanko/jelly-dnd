@@ -5,7 +5,7 @@ import { readLevelFile } from './setup.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import L from '../src/world/levels.js';
-import { Model } from '../src/editor/editor-model.js';
+import { Model, randomLevelName } from '../src/editor/editor-model.js';
 import * as Physics from '../src/world/physics.js';
 import * as Soft from '../src/world/soft-body.js';
 import { torchDecor } from '../src/renderer/geometry/decor.js';
@@ -613,4 +613,23 @@ test('any one to five colours form a valid party, and only their matching marker
   const reduced = L.copy(sunkenSanctum);
   reduced.spawns[1] = reduced.spawns[2] = null;
   assert.deepEqual(L.issues(reduced), [], 'unused finish tiles do not require absent characters');
+});
+
+test('randomLevelName creates unique English kebab-case level names', () => {
+  const used = new Set();
+  for (let i = 0; i < 30; i++) {
+    const name = randomLevelName(used);
+    assert.match(name, /^[a-z]+-[a-z]+-\d+$/);
+    assert.equal(used.has(name), false);
+    used.add(name);
+  }
+  const fixed = randomLevelName(new Set(), () => 0);
+  assert.equal(
+    randomLevelName(new Set([fixed]), () => 0),
+    'new-level-1',
+  );
+  assert.equal(
+    randomLevelName(new Set([fixed, 'new-level-1']), () => 0),
+    'new-level-2',
+  );
 });
