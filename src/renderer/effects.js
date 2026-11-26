@@ -4,39 +4,44 @@ import { dot, cross, normalize } from './math.js';
 import { box, lowSphere, sphere, rod } from './mesh.js';
 import { beamColors } from './geometry/mobs.js';
 import { phaseTints, portalRing } from './geometry/mechanisms.js';
-import { jellySkullGeometry, jellyBoneGeometry } from './geometry/skull.js';
+import { jellySkullMesh, jellyBoneGeometry } from './geometry/skull.js';
 import { CHUNK_MELT, JELLY_REMAINS_FADE } from '../game/game-effects.js';
 
-const skullMesh = [],
-  boneMesh = [];
-jellySkullGeometry(skullMesh);
+const boneMesh = [];
 jellyBoneGeometry(boneMesh, [0, 0, 0], 0, lowSphere);
 
-function drawJellyRemains(mesh, part) {
-  const geometry = part.skull ? skullMesh : boneMesh,
-    [x, y, z] = part.position,
-    cy = Math.cos(part.yaw),
+function boneRotation(part) {
+  const cy = Math.cos(part.yaw),
     sy = Math.sin(part.yaw),
     cr = Math.cos(part.roll),
-    sr = Math.sin(part.roll),
+    sr = Math.sin(part.roll);
+  return [cy * cr, -cy * sr, sy, sr, cr, 0, -sy * cr, sy * sr, cy];
+}
+
+function drawJellyRemains(mesh, part) {
+  const geometry = part.skull ? jellySkullMesh() : boneMesh,
+    [x, y, z] = part.position,
+    r = part.rotation ?? boneRotation(part),
     t = Math.min(1, Math.max(0, 1 - (part.life - part.age) / JELLY_REMAINS_FADE)),
     opacity = 1 - t * t * (3 - 2 * t);
   for (let k = 0; k < geometry.length; k += 12) {
-    const px = geometry[k] * cr - geometry[k + 1] * sr,
+    const px = geometry[k],
+      py = geometry[k + 1],
       pz = geometry[k + 2],
-      nx = geometry[k + 3] * cr - geometry[k + 4] * sr,
+      nx = geometry[k + 3],
+      ny = geometry[k + 4],
       nz = geometry[k + 5];
     mesh.push(
-      x + px * cy + pz * sy,
-      y + geometry[k] * sr + geometry[k + 1] * cr,
-      z - px * sy + pz * cy,
-      nx * cy + nz * sy,
-      geometry[k + 3] * sr + geometry[k + 4] * cr,
-      -nx * sy + nz * cy,
+      x + r[0] * px + r[1] * py + r[2] * pz,
+      y + r[3] * px + r[4] * py + r[5] * pz,
+      z + r[6] * px + r[7] * py + r[8] * pz,
+      r[0] * nx + r[1] * ny + r[2] * nz,
+      r[3] * nx + r[4] * ny + r[5] * nz,
+      r[6] * nx + r[7] * ny + r[8] * nz,
       geometry[k + 6],
       geometry[k + 7],
       geometry[k + 8],
-      15,
+      geometry[k + 9],
       opacity,
       0,
     );
@@ -45,6 +50,7 @@ function drawJellyRemains(mesh, part) {
 
 export const effectsMethods = {
   effects(system, view) {
+    this.remainsCount = this.gelCount = 0;
     if (
       !system ||
       (!system.particles.length &&
@@ -63,18 +69,15 @@ export const effectsMethods = {
         ...(system?.particles || []),
         ...(system?.rings || []),
         ...(system?.bones || []),
-        ...(system?.jellyRemains || []),
         ...(system?.chunks || []),
       ].sort((a, b) => dot(a.position || a.center, view) - dot(b.position || b.center, view));
+    for (const part of system.jellyRemains || []) drawJellyRemains(mesh, part);
+    this.remainsCount = mesh.length / 12;
     for (const item of items) {
       // Wisp sparks wait unseen at the entrance until their turn to leave.
       if (item.kind === 'wisp' && item.age < item.lag) continue;
       // Beholder punctuation and sleep Zs are drawn as DOM glyphs (see game/beholder-glyphs.js).
       if (item.kind === 'alert' || item.kind === 'question' || item.kind === 'snore') continue;
-      if (item.kind === 'jellyRemains') {
-        drawJellyRemains(mesh, item);
-        continue;
-      }
       const t = item.age / item.life,
         fade =
           item.kind === 'bone'
@@ -434,9 +437,9 @@ export const effectsMethods = {
       const gel = this.gelCount || 0,
         first = effectCount - gel;
       pass.setVertexBuffer(0, this.effectBuffer);
-      if (first) {
+      if (first > this.remainsCount) {
         pass.setPipeline(this.effectPipeline);
-        pass.draw(first);
+        pass.draw(first - this.remainsCount, 1, this.remainsCount);
       }
       if (gel) {
         pass.setPipeline(this.chunkTintPipeline);

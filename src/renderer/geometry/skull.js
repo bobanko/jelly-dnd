@@ -8,6 +8,49 @@ export function jellySkullGeometry(mesh) {
   skullGeometry(mesh, { bone: JELLY_IVORY, dark: jellySockets });
 }
 
+let cachedSkull, supportVertices;
+export function jellySkullMesh() {
+  if (!cachedSkull) {
+    cachedSkull = [];
+    jellySkullGeometry(cachedSkull);
+  }
+  return cachedSkull;
+}
+
+// Project the distinct model vertices so a tumbling skull can land on its jaw, brow or crown.
+export function jellySkullBounds(rotation) {
+  if (!supportVertices) {
+    const mesh = jellySkullMesh(),
+      seen = new Set();
+    supportVertices = [];
+    for (let i = 0; i < mesh.length; i += 12) {
+      const point = mesh.slice(i, i + 3),
+        key = point.join(',');
+      if (!seen.has(key)) {
+        seen.add(key);
+        supportVertices.push(...point);
+      }
+    }
+  }
+  const min = [],
+    max = [];
+  for (let axis = 0; axis < 3; axis++) {
+    let lo = Infinity,
+      hi = -Infinity;
+    const a = rotation[axis * 3],
+      b = rotation[axis * 3 + 1],
+      c = rotation[axis * 3 + 2];
+    for (let i = 0; i < supportVertices.length; i += 3) {
+      const d = a * supportVertices[i] + b * supportVertices[i + 1] + c * supportVertices[i + 2];
+      lo = Math.min(lo, d);
+      hi = Math.max(hi, d);
+    }
+    min.push(lo);
+    max.push(hi);
+  }
+  return { min, max };
+}
+
 export function jellyBoneGeometry(mesh, center, tilt = 0, shape) {
   const c = Math.cos(tilt),
     s = Math.sin(tilt),

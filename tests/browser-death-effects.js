@@ -76,6 +76,7 @@ import fs from 'node:fs';
             offset: [...viewCamera.screenOffset],
             delta: [shifted.x - base.x, shifted.y - base.y],
             baseHasOffset: Object.hasOwn(camera, 'screenOffset'),
+            skullRotation: effects.jellyRemains.find((p) => p.skull)?.rotation?.slice(),
           });
         }
         return render.apply(this, args);
@@ -95,17 +96,18 @@ import fs from 'node:fs';
     assert.equal(initial.filter((p) => p.skull).length, 1);
     assert.ok(initial.every((p) => p.kind === 'jellyRemains' && p.age < p.life));
     // Exercise the actual renderer's mesh builder with each piece independently.
-    const counts = await page.evaluate(() =>
-      effects.jellyRemains.map((piece) =>
-        sceneRenderer.effects(
+    const uploads = await page.evaluate(() =>
+      effects.jellyRemains.map((piece) => {
+        const vertices = sceneRenderer.effects(
           { particles: [], rings: [], bones: [], chunks: [], jellyRemains: [piece] },
           [0, 0, 1],
-        ),
-      ),
+        );
+        return { vertices, opaque: sceneRenderer.remainsCount };
+      }),
     );
     assert.ok(
-      counts.every((count) => count > 0),
-      `missing rendered geometry: ${counts}`,
+      uploads.every(({ vertices, opaque }) => vertices > 0 && opaque === vertices),
+      `remains must use the opaque depth pass: ${JSON.stringify(uploads)}`,
     );
     await page.screenshot({ path: 'artifacts/jelly-death-start.png' });
     await page.waitForFunction(() => shakeSamples.length > 0);
@@ -121,6 +123,12 @@ import fs from 'node:fs';
       ),
     );
     assert.ok(shake.samples.some(({ offset }) => Math.hypot(...offset) > 0.1));
+    assert.ok(
+      shake.samples.some(
+        ({ skullRotation: r }) => r?.length === 9 && Math.abs(r[3]) + Math.abs(r[5]) > 0.01,
+      ),
+      'the released skull tumbles in three dimensions',
+    );
     await page.waitForFunction(() => cameraShake.strength === 0);
     assert.deepEqual(await page.evaluate(() => cameraShake.offset()), [0, 0]);
     assert.equal(await page.evaluate(() => Object.hasOwn(camera, 'screenOffset')), false);

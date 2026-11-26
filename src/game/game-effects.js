@@ -1,6 +1,10 @@
 import Levels from '../world/levels.js';
 import { cells as LATTICE_CELLS, NODE_COUNT, RES, WIDTH } from '../world/soft-body.js';
-import { JELLY_BONE_CENTER, JELLY_BONE_TILT } from '../renderer/geometry/skull.js';
+import {
+  JELLY_BONE_CENTER,
+  JELLY_BONE_TILT,
+  jellySkullBounds,
+} from '../renderer/geometry/skull.js';
 // Short-lived visual particles. They never become gameplay colliders.
 // Live particles at most; the oldest are dropped first.
 const MAX_PARTICLES = 160;
@@ -65,8 +69,90 @@ const chunkExtent = (c, k) =>
   Math.abs(c.rotation[k * 3]) * c.half[0] +
   Math.abs(c.rotation[k * 3 + 1]) * c.half[1] +
   Math.abs(c.rotation[k * 3 + 2]) * c.half[2];
-const remainsFloorOffset = (part) =>
-  part.skull ? 0.17 : 0.025 + 0.135 * Math.abs(Math.sin(part.roll));
+const boneFloorOffset = (part) => 0.025 + 0.135 * Math.abs(Math.sin(part.roll));
+
+function stepSkull(skull, dt, world, boxes, reducedMotion) {
+  const { position, velocity, omega } = skull,
+    previousY = position[1],
+    previousBottom = previousY + skull.bounds.min[1],
+    previousTop = previousY + skull.bounds.max[1],
+    // A crushed jelly may start with its jaw already touching the floor.
+    supportCeiling = skull.grounded === undefined ? previousY : previousBottom + 0.002,
+    spin = Math.hypot(...omega);
+  if (spin > 0.001) {
+    skull.rotation = rotate(
+      skull.rotation,
+      omega.map((v) => v / spin),
+      spin * dt,
+    );
+    skull.bounds = jellySkullBounds(skull.rotation);
+  }
+  const { min, max } = skull.bounds,
+    airDrag = Math.exp(-dt * 0.22);
+  velocity[1] -= CHUNK_GRAVITY * dt;
+  for (let k = 0; k < 3; k++) position[k] += velocity[k] * dt;
+  velocity[0] *= airDrag;
+  velocity[2] *= airDrag;
+  let floor = null;
+  for (const b of boxes) {
+    const left = b.x - (b.halfX ?? b.half) - max[0],
+      right = b.x + (b.halfX ?? b.half) - min[0],
+      back = b.z - (b.halfZ ?? b.half) - max[2],
+      front = b.z + (b.halfZ ?? b.half) - min[2];
+    if (position[0] <= left || position[0] >= right || position[2] <= back || position[2] >= front)
+      continue;
+    // Keep support until the whole skull clears an edge, including the last strip of a wall top.
+    if (supportCeiling >= b.maxY) {
+      floor = Math.max(floor ?? -Infinity, b.maxY);
+      continue;
+    }
+    if (position[1] + max[1] <= b.minY || position[1] + min[1] >= b.maxY) continue;
+    if (previousTop <= b.minY + 0.002) {
+      position[1] = b.minY - max[1];
+      velocity[1] = -Math.abs(velocity[1]) * 0.3;
+      continue;
+    }
+    const dx = position[0] - left < right - position[0] ? left - position[0] : right - position[0],
+      dz = position[2] - back < front - position[2] ? back - position[2] : front - position[2],
+      axis = Math.abs(dx) < Math.abs(dz) ? 0 : 2,
+      push = axis === 0 ? dx : dz;
+    position[axis] += push;
+    if (velocity[axis] * push < 0) velocity[axis] *= -0.42;
+  }
+  const terrain = world.heightAt(position[0], position[2], supportCeiling);
+  if (terrain !== null && terrain <= supportCeiling + 0.001)
+    floor = Math.max(floor ?? -Infinity, terrain);
+  const supported =
+    floor !== null &&
+    (position[1] + min[1] <= floor || (skull.grounded && Math.abs(previousBottom - floor) < 0.002));
+  skull.grounded = false;
+  if (!supported) {
+    for (let k = 0; k < 3; k++) omega[k] *= Math.exp(-0.32 * dt);
+    return;
+  }
+  position[1] = floor - min[1];
+  if (!reducedMotion && velocity[1] < -1) {
+    velocity[1] *= -0.38;
+    velocity[0] *= 0.9;
+    velocity[2] *= 0.9;
+    return;
+  }
+  if (velocity[1] > 0) return;
+  skull.grounded = true;
+  velocity[1] = 0;
+  const rub = Math.exp(-2.65 * dt),
+    grip = 1 - Math.exp(-15 * dt);
+  velocity[0] *= rub;
+  velocity[2] *= rub;
+  // Rolling contact: forward travel turns the crown over the point touching the ground.
+  const roll = [velocity[2] / -min[1], 0, -velocity[0] / -min[1]];
+  for (let k = 0; k < 3; k++) omega[k] += (roll[k] - omega[k]) * grip;
+  if (Math.hypot(velocity[0], velocity[2]) < 0.018 && Math.hypot(...omega) < 0.16) {
+    velocity[0] = velocity[2] = 0;
+    omega.fill(0);
+  }
+}
+
 class System {
   constructor({ reducedMotion = false } = {}) {
     this.reducedMotion = reducedMotion;
@@ -541,22 +627,45 @@ class System {
       c = Math.cos(yaw),
       s = Math.sin(yaw),
       [, boneY, boneZ] = JELLY_BONE_CENTER;
-    for (const side of [0, -1, 1]) {
-      const skull = side === 0,
-        scatter = this.reducedMotion ? 0 : side * (0.7 + this.random() * 0.25),
+    const rotation = [c, 0, s, 0, 1, 0, -s, 0, c],
+      carry = body.coreVelocity ?? [0, 0, 0],
+      carryScale = Math.min(0.85, 2.6 / (Math.hypot(carry[0], carry[2]) || 1)),
+      sideKick = this.reducedMotion
+        ? 0
+        : (this.random() < 0.5 ? -1 : 1) * (0.95 + this.random() * 0.55),
+      forwardKick = this.reducedMotion ? 0 : 0.65 + this.random() * 0.5,
+      vx = sideKick * c + forwardKick * s,
+      vz = -sideKick * s + forwardKick * c;
+    this.jellyRemains.push({
+      kind: 'jellyRemains',
+      skull: true,
+      position: [...core],
+      rotation,
+      bounds: jellySkullBounds(rotation),
+      velocity: this.reducedMotion
+        ? [0, 0, 0]
+        : [
+            carry[0] * carryScale + vx,
+            Math.max(-4, Math.min(2, carry[1])) * 0.75 + 2.3 + this.random() * 0.55,
+            carry[2] * carryScale + vz,
+          ],
+      omega: this.reducedMotion ? [0, 0, 0] : [vz * 4.6, (this.random() - 0.5) * 3.4, -vx * 4.6],
+      age: 0,
+      life: JELLY_REMAINS_LIFE,
+    });
+    for (const side of [-1, 1]) {
+      const scatter = this.reducedMotion ? 0 : side * (0.7 + this.random() * 0.25),
         boneX = this.reducedMotion ? side * 0.1 : 0,
         boneDepth = this.reducedMotion ? boneZ + 0.07 : boneZ,
-        forward = this.reducedMotion ? 0 : (skull ? 0.32 : 0.16) + this.random() * 0.15;
+        forward = this.reducedMotion ? 0 : 0.16 + this.random() * 0.15;
       this.jellyRemains.push({
         kind: 'jellyRemains',
-        skull,
-        position: skull
-          ? [...core]
-          : [
-              core[0] + boneX * c + boneDepth * s,
-              core[1] + boneY,
-              core[2] - boneX * s + boneDepth * c,
-            ],
+        skull: false,
+        position: [
+          core[0] + boneX * c + boneDepth * s,
+          core[1] + boneY,
+          core[2] - boneX * s + boneDepth * c,
+        ],
         velocity: [
           scatter * c + forward * s,
           this.reducedMotion ? 0 : 0.85 + this.random() * 0.5,
@@ -575,18 +684,25 @@ class System {
   stepJellyRemains(dt, world) {
     if (dt <= 0 || !this.jellyRemains.length) return;
     const airDrag = Math.exp(-dt * 2),
-      groundDrag = Math.exp(-dt * 15);
+      groundDrag = Math.exp(-dt * 15),
+      boxes = world.collisionBoxes?.() ?? [],
+      steps = Math.ceil(dt * 60);
     for (const part of this.jellyRemains) {
       part.age += dt;
+      if (part.skull) {
+        for (let i = 0; i < steps; i++)
+          stepSkull(part, dt / steps, world, boxes, this.reducedMotion);
+        continue;
+      }
       const previousY = part.position[1],
-        previousBottom = previousY - remainsFloorOffset(part);
+        previousBottom = previousY - boneFloorOffset(part);
       part.yaw += part.yawSpeed * dt;
       part.yawSpeed *= airDrag;
       part.roll += part.rollSpeed * dt;
       part.velocity[1] -= 9 * dt;
       for (let k = 0; k < 3; k++) part.position[k] += part.velocity[k] * dt;
       const floor = world.heightAt(part.position[0], part.position[2], previousY),
-        bottom = remainsFloorOffset(part);
+        bottom = boneFloorOffset(part);
       if (
         floor === null ||
         previousY < floor - 0.01 ||
@@ -602,9 +718,9 @@ class System {
       part.velocity[2] *= drag;
       part.yawSpeed *= drag;
       part.rollSpeed *= drag;
-      if (!bounce && !this.reducedMotion && !part.skull)
+      if (!bounce && !this.reducedMotion)
         part.roll -= Math.sin(part.roll * 2) * Math.min(0.45, dt * 9);
-      part.position[1] = floor + remainsFloorOffset(part);
+      part.position[1] = floor + boneFloorOffset(part);
     }
     this.jellyRemains = this.jellyRemains.filter((part) => part.age < part.life);
   }

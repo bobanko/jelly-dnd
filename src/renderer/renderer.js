@@ -230,6 +230,7 @@ class Renderer {
         multisample: { count: samples },
       });
     this.opaque = pipeline('solidVS', 'solidFS');
+    this.remainsPipeline = pipeline('solidVS', 'remainsFS');
     const propBuffers = [
       ...vertexBuffers,
       {
@@ -1187,6 +1188,11 @@ class Renderer {
       opaque.draw(this.decorationCount);
       opaque.setPipeline(this.opaque);
     } else if (this.decorationSettled) opaque.draw(this.decorationSettled);
+    if (this.remainsCount) {
+      opaque.setPipeline(this.remainsPipeline);
+      opaque.setVertexBuffer(0, this.effectBuffer);
+      opaque.draw(this.remainsCount);
+    }
     const torchCount = assembling ? 0 : Math.min(8, (level.world.torches || []).length);
     if (torchCount) {
       opaque.setPipeline(this.flamePipeline);
@@ -1326,7 +1332,7 @@ class Renderer {
     }
     if (
       !order.length &&
-      (effectCount ||
+      (effectCount > this.remainsCount ||
         this.beamCount ||
         (this.dust && this.dustCount) ||
         level.world.portals.length ||

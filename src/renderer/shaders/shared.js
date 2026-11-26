@@ -428,12 +428,23 @@ export const shared = `
   bodies=bodyLight(p,up,scene.body4,scene.bodySlots[1].x,bodies);
   var r:Lighting;r.light=light*bodies.scale+bodies.add;r.marks=bodies.marks;r.sun=sun;return r;
  }
+ fn orderedThreshold(pixel:vec2f)->f32{
+  let bayer=array<f32,16>(0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+  let cell=vec2u(pixel)%4u;return (bayer[cell.y*4u+cell.x]+.5)/16.;
+ }
+ fn boneHighlight(n:vec3f,h:vec3f)->vec3f{return vec3f(.28)*pow(max(0.,dot(n,h)),55.);}
+ // Same ivory and socket material as the living prop, fading by pixel coverage in the depth pass.
+ @fragment fn remainsFS(o:Out)->@location(0) vec4f{
+  if(orderedThreshold(o.clip.xy)>=o.local.x){discard;}
+  let n=normalize(o.normal);let h=normalize(normalize(scene.eye.xyz-o.world)+normalize(scene.light.xyz-o.world));
+  let lit=dungeonLight(o.world,n,n.y,1.);
+  return vec4f(voidFog(o.world,o.color*lit.light+boneHighlight(n,h)+lit.marks),1.);
+ }
  // See-through halo: masonry in front of a hidden jelly dissolves in a screen-space disc
  // around it. An ordered dither keeps this an opaque pass; the floor it stands on stays.
  fn halo(frag:vec4f,world:vec3f){
   let right=normalize(vec3f(scene.vp[0].x,scene.vp[1].x,scene.vp[2].x));
-  let bayer=array<f32,16>(0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
-  let cell=vec2u(frag.xy)%4u;let threshold=(bayer[cell.y*4u+cell.x]+.5)/16.;
+  let threshold=orderedThreshold(frag.xy);
   for(var i=0u;i<5u;i++){
    let r=scene.reveal[i];
    if(r.w<=0.||world.y<r.y-.3){continue;}
@@ -487,9 +498,7 @@ export const shared = `
   // pass is opaque), then that glow gives way to its own colours.
   let appear=1.-o.local.y;
   if(o.local.y>0.){
-   let bayer=array<f32,16>(0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
-   let cell=vec2u(o.clip.xy)%4u;
-   if((bayer[cell.y*4u+cell.x]+.5)/16.>=smoothstep(0.,.45,appear)){discard;}
+   if(orderedThreshold(o.clip.xy)>=smoothstep(0.,.45,appear)){discard;}
   }
   let torchEmber=o.material>31.5&&o.material<32.5;
   let emberStrength=select(1.,scene.torches[min(u32(o.local.x),7u)].w,torchEmber);
@@ -550,7 +559,7 @@ export const shared = `
   let lit=dungeonLight(o.world,n,n.y,1.);let light=lit.light;let marks=lit.marks;
   var result=color*light+beltGlow;
   if(o.material>16.5&&o.material<17.5){result+=color*.22;}
-  if(o.material>.5&&o.material<1.5){result+=vec3f(.28)*pow(max(0.,dot(n,h)),55.);}
+  if(o.material>.5&&o.material<1.5){result+=boneHighlight(n,h);}
   if(o.material>25.5&&o.material<26.5){let rim=pow(1.-max(0.,dot(n,v)),1.6);result=o.color*(.22+rim*1.25)+vec3f(1.5,1.5,1.4)*pow(max(0.,dot(n,h)),36.);}
   if(o.material>3.5&&o.material<4.5){result=color*(1.4+sin(scene.options.z*4.)*.08);}
   if(o.material>32.5&&o.material<33.5){result=color*1.4;}
