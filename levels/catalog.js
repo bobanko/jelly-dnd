@@ -19,7 +19,15 @@ const catalog = {
   extra: [
     {
       subcat: 'own unsorted',
-      levels: ['ds-28-reimagined.json', 'ds-38-wip.json'],
+      levels: [
+        'ds-28-reimagined.json',
+        'ds-38-wip.json',
+        'ds-3-broken.json',
+        'ds-04-easy.json',
+        'ds-10-semidone.json',
+        'ds-hz-1-custom-hard.json',
+        'ds-hz-1.json',
+      ],
     },
     {
       subcat: 'gem',
