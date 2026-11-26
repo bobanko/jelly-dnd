@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { buildNumeralSdfCell } from '../src/demo/numeral-atlas.js';
 import { createSkinGeometry, SKIN_VERTEX_STRIDE } from '../src/demo/skin-geometry.js';
 import { cross, dot, normalize } from '../src/renderer/math.js';
 
@@ -33,8 +34,13 @@ test('skin meshes use the native vertex format with outward winding and bounded 
         assert.ok(vertex.every(Number.isFinite));
         assert.ok(Math.abs(Math.hypot(...normal(vertex)) - 1) < 1e-6);
         assert.ok(dot(direction, normal(vertex)) > 0);
-        assert.ok(vertex[9] === 0 || vertex[9] === 1);
-        assert.equal(vertex[9], triangle[0][9]);
+        const region = vertex[9];
+        assert.ok(
+          region === 0 ||
+            (shape === 'cube' && region === 1) ||
+            ((shape === 'd20' || shape === 'd4') && region >= 10 && region <= 29),
+        );
+        assert.equal(region, triangle[0][9]);
         for (let axis = 0; axis < 3; axis++) {
           min[axis] = Math.min(min[axis], vertex[axis]);
           max[axis] = Math.max(max[axis], vertex[axis]);
@@ -54,7 +60,7 @@ test('the d20 and d4 have regular, closed triangle meshes', () => {
     ['d4', 4, 4, 6],
   ]) {
     const geometry = createSkinGeometry(shape);
-    const body = [...triangles(geometry)].filter(([vertex]) => vertex[9] === 0);
+    const body = [...triangles(geometry)].filter(([vertex]) => vertex[9] >= 10);
     assert.equal(geometry.faceCount, faceCount);
     assert.equal(body.length, faceCount);
     assert.equal(geometry.bodyVertexCount, faceCount * 3);
@@ -81,58 +87,90 @@ test('the d20 and d4 have regular, closed triangle meshes', () => {
   }
 });
 
-test('every face carries the expected number of separate player-colored pips', () => {
+test('cube carries scaled 1..6 pips; d20 and d4 carry numeral faces and lego has no pips', () => {
+  const cube = createSkinGeometry('cube');
+  assert.deepEqual(
+    cube.faces.map((face) => face.pipCount).sort((a, b) => a - b),
+    [1, 2, 3, 4, 5, 6],
+  );
+  const meshPips = new Map();
+  for (const [center, from, to] of triangles(cube)) {
+    if (center[9] !== 1) continue;
+    assert.equal(Math.hypot(center[10], center[11]), 0);
+    for (const rim of [from, to]) {
+      assert.ok(Math.abs(Math.hypot(rim[10], rim[11]) - 1) < 1e-6);
+    }
+    meshPips.set(pointKey(position(center)), center);
+  }
+  assert.equal(meshPips.size, 21);
+  assert.equal(cube.pipCount, 21);
+  for (const face of cube.faces) {
+    const { normal: surfaceNormal, pipCenters, pipCount, pipRadius } = face;
+    const pipsInFace = [...meshPips.values()].filter(
+      (vertex) => dot(normal(vertex), surfaceNormal) > 0.999999,
+    );
+    assert.equal(pipsInFace.length, pipCount);
+    for (const [i, center] of pipCenters.entries()) {
+      assert.ok(
+        pipsInFace.some((vertex) => Math.hypot(...subtract(position(vertex), center)) < 0.002),
+      );
+      for (const other of pipCenters.slice(i + 1)) {
+        assert.ok(Math.hypot(...subtract(center, other)) > 2 * pipRadius);
+      }
+    }
+    const opposite = cube.faces.find((other) => dot(other.normal, surfaceNormal) < -0.999999);
+    assert.equal(pipCount + opposite.pipCount, 7);
+  }
+  const smallCube = createSkinGeometry('cube', { pipScale: 0.7 });
+  const largeCube = createSkinGeometry('cube', { pipScale: 1.35 });
+  assert.equal(smallCube.pipCount, 21);
+  assert.equal(largeCube.pipCount, 21);
+  assert.ok(Math.abs(smallCube.faces[0].pipRadius / cube.faces[0].pipRadius - 0.7) < 1e-6);
+  assert.ok(Math.abs(largeCube.faces[0].pipRadius / cube.faces[0].pipRadius - 1.35) < 1e-6);
+
   for (const [shape, count] of [
-    ['cube', 6],
     ['d20', 20],
     ['d4', 4],
-    ['lego', 6],
   ]) {
     const geometry = createSkinGeometry(shape);
+    assert.equal(geometry.pipCount, 0);
     assert.deepEqual(
-      geometry.faces.map((face) => face.pipCount).sort((a, b) => a - b),
+      geometry.faces.map((face) => face.value).sort((a, b) => a - b),
       Array.from({ length: count }, (_, index) => index + 1),
     );
-    const meshPips = new Map();
-    for (const [center, from, to] of triangles(geometry)) {
-      if (center[9] !== 1) continue;
-      assert.equal(Math.hypot(center[10], center[11]), 0);
-      for (const rim of [from, to]) {
-        assert.ok(Math.abs(Math.hypot(rim[10], rim[11]) - 1) < 1e-6);
+    const body = [...triangles(geometry)];
+    assert.equal(body.length, count);
+    for (const [index, face] of geometry.faces.entries()) {
+      assert.ok(body[index].every((vertex) => vertex[9] === 10 + face.value - 1));
+      const centroidU = body[index].reduce((sum, v) => sum + v[10], 0) / 3;
+      const centroidV = body[index].reduce((sum, v) => sum + v[11], 0) / 3;
+      assert.ok(Math.abs(centroidU - 0.5) < 1e-5);
+      assert.ok(Math.abs(centroidV - 0.5) < 1e-5);
+      if (shape === 'd20') {
+        const opposite = geometry.faces.find((other) => dot(other.normal, face.normal) < -0.999999);
+        assert.equal(face.value + opposite.value, count + 1);
       }
-      meshPips.set(pointKey(position(center)), center);
-    }
-    assert.equal(meshPips.size, geometry.pipCount);
-    assert.equal(meshPips.size, (count * (count + 1)) / 2);
-    for (const face of geometry.faces) {
-      const { corners, normal: surfaceNormal, pipCenters, pipCount, pipRadius } = face;
-      const pipsInFace = [...meshPips.values()].filter(
-        (vertex) => dot(normal(vertex), surfaceNormal) > 0.999999,
-      );
-      assert.equal(pipsInFace.length, pipCount);
-      for (const [i, center] of pipCenters.entries()) {
-        assert.ok(
-          pipsInFace.some((vertex) => Math.hypot(...subtract(position(vertex), center)) < 0.002),
-        );
-        for (const other of pipCenters.slice(i + 1)) {
-          assert.ok(Math.hypot(...subtract(center, other)) > 2 * pipRadius);
-        }
-        if (!corners) continue;
-        for (let k = 0; k < corners.length; k++) {
-          const from = corners[k];
-          const to = corners[(k + 1) % corners.length];
-          const inset = dot(
-            cross(normalize(subtract(to, from)), subtract(center, from)),
-            surfaceNormal,
-          );
-          assert.ok(inset > pipRadius);
-        }
-      }
-      if (shape === 'd4') continue;
-      const opposite = geometry.faces.find((other) => dot(other.normal, surfaceNormal) < -0.999999);
-      assert.equal(pipCount + opposite.pipCount, count + 1);
     }
   }
+
+  const lego = createSkinGeometry('lego');
+  assert.equal(lego.pipCount, 0);
+  assert.equal(
+    [...triangles(lego)].some(([vertex]) => vertex[9] !== 0),
+    false,
+  );
+});
+
+test('numeral SDF cell has positive values inside glyph and smooth falloff outside', () => {
+  const size = 32;
+  const alpha = new Uint8Array(size * size);
+  for (let y = 10; y < 22; y++) {
+    for (let x = 10; x < 22; x++) alpha[y * size + x] = 255;
+  }
+  const sdf = buildNumeralSdfCell(alpha, size, 8);
+  assert.ok(sdf[16 * size + 16] > 200);
+  assert.ok(sdf[0] < 30);
+  assert.ok(sdf[10 * size + 10] >= 120 && sdf[10 * size + 10] <= 170);
 });
 
 test('the cube has smooth rounded bevels and the current game numbering', () => {
@@ -166,15 +204,16 @@ test('the LEGO die has two separate outer brick bodies and four raised stud caps
     .flat()
     .map(position)
     .filter(([x, , z]) => Math.max(Math.abs(x), Math.abs(z)) > 0.37);
-  const middle = (geometry.faces[0].center[1] + geometry.faces.at(-1).center[1]) / 2;
+  const top = geometry.bounds.max[1];
+  const brickTop = top - 0.084;
+  const middle = (geometry.bounds.min[1] + brickTop) / 2;
   const lower = outer.filter(([, y]) => y < middle).map(([, y]) => y);
   const upper = outer.filter(([, y]) => y > middle).map(([, y]) => y);
   assert.ok(Math.max(...lower) - Math.min(...lower) > 0.3);
   assert.ok(Math.max(...upper) - Math.min(...upper) > 0.3);
   assert.ok(Math.min(...upper) - Math.max(...lower) > 0.01);
 
-  const top = geometry.bounds.max[1];
-  assert.ok(top - geometry.faces[0].center[1] > 0.08);
+  assert.ok(top - brickTop > 0.08);
   const caps = body.filter((triangle) => triangle.every((vertex) => vertex[1] === top));
   assert.deepEqual(
     new Set(caps.map(([center]) => pointKey([center[0], center[2]]))),

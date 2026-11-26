@@ -22,24 +22,32 @@ async function openGallery(page) {
   await page.mainFrame().waitForFunction(() => document.body.dataset.ready);
 }
 
-async function waitForCanvases(page, slot, shapeMaterial) {
+async function waitForCanvases(page, slot, shapeMaterial, pipScale = 1) {
   await page.mainFrame().waitForFunction(
-    ({ slot, shapeMaterial, materials, count }) => {
+    ({ slot, shapeMaterial, pipScale, materials, count }) => {
       const canvases = [...document.querySelectorAll('.skin-card canvas')];
       return (
         canvases.length === count &&
         canvases.every(({ dataset }) => {
           const expected = materials.includes(dataset.skin) ? dataset.skin : shapeMaterial;
+          const expectedPip = materials.includes(dataset.skin) ? String(pipScale) : 'none';
           return (
             dataset.ready === 'true' &&
             dataset.slot === String(slot) &&
-            dataset.material === expected
+            dataset.material === expected &&
+            dataset.pipScale === expectedPip
           );
         })
       );
     },
-    { slot, shapeMaterial, materials, count: skins.length },
+    { slot, shapeMaterial, pipScale, materials, count: skins.length },
   );
+  // Wait one compositor frame after queue submission so WebGPU textures are presented.
+  await page
+    .mainFrame()
+    .evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
 }
 
 async function canvasImages(page, ids) {
@@ -143,6 +151,40 @@ try {
     );
   }
   await page.screenshot({ path: 'artifacts/jelly-skins-wood-shapes.png', fullPage: true });
+
+  // Changing pip size affects cubes only; other shapes stay unchanged.
+  const largePips = page.locator('#skin-pip-size input[value="1.35"]');
+  await largePips.check();
+  await waitForCanvases(page, 1, 'wood', 1.35);
+  const woodLargePips = await canvasImages(page, skins);
+  for (const id of materials) {
+    const difference = await changedPixels(page, wood.get(id), woodLargePips.get(id));
+    assert.ok(difference > 0.002, `Changing pip size should repaint ${id} (${difference})`);
+  }
+  for (const id of shapes) {
+    assert.equal(woodLargePips.get(id), wood.get(id), `${id} has no dot pips to resize`);
+  }
+  await page.locator('#skin-pip-size input[value="1"]').check();
+  await waitForCanvases(page, 1, 'wood', 1);
+
+  // On opaque wood, changing player color repaints d20/d4 numerals while lego stays untouched.
+  await page.locator('#skin-colors input[value="2"]').check();
+  await waitForCanvases(page, 2, 'wood', 1);
+  const woodRed = await canvasImages(page, shapes);
+  for (const id of ['d20', 'd4']) {
+    const difference = await changedPixels(page, wood.get(id), woodRed.get(id));
+    assert.ok(
+      difference > 0.002,
+      `Changing player color should repaint numerals on ${id} (${difference})`,
+    );
+  }
+  assert.equal(
+    woodRed.get('lego'),
+    wood.get('lego'),
+    'LEGO bricks should have no player-colored pips',
+  );
+  await color.check();
+  await waitForCanvases(page, 1, 'wood', 1);
 
   const initial = await camera(page);
   const cube = page.locator('canvas[data-skin="plastic"]');

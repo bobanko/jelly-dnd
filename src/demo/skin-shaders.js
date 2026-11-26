@@ -12,7 +12,8 @@ struct Studio {
 @group(0) @binding(0) var<uniform> s: Studio;
 @group(1) @binding(0) var oak: texture_2d<f32>;
 @group(1) @binding(1) var stone: texture_2d<f32>;
-@group(1) @binding(2) var surfaceSampler: sampler;
+@group(1) @binding(2) var numerals: texture_2d<f32>;
+@group(1) @binding(3) var surfaceSampler: sampler;
 @group(2) @binding(0) var interior: texture_2d<f32>;
 @group(2) @binding(1) var interiorSampler: sampler;
 
@@ -86,7 +87,20 @@ fn stoneGrain(p: vec3f, weight: vec3f) -> vec3f {
   return a*weight.x + b*weight.y + c*weight.z;
 }
 
+fn pipShade(bowl: vec3f, rim: f32, reflectance: vec3f) -> vec3f {
+  let paint = select(s.tint.rgb, vec3f(.94,.92,.82), s.tint.w > .5);
+  return paint*(.12+diffuse(bowl)*.94)*rim + reflectance*.025 + WARM*glint(bowl,68.)*.29;
+}
+
+fn numeralAtlasUV(index: u32, cellUV: vec2f) -> vec2f {
+  let col = f32(index % 5u);
+  let row = f32(index / 5u);
+  let clamped = clamp(cellUV, vec2f(.005), vec2f(.995));
+  return (vec2f(col, row) + clamped) / vec2f(5., 4.);
+}
+
 @fragment fn solidFS(o: Surface) -> @location(0) vec4f {
+  let diskDeriv = max(length(dpdx(o.disk)), length(dpdy(o.disk)));
   let n = normalize(o.normal);
   let lighting = diffuse(n);
   if (o.region == 2u) { return vec4f(o.color * lighting,1.); }
@@ -100,8 +114,7 @@ fn stoneGrain(p: vec3f, weight: vec3f) -> vec3f {
     let radius = length(o.disk);
     let bowl = normalize(n - (o.disk.x*right + o.disk.y*up)*2.3*(1.-radius*radius));
     let rim = .60+.4*smoothstep(.005,.14,1.-radius);
-    let paint = select(s.tint.rgb,vec3f(.94,.92,.82),s.tint.w>.5);
-    return vec4f(paint*(.12+diffuse(bowl)*.94)*rim + reflectance*.025 + WARM*glint(bowl,68.)*.29,1.);
+    return vec4f(pipShade(bowl, rim, reflectance),1.);
   }
   let mat = s.view.w;
   var color: vec3f;
@@ -135,6 +148,32 @@ fn stoneGrain(p: vec3f, weight: vec3f) -> vec3f {
       color = slab*lighting*1.65 + vec3f(.014,.018,.024)*(1.+grazing);
     }
   }
-  return vec4f(color*o.color,1.);
+  color *= o.color;
+  if (o.region >= 10u) {
+    let idx = o.region - 10u;
+    let sd = textureSampleLevel(numerals, surfaceSampler, numeralAtlasUV(idx, o.disk), 0.).r;
+    let inBounds = step(.015, o.disk.x) * step(o.disk.x, .985) * step(.015, o.disk.y) * step(o.disk.y, .985);
+    let aa = max(diskDeriv * 6.5, .012);
+    let mask = smoothstep(.5 - aa, .5 + aa, sd) * inBounds;
+    if (mask > .001) {
+      let stepUV = vec2f(1.5 / 128., 1.5 / 128.);
+      let sdL = textureSampleLevel(numerals, surfaceSampler, numeralAtlasUV(idx, o.disk - vec2f(stepUV.x, 0.)), 0.).r;
+      let sdR = textureSampleLevel(numerals, surfaceSampler, numeralAtlasUV(idx, o.disk + vec2f(stepUV.x, 0.)), 0.).r;
+      let sdU = textureSampleLevel(numerals, surfaceSampler, numeralAtlasUV(idx, o.disk - vec2f(0., stepUV.y)), 0.).r;
+      let sdD = textureSampleLevel(numerals, surfaceSampler, numeralAtlasUV(idx, o.disk + vec2f(0., stepUV.y)), 0.).r;
+      let out2 = vec2f(sdL - sdR, sdD - sdU);
+      let gLen = length(out2);
+      let grad = select(vec2f(0.), out2 / gLen, gLen > 1e-4);
+      let refAxis = select(vec3f(0., 1., 0.), select(vec3f(0., 0., 1.), vec3f(0., 0., -1.), n.y > 0.), abs(n.y) >= .99);
+      let up = normalize(refAxis - n * dot(refAxis, n));
+      let right = normalize(cross(up, n));
+      let depth = clamp((sd - .5) / .24, 0., 1.);
+      let slope = 1.65 * (1. - depth) * smoothstep(0., .18, depth);
+      let bowl = normalize(n - (grad.x * right + grad.y * up) * slope);
+      let rim = .60 + .4 * smoothstep(.005, .22, depth);
+      color = mix(color, pipShade(bowl, rim, reflectance), mask);
+    }
+  }
+  return vec4f(color,1.);
 }
 `;

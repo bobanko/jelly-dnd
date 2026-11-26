@@ -3,6 +3,7 @@ import { characters } from './world/levels.js';
 import { cross, normalize, viewMatrix } from './renderer/math.js';
 import { jellySkullMesh } from './renderer/geometry/skull.js';
 import { createSkinGeometry, SKIN_VERTEX_STRIDE } from './demo/skin-geometry.js';
+import { createNumeralAtlas } from './demo/numeral-atlas.js';
 import { skinStudio } from './demo/skin-shaders.js';
 
 const materials = [
@@ -13,14 +14,20 @@ const materials = [
   ['stone', 'Камень', 'Шероховатые грани со сколами и прожилками.'],
 ];
 const shapes = [
-  ['d20', 'Икосаэдр · D20', 'Двадцать треугольных граней.'],
-  ['d4', 'Тетраэдр · D4', 'Четыре треугольные грани.'],
+  ['d20', 'Икосаэдр · D20', 'Двадцать треугольных граней с цифрами 1–20.'],
+  ['d4', 'Тетраэдр · D4', 'Четыре треугольные грани с цифрами 1–4.'],
   ['lego', 'Кирпичики LEGO', 'Два кирпичика 2 × 2 с четырьмя шипами сверху.'],
+];
+const pipSizes = [
+  [0.7, 'Мелкие'],
+  [1, 'Обычные'],
+  [1.35, 'Крупные'],
 ];
 const initialView = { azimuth: 0.55, pitch: 0.4, zoom: 1 };
 const state = {
   ...initialView,
   slot: 0,
+  pipScale: 1,
   material: 'jelly',
   spin: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   wobble: false,
@@ -72,6 +79,9 @@ function buildControls() {
       state.slot = v;
     },
   );
+  radios('skin-pip-size', 'skin-pip-size', pipSizes, state.pipScale, (v) => {
+    state.pipScale = v;
+  });
   radios(
     'skin-shape-material',
     'skin-shape-material',
@@ -189,7 +199,7 @@ async function createStudio(device, format) {
   ]);
   const tex = (binding) => ({ binding, visibility: FRAGMENT, texture: {} });
   const sampler = (binding) => ({ binding, visibility: FRAGMENT, sampler: {} });
-  const materialsLayout = layout([tex(0), tex(1), sampler(2)]);
+  const materialsLayout = layout([tex(0), tex(1), tex(2), sampler(3)]);
   const interiorLayout = layout([tex(0), sampler(1)]);
   const module = device.createShaderModule({ label: 'Jelly material studio', code: skinStudio });
   const messages = (await module.getCompilationInfo()).messages.filter((m) => m.type === 'error');
@@ -209,6 +219,7 @@ async function createStudio(device, format) {
     loadTexture(device, 'crate-oak.png'),
     loadTexture(device, 'dungeon-stone-atlas.png'),
   ]);
+  const numerals = createNumeralAtlas(device);
   const stage = await createStoneStage(device, format, 'depth24plus', [4], stone);
   const linear = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const group = (layout, resources) =>
@@ -216,7 +227,7 @@ async function createStudio(device, format) {
       layout,
       entries: resources.map((resource, binding) => ({ binding, resource })),
     });
-  const surfaces = group(materialsLayout, [oak, stone, linear]);
+  const surfaces = group(materialsLayout, [oak, stone, numerals, linear]);
   const interior = (view) => group(interiorLayout, [view, linear]);
   const dummy = device.createTexture({
     size: [1, 1],
@@ -237,12 +248,17 @@ async function createStudio(device, format) {
   const skullVertices = Float32Array.from(jellySkullMesh());
   for (let i = 9; i < skullVertices.length; i += SKIN_VERTEX_STRIDE) skullVertices[i] = 2;
   const skull = upload(skullVertices);
-  const meshes = new Map(
-    ['cube', 'd20', 'd4', 'lego'].map((shape) => {
-      const geometry = createSkinGeometry(shape);
-      return [shape, { ...upload(geometry.vertices), minY: geometry.minY }];
-    }),
-  );
+  const meshes = new Map();
+  function getMesh(shape, pipScale = 1) {
+    const key = shape === 'cube' ? `${shape}:${pipScale}` : shape;
+    if (!meshes.has(key)) {
+      const geometry = createSkinGeometry(shape, { pipScale });
+      meshes.set(key, { ...upload(geometry.vertices), minY: geometry.minY });
+    }
+    return meshes.get(key);
+  }
+  for (const [scale] of pipSizes) getMesh('cube', scale);
+  for (const [shape] of shapes) getMesh(shape);
   function uniformGroup() {
     const buffer = device.createBuffer({
       size: 160,
@@ -301,7 +317,7 @@ async function createStudio(device, format) {
     pass.draw(mesh.count);
     pass.end();
   }
-  return { meshes, skull, empty, uniformGroup, targets, draw, stage };
+  return { getMesh, skull, empty, uniformGroup, targets, draw, stage };
 }
 
 const tints = characters.map(({ color }) =>
@@ -336,7 +352,7 @@ function frameData(tile, mat, minY, time) {
     ...up,
     halfY,
     ...tints[state.slot],
-    Number(tile.id === 'jelly'),
+    Number(mat === 0),
     sway,
     -sway * 0.65,
     squash,
@@ -403,7 +419,7 @@ async function start(tiles) {
         used.add(key);
         if (!targetCache.has(key)) targetCache.set(key, studio.targets(width, height));
         const target = targetCache.get(key);
-        const mesh = studio.meshes.get(tile.shape);
+        const mesh = studio.getMesh(tile.shape, state.pipScale);
         const material = tile.shape === 'cube' ? tile.id : state.material;
         const mat = materials.findIndex(([id]) => id === material);
         const data = frameData(tile, mat, mesh.minY, time);
@@ -427,6 +443,7 @@ async function start(tiles) {
           mat === 0 ? target.interior : studio.empty,
         );
         canvas.dataset.material = material;
+        canvas.dataset.pipScale = tile.shape === 'cube' ? String(state.pipScale) : 'none';
         canvas.dataset.slot = String(state.slot);
         canvas.dataset.ready = 'true';
       }

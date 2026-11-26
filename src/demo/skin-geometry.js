@@ -7,7 +7,9 @@ const WHITE = [1, 1, 1];
 const UP = [0, 1, 0];
 const BODY = 0;
 const PIP = 1;
+const NUMERAL_BASE = 10;
 const PIP_LIFT = 0.0015;
+const CUBE_BASE_PIP_RADIUS = 0.057;
 const cache = new Map();
 
 const CUBE_FACES = [
@@ -40,31 +42,6 @@ const ICOSAHEDRON_FACES = [
   [6, 2, 10],
   [8, 6, 7],
   [9, 8, 1],
-];
-
-// Rows from the apex toward the base. Filling each row symmetrically keeps pips readable
-// even on the busiest faces without burying them against the edges.
-const PIP_ROWS = [
-  [1],
-  [2],
-  [1, 2],
-  [1, 3],
-  [2, 3],
-  [1, 2, 3],
-  [1, 2, 4],
-  [1, 3, 4],
-  [2, 3, 4],
-  [1, 2, 3, 4],
-  [1, 2, 3, 5],
-  [1, 2, 4, 5],
-  [1, 3, 4, 5],
-  [2, 3, 4, 5],
-  [1, 2, 3, 4, 5],
-  [1, 2, 3, 4, 6],
-  [1, 2, 3, 5, 6],
-  [1, 2, 4, 5, 6],
-  [1, 3, 4, 5, 6],
-  [2, 3, 4, 5, 6],
 ];
 
 const difference = (a, b) => a.map((value, axis) => value - b[axis]);
@@ -118,32 +95,32 @@ function rectangularFaces(halfWidth, bottom, top, pipRadius, sideCenterOffset = 
   });
 }
 
-function triangularFace(corners, pipCount) {
+function faceBasis(normal) {
+  const ref = Math.abs(normal[1]) >= 0.99 ? [0, 0, normal[1] > 0 ? -1 : 1] : UP;
+  const proj = dot(ref, normal);
+  const up = normalize(ref.map((v, axis) => v - normal[axis] * proj));
+  const right = normalize(cross(up, normal));
+  return { right, up };
+}
+
+function triangularFace(corners, value) {
   const normal = triangleNormal(corners);
   const center = corners[0].map(
     (_, axis) => corners.reduce((sum, point) => sum + point[axis], 0) / 3,
   );
-  // Rotate the row layout toward the highest corner where there is a clear up direction.
-  const apex = corners.reduce((highest, point) => (point[1] > highest[1] ? point : highest));
-  const up = normalize(difference(apex, center));
-  const right = cross(up, normal);
+  const { right, up } = faceBasis(normal);
   const edge = Math.hypot(...difference(corners[0], corners[1]));
-  const height = (edge * Math.sqrt(3)) / 2;
-  const rows = PIP_ROWS[pipCount - 1];
-  const spacing = edge / (rows.at(-1) + 0.9);
-  const rowSpacing = (spacing * Math.sqrt(3)) / 2;
-  const bottom = rows.length === 1 ? 0 : -height / 3 + edge * 0.11;
-  const pipRadius = Math.min(spacing * 0.31, edge * 0.085, 0.068);
-  const pipCenters = rows.flatMap((count, row) => {
-    const y = bottom + (rows.length - row - 1) * rowSpacing;
-    return Array.from({ length: count }, (_, column) =>
-      facePoint(center, right, up, (column - (count - 1) / 2) * spacing, y),
-    );
+  const inradius = edge / (2 * Math.sqrt(3));
+  const boxHalf = inradius * 1.05;
+  const uvs = corners.map((point) => {
+    const rel = difference(point, center);
+    return [0.5 + dot(rel, right) / (2 * boxHalf), 0.5 - dot(rel, up) / (2 * boxHalf)];
   });
-  return { corners, normal, center, pipCount, pipRadius, pipCenters };
+  return { corners, normal, center, value, pipCount: 0, pipCenters: [], uvs };
 }
 
 function addPips(mesh, { normal, pipRadius, pipCenters }) {
+  if (!pipCenters?.length) return;
   const right = normalize(cross(Math.abs(normal[1]) > 0.9 ? [0, 0, 1] : UP, normal));
   const up = cross(normal, right);
   for (const point of pipCenters) {
@@ -160,10 +137,14 @@ function addPips(mesh, { normal, pipRadius, pipCenters }) {
 
 function polyhedralBody(mesh, points, indices, values) {
   return indices.map(([i, j, k], faceIndex) => {
-    const corners = [points[i], points[j], points[k]];
-    if (dot(triangleNormal(corners), corners[0]) < 0) corners.reverse();
+    let corners = [points[i], points[j], points[k]];
+    if (dot(triangleNormal(corners), corners[0]) < 0)
+      corners = [corners[0], corners[2], corners[1]];
     const face = triangularFace(corners, values[faceIndex]);
-    for (const point of corners) vertex(mesh, point, face.normal, BODY);
+    const material = NUMERAL_BASE + face.value - 1;
+    corners.forEach((point, cornerIndex) =>
+      vertex(mesh, point, face.normal, material, ...face.uvs[cornerIndex]),
+    );
     return face;
   });
 }
@@ -265,12 +246,12 @@ function bricks(mesh) {
       stud(mesh, x, top, z, studHeight);
     }
   }
-  return rectangularFaces(width / 2, bottom, top, 0.049, 0.09);
+  return [];
 }
 
-function cube(mesh) {
+function cube(mesh, { pipScale = 1 } = {}) {
   roundedBox(mesh, [0, 0, 0], [0.8, 0.8, 0.8], 0.095);
-  return rectangularFaces(0.4, -0.4, 0.4, 0.057);
+  return rectangularFaces(0.4, -0.4, 0.4, CUBE_BASE_PIP_RADIUS * pipScale);
 }
 
 const shapes = new Map([
@@ -280,13 +261,15 @@ const shapes = new Map([
   ['lego', bricks],
 ]);
 
-export function createSkinGeometry(shape) {
-  if (cache.has(shape)) return cache.get(shape);
+export function createSkinGeometry(shape, options = {}) {
+  const pipScale = shape === 'cube' ? (options.pipScale ?? 1) : 1;
+  const key = shape === 'cube' && pipScale !== 1 ? `${shape}:${pipScale}` : shape;
+  if (cache.has(key)) return cache.get(key);
   const build = shapes.get(shape);
   if (!build) throw new RangeError(`Unknown skin shape: ${shape}`);
 
   const mesh = [];
-  const faces = build(mesh);
+  const faces = build(mesh, { pipScale });
   const bodyVertexCount = mesh.length / SKIN_VERTEX_STRIDE;
   for (const face of faces) addPips(mesh, face);
 
@@ -311,6 +294,6 @@ export function createSkinGeometry(shape) {
     bounds: { min, max },
     minY: min[1],
   };
-  cache.set(shape, geometry);
+  cache.set(key, geometry);
   return geometry;
 }
