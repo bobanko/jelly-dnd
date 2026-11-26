@@ -54,37 +54,47 @@ test('skin meshes use the native vertex format with outward winding and bounded 
   }
 });
 
-test('the d20 and d4 have regular, closed triangle meshes', () => {
-  for (const [shape, faceCount, cornerCount, edgeCount] of [
-    ['d20', 20, 12, 30],
-    ['d4', 4, 4, 6],
-  ]) {
-    const geometry = createSkinGeometry(shape);
-    const body = [...triangles(geometry)].filter(([vertex]) => vertex[9] >= 10);
-    assert.equal(geometry.faceCount, faceCount);
-    assert.equal(body.length, faceCount);
-    assert.equal(geometry.bodyVertexCount, faceCount * 3);
-    const corners = new Set();
-    const edges = new Map();
-    const [a, b] = body[0].map(position);
-    const edgeLength = Math.hypot(...subtract(b, a));
-    for (const triangle of body) {
-      const points = triangle.map(position);
-      const keys = points.map(pointKey);
-      for (let i = 0; i < 3; i++) {
-        const next = (i + 1) % 3;
-        corners.add(keys[i]);
-        const edge = [keys[i], keys[next]].sort().join(' / ');
-        edges.set(edge, (edges.get(edge) ?? 0) + 1);
-        assert.ok(Math.abs(Math.hypot(...subtract(points[i], points[next])) - edgeLength) < 1e-6);
-        assert.ok(dot(points[i], normal(triangle[i])) > 0);
-      }
+test('the d20 has a closed icosahedron mesh and the d4 has rounded edges, corners, and cube-like base width', () => {
+  const d20 = createSkinGeometry('d20');
+  const d20Body = [...triangles(d20)].filter(([vertex]) => vertex[9] >= 10);
+  assert.equal(d20.faceCount, 20);
+  assert.equal(d20Body.length, 20);
+  assert.equal(d20.bodyVertexCount, 60);
+  const corners = new Set();
+  const edges = new Map();
+  const [a, b] = d20Body[0].map(position);
+  const edgeLength = Math.hypot(...subtract(b, a));
+  for (const triangle of d20Body) {
+    const points = triangle.map(position);
+    const keys = points.map(pointKey);
+    for (let i = 0; i < 3; i++) {
+      const next = (i + 1) % 3;
+      corners.add(keys[i]);
+      const edge = [keys[i], keys[next]].sort().join(' / ');
+      edges.set(edge, (edges.get(edge) ?? 0) + 1);
+      assert.ok(Math.abs(Math.hypot(...subtract(points[i], points[next])) - edgeLength) < 1e-6);
+      assert.ok(dot(points[i], normal(triangle[i])) > 0);
     }
-    assert.equal(corners.size, cornerCount);
-    assert.equal(edges.size, edgeCount);
-    assert.ok([...edges.values()].every((count) => count === 2));
-    assert.ok(geometry.faces.some((face) => face.normal[1] < -0.999999));
   }
+  assert.equal(corners.size, 12);
+  assert.equal(edges.size, 30);
+  assert.ok([...edges.values()].every((count) => count === 2));
+  assert.ok(d20.faces.some((face) => face.normal[1] < -0.999999));
+
+  const d4 = createSkinGeometry('d4');
+  const cube = createSkinGeometry('cube');
+  assert.equal(d4.faceCount, 4);
+  assert.ok(d4.faces.some((face) => face.normal[1] < -0.999999));
+  const d4BaseWidth = d4.bounds.max[0] - d4.bounds.min[0];
+  const cubeWidth = cube.bounds.max[0] - cube.bounds.min[0];
+  assert.ok(d4BaseWidth >= cubeWidth * 1.1 && d4BaseWidth <= cubeWidth * 1.45);
+  assert.ok(
+    [...triangles(d4)].some((triangle) =>
+      triangle.some(
+        (vertex) => vertex[9] === 0 && normal(vertex).some((axis) => Math.abs(axis) > 0.1),
+      ),
+    ),
+  );
 });
 
 test('cube carries scaled 1..6 pips; d20 and d4 carry numeral faces and lego has no pips', () => {
@@ -138,7 +148,7 @@ test('cube carries scaled 1..6 pips; d20 and d4 carry numeral faces and lego has
       geometry.faces.map((face) => face.value).sort((a, b) => a - b),
       Array.from({ length: count }, (_, index) => index + 1),
     );
-    const body = [...triangles(geometry)];
+    const body = [...triangles(geometry)].filter(([vertex]) => vertex[9] >= 10);
     assert.equal(body.length, count);
     for (const [index, face] of geometry.faces.entries()) {
       assert.ok(body[index].every((vertex) => vertex[9] === 10 + face.value - 1));

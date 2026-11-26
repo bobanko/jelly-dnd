@@ -179,22 +179,100 @@ function icosahedron(mesh) {
 }
 
 function tetrahedron(mesh) {
-  const radius = 0.485;
+  const radius = 0.5;
   const halfHeight = (radius * Math.SQRT2) / 2;
   const halfWidth = (radius * Math.sqrt(3)) / 2;
+  const bevel = 0.085;
+  const steps = 8;
   const points = [
     [0, -halfHeight, -radius],
     [-halfWidth, -halfHeight, radius / 2],
     [halfWidth, -halfHeight, radius / 2],
     [0, halfHeight, 0],
   ];
+  const centroid = [0, -halfHeight / 2, 0];
   const indices = [
     [0, 1, 2],
     [0, 3, 1],
     [1, 3, 2],
     [2, 3, 0],
   ];
-  return polyhedralBody(mesh, points, indices, [1, 2, 4, 3]);
+  const values = [1, 2, 4, 3];
+
+  const faces = indices.map(([i, j, k], faceIndex) => {
+    let corners = [points[i], points[j], points[k]];
+    if (dot(triangleNormal(corners), difference(corners[0], centroid)) < 0) {
+      corners = [corners[0], corners[2], corners[1]];
+    }
+    const base = triangularFace(corners, values[faceIndex]);
+    const outerCorners = corners.map((p) => p.map((v, axis) => v + base.normal[axis] * bevel));
+    const face = { ...base, corners: outerCorners, vertexIndices: new Set([i, j, k]) };
+    const material = NUMERAL_BASE + face.value - 1;
+    outerCorners.forEach((point, cornerIndex) =>
+      vertex(mesh, point, face.normal, material, ...face.uvs[cornerIndex]),
+    );
+    return face;
+  });
+
+  const capPoint = (origin, n) => origin.map((v, axis) => v + n[axis] * bevel);
+  const lerpNormal = (na, nb, t) => normalize(na.map((v, axis) => v * (1 - t) + nb[axis] * t));
+
+  // Six cylindrical edge fillets connecting the pairs of flat faces.
+  for (let a = 0; a < 4; a++) {
+    for (let b = a + 1; b < 4; b++) {
+      const adjacent = faces.filter((f) => f.vertexIndices.has(a) && f.vertexIndices.has(b));
+      let n1 = adjacent[0].normal;
+      let n2 = adjacent[1].normal;
+      const midNormal = normalize(n1.map((v, axis) => v + n2[axis]));
+      const edgeDir = difference(points[b], points[a]);
+      if (dot(cross(edgeDir, difference(n2, n1)), midNormal) < 0) [n1, n2] = [n2, n1];
+      for (let s = 0; s < steps; s++) {
+        const na = lerpNormal(n1, n2, s / steps);
+        const nb = lerpNormal(n1, n2, (s + 1) / steps);
+        const pA = capPoint(points[a], na);
+        const pB = capPoint(points[b], na);
+        const pC = capPoint(points[b], nb);
+        const pD = capPoint(points[a], nb);
+        vertex(mesh, pA, na, BODY);
+        vertex(mesh, pB, na, BODY);
+        vertex(mesh, pC, nb, BODY);
+        vertex(mesh, pA, na, BODY);
+        vertex(mesh, pC, nb, BODY);
+        vertex(mesh, pD, nb, BODY);
+      }
+    }
+  }
+
+  // Four spherical corner caps where three edge fillets meet.
+  for (let v = 0; v < 4; v++) {
+    const adjacent = faces.filter((f) => f.vertexIndices.has(v));
+    let [na, nb, nc] = adjacent.map((f) => f.normal);
+    if (dot(cross(difference(nb, na), difference(nc, na)), difference(points[v], centroid)) < 0) {
+      [nb, nc] = [nc, nb];
+    }
+    const cornerNormal = (i, j) => {
+      const k = steps - i - j;
+      return normalize([0, 1, 2].map((axis) => i * na[axis] + j * nb[axis] + k * nc[axis]));
+    };
+    for (let i = 0; i < steps; i++) {
+      for (let j = 0; j < steps - i; j++) {
+        const n00 = cornerNormal(i, j);
+        const n10 = cornerNormal(i + 1, j);
+        const n01 = cornerNormal(i, j + 1);
+        vertex(mesh, capPoint(points[v], n00), n00, BODY);
+        vertex(mesh, capPoint(points[v], n10), n10, BODY);
+        vertex(mesh, capPoint(points[v], n01), n01, BODY);
+        if (i + j <= steps - 2) {
+          const n11 = cornerNormal(i + 1, j + 1);
+          vertex(mesh, capPoint(points[v], n10), n10, BODY);
+          vertex(mesh, capPoint(points[v], n11), n11, BODY);
+          vertex(mesh, capPoint(points[v], n01), n01, BODY);
+        }
+      }
+    }
+  }
+
+  return faces;
 }
 
 function stud(mesh, x, y, z, height) {

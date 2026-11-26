@@ -359,8 +359,8 @@ function frameData(tile, mat, minY, time) {
     minY,
     width,
     height,
-    tetra ? 0.92 : 1.24,
-    tetra ? -0.15 : -0.025,
+    tetra ? 1.05 : 1.24,
+    tetra ? -0.17 : -0.025,
   ]);
 }
 
