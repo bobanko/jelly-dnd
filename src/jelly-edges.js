@@ -1,3 +1,4 @@
+import { createStoneStage } from './demo/stone-stage.js';
 // Demo page: the same jelly rendered side by side with different treatments of its rounded
 // edges. Every tile uses the production skin shader (src/renderer/shaders/skin.js); only the
 // block that lights the edges is swapped, so a variant that wins can move into skin.js as is.
@@ -121,8 +122,8 @@ const MESHES = [
 ];
 // Camera distance: close up, and the size of a jelly in the game's default view.
 const ZOOMS = [
-  [2.5, 'Крупно'],
-  [4.5, 'Средне'],
+  [4.25, 'Крупно'],
+  [5.3, 'Средне'],
   [7, 'Как в игре'],
 ];
 const FLOOR = -0.38;
@@ -131,7 +132,7 @@ const state = {
   slot: 0,
   radius: 0.085,
   edgeSteps: 0,
-  distance: 2.5,
+  distance: 4.25,
   wobble: true,
   spin: true,
   azimuth: Math.PI / 4,
@@ -153,35 +154,6 @@ function skinVariant(variant, radius) {
   let R=${radius.toFixed(4)};let view=max(0.,dot(n,-ray));${variant.code}`;
   return skin.slice(0, start) + '\n  {' + body + '\n  }' + skin.slice(end);
 }
-
-// A warm stone floor under the jelly, lit like the dungeon, with a tinted contact shadow.
-const backdrop = `
- struct Backdrop { eye:vec4f, right:vec4f, up:vec4f, forward:vec4f, lens:vec4f, tint:vec4f };
- @group(0) @binding(0) var<uniform> b:Backdrop;
- fn hash2(p:vec2f)->f32{var q=fract(vec3f(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
- fn noise(p:vec2f)->f32{
-  let i=floor(p);let f=fract(p);let u=f*f*(3.-2.*f);
-  return mix(mix(hash2(i),hash2(i+vec2f(1,0)),u.x),mix(hash2(i+vec2f(0,1)),hash2(i+vec2f(1,1)),u.x),u.y);
- }
- @vertex fn backdropVS(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
-  let p=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));return vec4f(p[i],0,1);
- }
- @fragment fn backdropFS(@builtin(position) p:vec4f)->@location(0) vec4f{
-  let ndc=vec2f(p.x/b.lens.z*2.-1.,1.-p.y/b.lens.w*2.);
-  let dir=normalize(b.forward.xyz+b.right.xyz*ndc.x*b.lens.x+b.up.xyz*ndc.y*b.lens.y);
-  let sky=vec3f(.004,.005,.009);let down=min(dir.y,-.001);
-  let hit=b.eye.xyz+dir*((${FLOOR}-b.eye.y)/down);let q=hit.xz+.5;let cell=floor(q);let f=fract(q);
-  let border=min(min(f.x,f.y),min(1.-f.x,1.-f.y));
-  let grain=noise(hit.xz*9.)*.45+noise(hit.xz*23.)*.25+noise(hit.xz*3.)*.4;
-  var albedo=vec3f(.3,.27,.23)*(.72+.5*hash2(cell*1.7+3.))*(.7+.4*grain);
-  albedo*=mix(.1,1.,smoothstep(.012,.04,border))*(1.+.22*smoothstep(.04,.06,border)*(1.-smoothstep(.06,.13,border)));
-  let torch=vec3f(-2.2,1.3,1.4)-hit;let warm=vec3f(1.9,1.25,.7)*2.4/(1.+dot(torch,torch)*.55);
-  let shadow=length(max(abs(hit.xz-vec2f(.05,-.07))-vec2f(.3),vec2f(0.)));let open=smoothstep(0.,.42,shadow);
-  var color=albedo*(warm+vec3f(.26,.28,.34))*mix(.3,1.,open)+b.tint.rgb*.05*(1.-smoothstep(0.,.45,shadow));
-  color=mix(sky,color,(1.-smoothstep(2.4,6.,length(hit.xz)))*step(dir.y,-.001));
-  return vec4f(color,1.);
- }
-`;
 
 const status = document.querySelector('#edge-status'),
   grid = document.querySelector('#edge-grid');
@@ -258,8 +230,8 @@ function buildCards() {
 // Perspective camera orbiting the jelly; column-major matrix with WebGPU's 0..1 depth.
 function camera(aspect) {
   const fov = (30 * Math.PI) / 180,
-    distance = state.distance,
-    target = [0, -0.06, 0],
+    distance = state.distance * Math.max(1, 1.35 / aspect),
+    target = [0, -0.29, 0],
     view = [
       Math.sin(state.azimuth) * Math.cos(state.pitch),
       Math.sin(state.pitch),
@@ -284,7 +256,7 @@ function camera(aspect) {
   vp[13] = -dot(up, eye) * fy;
   vp[14] = -dot(forward, eye) * a - near * a;
   vp[15] = -dot(forward, eye);
-  return { vp, eye, right, up, forward, lens: [aspect / fy, 1 / fy] };
+  return { vp, eye };
 }
 
 // The lattice's rest nodes, swaying and squashing about the bottom face like a settling jelly.
@@ -332,7 +304,6 @@ async function start() {
   const buffer = (size, usage) => d.createBuffer({ size, usage });
   const { STORAGE, UNIFORM, VERTEX, INDEX, COPY_DST } = GPUBufferUsage;
   const sceneBuffer = buffer(SCENE_FLOATS * 4, UNIFORM | COPY_DST),
-    backdropBuffer = buffer(96, UNIFORM | COPY_DST),
     filmBuffer = buffer(16, UNIFORM | COPY_DST),
     nodeBuffer = buffer(320 * 16, STORAGE | COPY_DST),
     restBuffer = buffer(64 * 16, STORAGE | COPY_DST),
@@ -372,10 +343,10 @@ async function start() {
         { binding: 1, resource: { buffer: deformed } },
       ],
     });
-  const [deform, finish, floor, base] = await Promise.all([
+  const [deform, finish, stage, base] = await Promise.all([
     module('Cofactor deformation', compute),
     module('Khronos PBR Neutral', post),
-    module('Stone floor', backdrop),
+    createStoneStage(d, 'rgba16float', 'depth32float', [1, 4]),
     module('Jelly back faces', shared + skin),
   ]);
   const computePipeline = await d.createComputePipelineAsync({
@@ -401,21 +372,7 @@ async function start() {
       primitive: { cullMode: 'front' },
       depthStencil: depthStencil('greater', true),
     }),
-    floorPipeline = (samples) =>
-      d.createRenderPipelineAsync({
-        layout: 'auto',
-        vertex: { module: floor, entryPoint: 'backdropVS' },
-        fragment: { module: floor, entryPoint: 'backdropFS', targets: [{ format: 'rgba16float' }] },
-        depthStencil: depthStencil('always', false),
-        multisample: { count: samples },
-      }),
-    [floorSingle, floorMulti] = await Promise.all([floorPipeline(1), floorPipeline(4)]),
-    floorGroups = [floorSingle, floorMulti].map((p) =>
-      d.createBindGroup({
-        layout: p.getBindGroupLayout(0),
-        entries: [{ binding: 0, resource: { buffer: backdropBuffer } }],
-      }),
-    ),
+    stageView = stage.createView(),
     postPipeline = await d.createRenderPipelineAsync({
       layout: 'auto',
       vertex: { module: finish, entryPoint: 'postVS' },
@@ -518,26 +475,7 @@ async function start() {
     // Keep the void fog far below the floor.
     scene[FINISH_OFFSET + 1] = -50;
     d.queue.writeBuffer(sceneBuffer, 0, scene);
-    const tint = COLORS[state.slot][2].match(/\w\w/g).map((x) => (parseInt(x, 16) / 255) ** 2.2);
-    d.queue.writeBuffer(
-      backdropBuffer,
-      0,
-      new Float32Array([
-        ...cam.eye,
-        0,
-        ...cam.right,
-        0,
-        ...cam.up,
-        0,
-        ...cam.forward,
-        0,
-        ...cam.lens,
-        w,
-        h,
-        ...tint,
-        0,
-      ]),
-    );
+    stage.update(stageView, cam.vp, FLOOR);
     d.queue.writeBuffer(nodeBuffer, 0, nodes(time));
     const encoder = d.createCommandEncoder(),
       computePass = encoder.beginComputePass();
@@ -547,7 +485,14 @@ async function start() {
     computePass.end();
     // What lies behind the jelly, for its refraction.
     const floorPass = encoder.beginRenderPass({
-      colorAttachments: [{ view: targets.behind.createView(), loadOp: 'clear', storeOp: 'store' }],
+      colorAttachments: [
+        {
+          view: targets.behind.createView(),
+          loadOp: 'clear',
+          clearValue: [0.008, 0.01, 0.015, 1],
+          storeOp: 'store',
+        },
+      ],
       depthStencilAttachment: {
         view: targets.exitDepth.createView(),
         depthClearValue: 1,
@@ -555,9 +500,7 @@ async function start() {
         depthStoreOp: 'discard',
       },
     });
-    floorPass.setPipeline(floorSingle);
-    floorPass.setBindGroup(0, floorGroups[0]);
-    floorPass.draw(3);
+    stage.draw(floorPass, stageView, 1);
     floorPass.end();
     // The farthest back faces: where a refracted ray leaves the gel.
     const backPass = encoder.beginRenderPass({
@@ -588,6 +531,7 @@ async function start() {
           {
             view: targets.msaa.createView(),
             resolveTarget: targets.hdr.createView(),
+            clearValue: [0.008, 0.01, 0.015, 1],
             loadOp: 'clear',
             storeOp: 'discard',
           },
@@ -599,9 +543,7 @@ async function start() {
           depthStoreOp: 'discard',
         },
       });
-      pass.setPipeline(floorMulti);
-      pass.setBindGroup(0, floorGroups[1]);
-      pass.draw(3);
+      stage.draw(pass, stageView, 4);
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, sceneGroup);
       pass.setBindGroup(1, targets.skinGroup);

@@ -137,25 +137,4 @@ fn stoneGrain(p: vec3f, weight: vec3f) -> vec3f {
   }
   return vec4f(color*o.color,1.);
 }
-
-@vertex fn studioVS(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
-  let p = array<vec2f,3>(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.));
-  return vec4f(p[index],.999,1.);
-}
-
-@fragment fn studioFS(@builtin(position) clip: vec4f) -> @location(0) vec4f {
-  let ndc = (clip.xy/s.tile.xy * 2. - 1.) * vec2f(1.,-1.);
-  let origin = s.right.xyz*ndc.x*s.right.w + s.up.xyz*ndc.y*s.up.w;
-  let hit = origin.xz + (s.motion.w-origin.y)*s.view.xz/s.view.y;
-  let vignette = exp(-.58*dot(ndc,ndc));
-  let light = exp(-.83*dot(hit,hit));
-  let backdrop = mix(vec3f(.018,.021,.025),vec3f(.061,.059,.054),vignette);
-  let stoneDust = fract(sin(dot(floor(hit*290.),vec2f(17.12,71.58)))*2123.91);
-  let castOffset = (hit - vec2f(.24,-.06))*vec2f(.94,1.32);
-  let contact = length(max(abs(hit)-vec2f(.24),vec2f(0.)));
-  let shadow = .50*exp(-dot(castOffset,castOffset)*4.9) + .44*exp(-contact*7.);
-
-  let color = (backdrop + vec3f(.058,.054,.042)*light)*(1.-shadow)*(.985+.03*stoneDust);
-  return vec4f(color,1.);
-}
 `;

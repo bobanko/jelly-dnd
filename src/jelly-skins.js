@@ -1,3 +1,4 @@
+import { createStoneStage } from './demo/stone-stage.js';
 import { characters } from './world/levels.js';
 import { cross, normalize, viewMatrix } from './renderer/math.js';
 import { jellySkullMesh } from './renderer/geometry/skull.js';
@@ -135,7 +136,7 @@ function addCards(id, entries, isShape) {
         e.preventDefault();
         const pixels =
           e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
-        state.zoom = Math.max(0.66, Math.min(1.55, state.zoom * Math.exp(-pixels * 0.0014)));
+        state.zoom = Math.max(0.66, Math.min(1.35, state.zoom * Math.exp(-pixels * 0.0014)));
         requestFrame();
       },
       { passive: false },
@@ -194,31 +195,21 @@ async function createStudio(device, format) {
   const messages = (await module.getCompilationInfo()).messages.filter((m) => m.type === 'error');
   if (messages.length)
     throw Error(messages.map((m) => 'WGSL ' + m.lineNum + ' · ' + m.message).join('\n'));
-  const pipeline = (floor) =>
+  const [solid, oak, stone] = await Promise.all([
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({
-        bindGroupLayouts: floor ? [uniforms] : [uniforms, materialsLayout, interiorLayout],
+        bindGroupLayouts: [uniforms, materialsLayout, interiorLayout],
       }),
-      vertex: {
-        module,
-        entryPoint: floor ? 'studioVS' : 'surfaceVS',
-        buffers: floor ? [] : [vertexLayout],
-      },
-      fragment: { module, entryPoint: floor ? 'studioFS' : 'solidFS', targets: [{ format }] },
-      primitive: { cullMode: floor ? 'none' : 'back' },
-      depthStencil: {
-        format: 'depth24plus',
-        depthWriteEnabled: !floor,
-        depthCompare: floor ? 'always' : 'less',
-      },
+      vertex: { module, entryPoint: 'surfaceVS', buffers: [vertexLayout] },
+      fragment: { module, entryPoint: 'solidFS', targets: [{ format }] },
+      primitive: { cullMode: 'back' },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
       multisample: { count: 4 },
-    });
-  const [floor, solid, oak, stone] = await Promise.all([
-    pipeline(true),
-    pipeline(false),
+    }),
     loadTexture(device, 'crate-oak.png'),
     loadTexture(device, 'dungeon-stone-atlas.png'),
   ]);
+  const stage = await createStoneStage(device, format, 'depth24plus', [4], stone);
   const linear = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const group = (layout, resources) =>
     device.createBindGroup({
@@ -286,7 +277,13 @@ async function createStudio(device, format) {
   function draw(encoder, target, resolveTarget, tile, mesh, background) {
     const pass = encoder.beginRenderPass({
       colorAttachments: [
-        { view: target.color, resolveTarget, loadOp: 'clear', storeOp: 'discard' },
+        {
+          view: target.color,
+          resolveTarget,
+          clearValue: [0.018, 0.021, 0.028, 1],
+          loadOp: 'clear',
+          storeOp: 'discard',
+        },
       ],
       depthStencilAttachment: {
         view: target.depth,
@@ -295,17 +292,16 @@ async function createStudio(device, format) {
         depthStoreOp: 'discard',
       },
     });
-    pass.setPipeline(floor);
-    pass.setBindGroup(0, tile.uniform.group);
-    pass.draw(3);
+    stage.draw(pass, tile.stage, 4);
     pass.setPipeline(solid);
+    pass.setBindGroup(0, tile.uniform.group);
     pass.setBindGroup(1, surfaces);
     pass.setBindGroup(2, background);
     pass.setVertexBuffer(0, mesh.buffer);
     pass.draw(mesh.count);
     pass.end();
   }
-  return { meshes, skull, empty, uniformGroup, targets, draw };
+  return { meshes, skull, empty, uniformGroup, targets, draw, stage };
 }
 
 const tints = characters.map(({ color }) =>
@@ -325,9 +321,9 @@ function frameData(tile, mat, minY, time) {
   const right = normalize(cross([0, 1, 0], view));
   const up = cross(view, right);
   // Fit the same object scale in portrait and landscape tiles.
-  const halfY = (0.74 / zoom) * Math.max(1, height / width),
+  const halfY = (1.18 / zoom) * Math.max(1, (1.28 * height) / width),
     halfX = (halfY * width) / height;
-  const vp = viewMatrix([0, 0, 0], view, 2 * halfX, 2 * halfY);
+  const vp = viewMatrix([0, minY + 0.12, 0], view, 2 * halfX, 2 * halfY);
   const sway = state.wobble ? Math.sin(time * 2.55) * 0.084 : 0;
   const squash = state.wobble ? Math.sin(time * 3.2) * 0.048 : 0;
   const tetra = tile.shape === 'd4';
@@ -410,7 +406,9 @@ async function start(tiles) {
         const mesh = studio.meshes.get(tile.shape);
         const material = tile.shape === 'cube' ? tile.id : state.material;
         const mat = materials.findIndex(([id]) => id === material);
-        device.queue.writeBuffer(tile.uniform.buffer, 0, frameData(tile, mat, mesh.minY, time));
+        const data = frameData(tile, mat, mesh.minY, time);
+        device.queue.writeBuffer(tile.uniform.buffer, 0, data);
+        studio.stage.update(tile.stage, data.subarray(0, 16), mesh.minY);
         if (mat === 0)
           studio.draw(encoder, target, target.behind, tile, studio.skull, studio.empty);
         const display = context.getCurrentTexture().createView({ format });
@@ -458,6 +456,7 @@ async function start(tiles) {
   const resize = new ResizeObserver(requestFrame);
   for (const tile of tiles) {
     tile.uniform = studio.uniformGroup();
+    tile.stage = studio.stage.createView();
     tile.context = tile.canvas.getContext('webgpu');
     if (!tile.context) throw Error('Не удалось создать холст WebGPU.');
     tile.context.configure({
