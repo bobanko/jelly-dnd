@@ -35,7 +35,13 @@ import {
   conveyorTile,
 } from './geometry/mechanisms.js';
 import { goalRune } from './geometry/runes.js';
-import { skullGeometry } from './geometry/skull.js';
+import {
+  jellySkullGeometry,
+  jellyBoneGeometry,
+  JELLY_BONE_CENTER,
+  JELLY_BONE_TILT,
+  JELLY_IVORY as bone,
+} from './geometry/skull.js';
 
 // One prop transform: [x, y, z, scale, row0, swing, row1, rock, row2, string pull], where
 // rowN is a row of the rotation matrix. Read by propVS as instance attributes 4–8.
@@ -51,33 +57,14 @@ export const propsMethods = {
       groupColor = (ref) =>
         groupBeamColor[triggers.find((p) => p.id === ref || p.color === ref)?.color];
     const pieces = [],
-      crystals = [],
-      bone = [0.88, 0.84, 0.65],
-      dark = [0.018, 0.035, 0.027],
-      r = [1, 0, 0],
-      front = [0, 0, 1];
+      crystals = [];
     const append = (kind, index, mesh, extra = {}) =>
       pieces.push({ kind, index, data: new Float32Array(mesh), ...extra });
     for (let i = 0; i < players.length; i++) {
-      const mesh = [],
-        center = [0, 0, 0];
-      skullGeometry(mesh, { bone, dark });
-      for (const sign of [-1, 1]) {
-        const tilt = sign * 0.38,
-          axis = r.map((v, k) => v * Math.cos(tilt) + (k === 1 ? Math.sin(tilt) : 0)),
-          other = r.map((v, k) => -v * Math.sin(tilt) + (k === 1 ? Math.cos(tilt) : 0));
-        const origin = center.map((v, k) => v - front[k] * 0.025);
-        origin[1] -= 0.205;
-        sphere(mesh, origin, [0.145, 0.019, 0.019], bone, 1, [axis, other, front]);
-        for (const end of [-1, 1])
-          sphere(
-            mesh,
-            origin.map((v, k) => v + axis[k] * end * 0.135),
-            [0.025, 0.025, 0.025],
-            bone,
-            1,
-          );
-      }
+      const mesh = [];
+      jellySkullGeometry(mesh);
+      for (const sign of [-1, 1])
+        jellyBoneGeometry(mesh, JELLY_BONE_CENTER, sign * JELLY_BONE_TILT);
       append('jelly', i, mesh);
       const tint = [
         [0.62, 0.95, 0.5],

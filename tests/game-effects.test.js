@@ -1,7 +1,7 @@
 import Levels from '../src/world/levels.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { System } from '../src/game/game-effects.js';
+import { System, JELLY_REMAINS_FADE } from '../src/game/game-effects.js';
 import { World } from '../src/world/physics.js';
 import * as Physics from '../src/world/physics.js';
 import * as SoftBody from '../src/world/soft-body.js';
@@ -187,6 +187,144 @@ test('spike death splits the jelly into chunks and splash droplets that bounce o
   assert.equal(effects.chunks.length, 0);
 });
 
+test('a jelly drops its own skull and two bones from the living pose, even after it respawns', () => {
+  const effects = new System(),
+    lattice = new SoftBody.System(),
+    player = { x: 2, y: 1, z: 3, slot: 0, state: 'dead' },
+    party = [player],
+    floor = { heightAt: () => 1 },
+    body = lattice.get(player);
+  body.core = [2.12, 1.52, 3.08];
+  const before = body.snapshot();
+  effects.burst(death, party, lattice, Math.PI / 4);
+  assert.deepEqual(body.snapshot(), before, 'the death effect leaves the lattice alone');
+  assert.deepEqual(
+    effects.jellyRemains.map((p) => p.skull),
+    [true, false, false],
+  );
+  assert.equal(effects.bones.length, 0);
+  const [skull, ...bones] = effects.jellyRemains;
+  assert.deepEqual(skull.position, body.core);
+  assert.equal(skull.yaw, Math.PI / 2);
+  for (const bone of bones) {
+    assert.deepEqual(bone.position, [2.095, 1.315, 3.08]);
+    assert.equal(bone.yaw, skull.yaw);
+  }
+  assert.ok(bones[0].roll < 0 && bones[1].roll > 0, 'the bones begin crossed');
+  let bounced = false;
+  for (let i = 0; i < 100; i++) {
+    effects.step(0.01, floor, [], party);
+    bounced ||= skull.position[1] === 1.17 && skull.velocity[1] > 0;
+  }
+  assert.ok(bounced, 'the skull bounces on the floor');
+  player.state = 'alive';
+  lattice.reset();
+  effects.burst({ type: 'respawn', player: 0 }, party, lattice);
+  for (let i = 0; i < 10; i++) effects.step(0.1, floor, [], party);
+  assert.equal(effects.jellyRemains.length, 3);
+  assert.equal(effects.jellyRemains[0], skull);
+  assert.equal(skull.position[1], 1.17);
+  assert.ok(effects.jellyRemains.every((p) => p.velocity[1] === 0));
+  assert.ok(bones.every((p) => p.position[1] >= 1.025 && p.position[1] < 1.055));
+  for (let i = 0; i < 16; i++) effects.step(0.1, floor, [], party);
+  assert.equal(effects.jellyRemains.length, 0);
+});
+
+test('jelly remains stay visible with reduced motion and are capped and cleared as sets', () => {
+  const effects = new System({ reducedMotion: true }),
+    party = [{ x: 2, y: 0, z: 3, state: 'dead' }],
+    lattice = new SoftBody.System();
+  effects.burst(death, [{ ...party[0], kind: 'crate' }], lattice);
+  effects.burst({ ...death, player: 1 }, party, lattice);
+  assert.equal(effects.jellyRemains.length, 0);
+  effects.burst(death, party, lattice);
+  const first = [...effects.jellyRemains];
+  for (let i = 0; i < 8; i++) effects.step(0.1, world, [], party);
+  assert.equal(effects.jellyRemains.length, 3, 'no new parts are emitted on dead-player updates');
+  assert.equal(first[0].position[1], 0.17);
+  assert.ok(first.every((p) => p.velocity[0] === 0 && p.velocity[2] === 0 && p.velocity[1] === 0));
+  assert.ok(first.every((p) => p.yaw === Math.PI / 4 && p.rollSpeed === 0));
+  for (let i = 0; i < 20; i++) effects.burst(death, party, lattice);
+  assert.equal(effects.jellyRemains.length, 15);
+  assert.equal(effects.jellyRemains.filter((p) => p.skull).length, 5);
+  assert.ok(
+    first.every((p) => !effects.jellyRemains.includes(p)),
+    'oldest set is dropped first',
+  );
+  effects.clear();
+  effects.step(0.1, world, [], party);
+  assert.equal(effects.jellyRemains.length, 0);
+});
+
+test('jelly remains upload ivory bones and dark skull details with a final opacity fade', () => {
+  const effects = new System(),
+    renderer = {
+      device: {
+        queue: {
+          writeBuffer(_buffer, _offset, data) {
+            this.data = data;
+          },
+        },
+      },
+    };
+  effects.burst(death, players, soft);
+  effects.particles.length = effects.chunks.length = 0;
+  const view = [0, 0, 1],
+    count = effectsMethods.effects.call(renderer, effects, view),
+    opaque = renderer.device.queue.data;
+  assert.equal(count, opaque.length / 12);
+  assert.ok(count > 3000, 'upload includes a detailed skull and two bones');
+  assert.equal(renderer.gelCount, 0);
+  const colors = new Set();
+  for (let k = 0; k < opaque.length; k += 12) {
+    colors.add(opaque[k + 6]);
+    assert.equal(opaque[k + 9], 15);
+    assert.equal(opaque[k + 10], 1);
+  }
+  assert.deepEqual(colors, new Set([Math.fround(0.88), Math.fround(0.018)]));
+  for (const part of effects.jellyRemains) part.age = part.life - JELLY_REMAINS_FADE / 2;
+  assert.equal(effectsMethods.effects.call(renderer, effects, view), count);
+  const fading = renderer.device.queue.data;
+  for (let k = 0; k < fading.length; k += 12) assert.equal(fading[k + 10], 0.5);
+});
+
+test('simultaneous jelly and archer deaths fit in the effects upload', () => {
+  const effects = new System(),
+    initial = {
+      size: 4e6,
+      usage: 40,
+      destroy() {
+        this.destroyed = true;
+      },
+    },
+    renderer = {
+      effectBuffer: initial,
+      device: {
+        createBuffer: (descriptor) => descriptor,
+        queue: {
+          writeBuffer(buffer, offset, data) {
+            assert.ok(data.byteLength + offset <= buffer.size);
+          },
+        },
+      },
+    };
+  for (let i = 0; i < 16; i++) effects.burst(death, players, soft);
+  for (let archer = 0; archer < 4; archer++)
+    effects.burst({ type: 'archerDeath', archer, position: [2, 0, 3] }, players, soft);
+  assert.equal(effects.particles.length, 160);
+  assert.equal(effects.chunks.length, 72);
+  assert.equal(effects.bones.length, 56);
+  assert.equal(effects.jellyRemains.length, 15);
+  const view = [0, 0, 1],
+    count = effectsMethods.effects.call(renderer, effects, view),
+    grown = renderer.effectBuffer;
+  assert.ok(count * 48 > initial.size);
+  assert.equal(grown.usage, initial.usage);
+  assert.ok(initial.destroyed);
+  assert.equal(effectsMethods.effects.call(renderer, effects, view), count);
+  assert.equal(renderer.effectBuffer, grown);
+});
+
 test('jelly chunks land, settle flat on a face and are stopped by walls', () => {
   const effects = new System(),
     walled = {
@@ -256,7 +394,9 @@ test('void death breaks the fallen lattice into scraps without snapping them up 
   for (const c of effects.chunks) c.velocity[1] = -1;
   effects.step(0.05, world);
   assert.ok(
-    [...effects.particles, ...effects.chunks].every((p) => p.position[1] < -3),
+    [...effects.particles, ...effects.chunks, ...effects.jellyRemains].every(
+      (p) => p.position[1] < -3,
+    ),
     'underground pieces must not bounce to the floor above',
   );
   for (let n = 0; n < 11; n++) effects.step(0.05, world);

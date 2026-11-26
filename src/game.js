@@ -727,7 +727,7 @@ function stepWorld(input) {
       gameAudio.play('portal');
     }
     if (event.player >= players.length) continue;
-    effects.burst(event, players, soft);
+    effects.burst(event, players, soft, angle);
     if (event.type === 'death') {
       runDeaths[event.player]++;
       updateRunSkulls();

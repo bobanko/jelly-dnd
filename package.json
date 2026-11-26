@@ -38,6 +38,7 @@
     "test:palette:browser": "node tests/browser-palette.js",
     "test:browser": "node tests/browser-tests.js",
     "test:combat:browser": "node tests/browser-combat.js",
+    "test:death-effects:browser": "node tests/browser-death-effects.js",
     "test:editor:browser": "node tests/browser-editor.js",
     "test:editor:3d": "node tests/browser-editor-3d.js",
     "test:editor:input": "node tests/browser-editor-input.js",

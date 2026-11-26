@@ -1,10 +1,48 @@
 import { bridgePose } from '../world/level-features.js';
 import { PORTAL_LIMIT, DUST_MOTES } from './layout.js';
 import { dot, cross, normalize } from './math.js';
-import { box, sphere, rod } from './mesh.js';
+import { box, lowSphere, sphere, rod } from './mesh.js';
 import { beamColors } from './geometry/mobs.js';
 import { phaseTints, portalRing } from './geometry/mechanisms.js';
-import { CHUNK_MELT } from '../game/game-effects.js';
+import { jellySkullGeometry, jellyBoneGeometry } from './geometry/skull.js';
+import { CHUNK_MELT, JELLY_REMAINS_FADE } from '../game/game-effects.js';
+
+const skullMesh = [],
+  boneMesh = [];
+jellySkullGeometry(skullMesh);
+jellyBoneGeometry(boneMesh, [0, 0, 0], 0, lowSphere);
+
+function drawJellyRemains(mesh, part) {
+  const geometry = part.skull ? skullMesh : boneMesh,
+    [x, y, z] = part.position,
+    cy = Math.cos(part.yaw),
+    sy = Math.sin(part.yaw),
+    cr = Math.cos(part.roll),
+    sr = Math.sin(part.roll),
+    t = Math.min(1, Math.max(0, 1 - (part.life - part.age) / JELLY_REMAINS_FADE)),
+    opacity = 1 - t * t * (3 - 2 * t);
+  for (let k = 0; k < geometry.length; k += 12) {
+    const px = geometry[k] * cr - geometry[k + 1] * sr,
+      pz = geometry[k + 2],
+      nx = geometry[k + 3] * cr - geometry[k + 4] * sr,
+      nz = geometry[k + 5];
+    mesh.push(
+      x + px * cy + pz * sy,
+      y + geometry[k] * sr + geometry[k + 1] * cr,
+      z - px * sy + pz * cy,
+      nx * cy + nz * sy,
+      geometry[k + 3] * sr + geometry[k + 4] * cr,
+      -nx * sy + nz * cy,
+      geometry[k + 6],
+      geometry[k + 7],
+      geometry[k + 8],
+      15,
+      opacity,
+      0,
+    );
+  }
+}
+
 export const effectsMethods = {
   effects(system, view) {
     if (
@@ -12,6 +50,7 @@ export const effectsMethods = {
       (!system.particles.length &&
         !system.rings.length &&
         !system.bones?.length &&
+        !system.jellyRemains?.length &&
         !system.chunks?.length)
     )
       return 0;
@@ -24,6 +63,7 @@ export const effectsMethods = {
         ...(system?.particles || []),
         ...(system?.rings || []),
         ...(system?.bones || []),
+        ...(system?.jellyRemains || []),
         ...(system?.chunks || []),
       ].sort((a, b) => dot(a.position || a.center, view) - dot(b.position || b.center, view));
     for (const item of items) {
@@ -31,6 +71,10 @@ export const effectsMethods = {
       if (item.kind === 'wisp' && item.age < item.lag) continue;
       // Beholder punctuation and sleep Zs are drawn as DOM glyphs (see game/beholder-glyphs.js).
       if (item.kind === 'alert' || item.kind === 'question' || item.kind === 'snore') continue;
+      if (item.kind === 'jellyRemains') {
+        drawJellyRemains(mesh, item);
+        continue;
+      }
       const t = item.age / item.life,
         fade =
           item.kind === 'bone'
@@ -225,7 +269,17 @@ export const effectsMethods = {
     this.gelCount = gel.length / 12;
     for (const value of gel) mesh.push(value);
     if (!mesh.length) return 0;
-    this.device.queue.writeBuffer(this.effectBuffer, 0, new Float32Array(mesh));
+    const data = new Float32Array(mesh);
+    // Concurrent bursts can exceed the usual upload size, especially with detailed skulls.
+    if (data.byteLength > this.effectBuffer?.size) {
+      const previous = this.effectBuffer;
+      this.effectBuffer = this.device.createBuffer({
+        size: data.byteLength,
+        usage: previous.usage,
+      });
+      previous.destroy();
+    }
+    this.device.queue.writeBuffer(this.effectBuffer, 0, data);
     return mesh.length / 12;
   },
   updateRunes(system, level) {

@@ -1,4 +1,30 @@
 import { box, sphere } from '../mesh.js';
+const jellySockets = [0.018, 0.035, 0.027];
+export const JELLY_IVORY = [0.88, 0.84, 0.65],
+  JELLY_BONE_CENTER = [0, -0.205, -0.025],
+  JELLY_BONE_TILT = 0.38;
+
+export function jellySkullGeometry(mesh) {
+  skullGeometry(mesh, { bone: JELLY_IVORY, dark: jellySockets });
+}
+
+export function jellyBoneGeometry(mesh, center, tilt = 0, shape) {
+  const c = Math.cos(tilt),
+    s = Math.sin(tilt),
+    axis = [c, s, 0];
+  sphere(mesh, center, [0.145, 0.019, 0.019], JELLY_IVORY, 1, [axis, [-s, c, 0], [0, 0, 1]], shape);
+  for (const end of [-1, 1])
+    sphere(
+      mesh,
+      center.map((v, k) => v + axis[k] * end * 0.135),
+      [0.025, 0.025, 0.025],
+      JELLY_IVORY,
+      1,
+      null,
+      shape,
+    );
+}
+
 // One shared skull, built facing +z with a cranium half-width of 0.145 units: a rounded
 // vault, brow and cheekbones, a narrower upper jaw and separate mandible, slanted sockets,
 // a heart-shaped nasal cavity and two rows of individual teeth. Returns the socket centres

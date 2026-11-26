@@ -1,9 +1,13 @@
 import Levels from '../world/levels.js';
 import { cells as LATTICE_CELLS, NODE_COUNT, RES, WIDTH } from '../world/soft-body.js';
+import { JELLY_BONE_CENTER, JELLY_BONE_TILT } from '../renderer/geometry/skull.js';
 // Short-lived visual particles. They never become gameplay colliders.
 // Live particles at most; the oldest are dropped first.
 const MAX_PARTICLES = 160;
 export const PORTAL_TRAVEL_TIME = 0.3;
+export const JELLY_REMAINS_FADE = 0.7;
+const JELLY_REMAINS_LIFE = 3.5,
+  JELLY_REMAINS_LIMIT = 15;
 const palettes = [
   [0.12, 0.9, 0.16],
   [0.025, 0.17, 1],
@@ -61,6 +65,8 @@ const chunkExtent = (c, k) =>
   Math.abs(c.rotation[k * 3]) * c.half[0] +
   Math.abs(c.rotation[k * 3 + 1]) * c.half[1] +
   Math.abs(c.rotation[k * 3 + 2]) * c.half[2];
+const remainsFloorOffset = (part) =>
+  part.skull ? 0.17 : 0.025 + 0.135 * Math.abs(Math.sin(part.roll));
 class System {
   constructor({ reducedMotion = false } = {}) {
     this.reducedMotion = reducedMotion;
@@ -68,6 +74,7 @@ class System {
     this.rings = [];
     this.runes = [];
     this.bones = [];
+    this.jellyRemains = [];
     this.chunks = [];
     this.lasers = [];
     this.laserTimers = new Map();
@@ -107,6 +114,7 @@ class System {
     this.rings.length = 0;
     this.runes.length = 0;
     this.bones.length = 0;
+    this.jellyRemains.length = 0;
     this.chunks.length = 0;
     this.lasers.length = 0;
     this.laserTimers.clear();
@@ -522,6 +530,84 @@ class System {
         );
     }
   }
+  dropJellyRemains(body, angle) {
+    const core =
+        body.core ??
+        [0, 1, 2].map(
+          (k) => body.positions.reduce((sum, p) => sum + p[k], 0) / body.positions.length,
+        ),
+      // The skull's living pose faces the camera about the vertical axis (see props.js).
+      yaw = angle + Math.PI / 4,
+      c = Math.cos(yaw),
+      s = Math.sin(yaw),
+      [, boneY, boneZ] = JELLY_BONE_CENTER;
+    for (const side of [0, -1, 1]) {
+      const skull = side === 0,
+        scatter = this.reducedMotion ? 0 : side * (0.7 + this.random() * 0.25),
+        boneX = this.reducedMotion ? side * 0.1 : 0,
+        boneDepth = this.reducedMotion ? boneZ + 0.07 : boneZ,
+        forward = this.reducedMotion ? 0 : (skull ? 0.32 : 0.16) + this.random() * 0.15;
+      this.jellyRemains.push({
+        kind: 'jellyRemains',
+        skull,
+        position: skull
+          ? [...core]
+          : [
+              core[0] + boneX * c + boneDepth * s,
+              core[1] + boneY,
+              core[2] - boneX * s + boneDepth * c,
+            ],
+        velocity: [
+          scatter * c + forward * s,
+          this.reducedMotion ? 0 : 0.85 + this.random() * 0.5,
+          -scatter * s + forward * c,
+        ],
+        yaw,
+        yawSpeed: this.reducedMotion ? 0 : (this.random() - 0.5) * 2.4,
+        roll: side * JELLY_BONE_TILT,
+        rollSpeed: this.reducedMotion ? 0 : side * (2 + this.random() * 3),
+        age: 0,
+        life: JELLY_REMAINS_LIFE,
+      });
+    }
+    this.jellyRemains = this.jellyRemains.slice(-JELLY_REMAINS_LIMIT);
+  }
+  stepJellyRemains(dt, world) {
+    if (dt <= 0 || !this.jellyRemains.length) return;
+    const airDrag = Math.exp(-dt * 2),
+      groundDrag = Math.exp(-dt * 15);
+    for (const part of this.jellyRemains) {
+      part.age += dt;
+      const previousY = part.position[1],
+        previousBottom = previousY - remainsFloorOffset(part);
+      part.yaw += part.yawSpeed * dt;
+      part.yawSpeed *= airDrag;
+      part.roll += part.rollSpeed * dt;
+      part.velocity[1] -= 9 * dt;
+      for (let k = 0; k < 3; k++) part.position[k] += part.velocity[k] * dt;
+      const floor = world.heightAt(part.position[0], part.position[2], previousY),
+        bottom = remainsFloorOffset(part);
+      if (
+        floor === null ||
+        previousY < floor - 0.01 ||
+        part.position[1] > floor + bottom ||
+        part.velocity[1] > 0
+      )
+        continue;
+      const impact = -part.velocity[1],
+        bounce = !this.reducedMotion && previousBottom > floor + 0.002 && impact > 0.75,
+        drag = bounce ? 0.5 : groundDrag;
+      part.velocity[1] = bounce ? impact * 0.22 : 0;
+      part.velocity[0] *= drag;
+      part.velocity[2] *= drag;
+      part.yawSpeed *= drag;
+      part.rollSpeed *= drag;
+      if (!bounce && !this.reducedMotion && !part.skull)
+        part.roll -= Math.sin(part.roll * 2) * Math.min(0.45, dt * 9);
+      part.position[1] = floor + remainsFloorOffset(part);
+    }
+    this.jellyRemains = this.jellyRemains.filter((part) => part.age < part.life);
+  }
   skeletonBurst(event) {
     this.bones = this.bones.filter((p) => p.archer !== event.archer);
     const parts = [
@@ -698,7 +784,7 @@ class System {
       life: 1.8 + this.random() * 0.4,
     });
   }
-  burst(event, players, soft) {
+  burst(event, players, soft, angle = 0) {
     const random = () => this.random();
     if (soft) this.soft = soft;
     if (event.type === 'victory') {
@@ -745,12 +831,13 @@ class System {
         }
       });
     } else if (event.type === 'death') {
+      const player = players[event.player];
+      if (!player || player.kind === 'crate') return;
       if (event.beam) {
         this.lasers.push({ ...event.beam, age: 0, life: 0.18 });
         this.lasers = this.lasers.slice(-8);
       }
-      const player = players[event.player],
-        body = soft.get(player),
+      const body = soft.get(player),
         slot = player.slot ?? event.player,
         color = palettes[slot],
         count = this.reducedMotion ? 6 : 10;
@@ -778,6 +865,7 @@ class System {
           life: life * (0.7 + random() * 0.3),
         });
       }
+      this.dropJellyRemains(body, angle);
     } else if (event.type === 'archerDeath') {
       this.skeletonBurst(event);
     } else if (event.type === 'shieldBreak') {
@@ -1159,6 +1247,7 @@ class System {
     }
     this.particles = this.particles.filter((p) => p.age < p.life);
     this.stepChunks(dt, world, players);
+    this.stepJellyRemains(dt, world);
     this.stepLaserImpacts(dt, world, players);
     this.stepBeholderAlerts(dt, world);
     this.stepMechanismMagic(dt, world, players);
