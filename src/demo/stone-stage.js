@@ -6,6 +6,7 @@ import { shared } from '../renderer/shaders/shared.js';
 import { torchFrame } from '../world/levels.js';
 
 const torch = { x: -0.5, y: 1.5, z: -0.5, face: 'south' };
+const modelTile = [0.5, 0.5];
 const flame = torchFrame(torch).light;
 const shader =
   shared +
@@ -190,9 +191,13 @@ export async function createStoneStage(device, format, depthFormat, samples, exi
       const data = view.uniforms;
       data.set(vp);
       data.set(lightVP, 16);
-      // The diorama mesh is built at floor height zero.
-      for (let i = 0; i < 4; i++) data[12 + i] += vp[4 + i] * floorY;
-      data.set([eye[0], eye[1] - floorY, eye[2], 1], 32);
+      // Both demos render the model around their local origin. Place the stage
+      // relative to the free corner tile diagonally opposite the column.
+      const [x, z] = modelTile;
+      for (let i = 0; i < 4; i++) {
+        data[12 + i] += vp[4 + i] * floorY - vp[i] * x - vp[8 + i] * z;
+      }
+      data.set([eye[0] + x, eye[1] - floorY, eye[2] + z, 1], 32);
       data.set([-2, 12, 9, 1], 36);
       data[54] = time;
       data[FINISH_OFFSET + 2] = 1;
