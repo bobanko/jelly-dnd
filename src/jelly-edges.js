@@ -133,6 +133,7 @@ const state = {
   radius: 0.085,
   edgeSteps: 0,
   distance: 4.25,
+  zoom: 1,
   wobble: true,
   spin: true,
   azimuth: Math.PI / 4,
@@ -202,6 +203,7 @@ function buildControls() {
   });
   radios(document.querySelector('#edge-zoom'), 'edge-zoom', ZOOMS, state.distance, (v) => {
     state.distance = v;
+    state.zoom = 1;
   });
   for (const key of ['wobble', 'spin']) {
     const input = document.querySelector('#edge-' + key);
@@ -230,8 +232,8 @@ function buildCards() {
 // Perspective camera orbiting the jelly; column-major matrix with WebGPU's 0..1 depth.
 function camera(aspect) {
   const fov = (30 * Math.PI) / 180,
-    distance = state.distance * Math.max(1, 1.35 / aspect),
-    target = [0, -0.29, 0],
+    distance = (state.distance / state.zoom) * Math.max(1, 1.35 / aspect),
+    target = [0, 0.13, 0],
     view = [
       Math.sin(state.azimuth) * Math.cos(state.pitch),
       Math.sin(state.pitch),
@@ -475,7 +477,7 @@ async function start() {
     // Keep the void fog far below the floor.
     scene[FINISH_OFFSET + 1] = -50;
     d.queue.writeBuffer(sceneBuffer, 0, scene);
-    stage.update(stageView, cam.vp, FLOOR);
+    stage.update(stageView, cam.vp, FLOOR, cam.eye, time);
     d.queue.writeBuffer(nodeBuffer, 0, nodes(time));
     const encoder = d.createCommandEncoder(),
       computePass = encoder.beginComputePass();
@@ -570,6 +572,17 @@ async function start() {
 
   // Dragging any tile turns the camera in all of them.
   let dragging = null;
+  grid.addEventListener(
+    'wheel',
+    (e) => {
+      if (e.target.tagName !== 'CANVAS') return;
+      e.preventDefault();
+      const pixels =
+        e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? e.target.clientHeight : 1);
+      state.zoom = Math.max(0.65, Math.min(2, state.zoom * Math.exp(-pixels * 0.0014)));
+    },
+    { passive: false },
+  );
   grid.addEventListener('pointerdown', (e) => {
     if (e.target.tagName !== 'CANVAS') return;
     dragging = { x: e.clientX, y: e.clientY };

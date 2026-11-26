@@ -136,7 +136,7 @@ function addCards(id, entries, isShape) {
         e.preventDefault();
         const pixels =
           e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
-        state.zoom = Math.max(0.66, Math.min(1.35, state.zoom * Math.exp(-pixels * 0.0014)));
+        state.zoom = Math.max(0.66, Math.min(2, state.zoom * Math.exp(-pixels * 0.0014)));
         requestFrame();
       },
       { passive: false },
@@ -323,7 +323,7 @@ function frameData(tile, mat, minY, time) {
   // Fit the same object scale in portrait and landscape tiles.
   const halfY = (1.18 / zoom) * Math.max(1, (1.28 * height) / width),
     halfX = (halfY * width) / height;
-  const vp = viewMatrix([0, minY + 0.12, 0], view, 2 * halfX, 2 * halfY);
+  const vp = viewMatrix([0, minY + 0.61, 0], view, 2 * halfX, 2 * halfY);
   const sway = state.wobble ? Math.sin(time * 2.55) * 0.084 : 0;
   const squash = state.wobble ? Math.sin(time * 3.2) * 0.048 : 0;
   const tetra = tile.shape === 'd4';
@@ -408,7 +408,13 @@ async function start(tiles) {
         const mat = materials.findIndex(([id]) => id === material);
         const data = frameData(tile, mat, mesh.minY, time);
         device.queue.writeBuffer(tile.uniform.buffer, 0, data);
-        studio.stage.update(tile.stage, data.subarray(0, 16), mesh.minY);
+        studio.stage.update(
+          tile.stage,
+          data.subarray(0, 16),
+          mesh.minY,
+          Array.from(data.subarray(16, 19), (axis) => axis * 20),
+          state.spin || state.wobble ? time : 0,
+        );
         if (mat === 0)
           studio.draw(encoder, target, target.behind, tile, studio.skull, studio.empty);
         const display = context.getCurrentTexture().createView({ format });
