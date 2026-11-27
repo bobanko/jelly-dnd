@@ -395,7 +395,6 @@ export const propsMethods = {
         rotate = piece.kind === 'jelly';
         if (i === 0 && this.playerSkin?.shape === 'd4') {
           warp *= 0.82;
-          if (piece.kind === 'jelly') y -= 0.14 * warp;
         }
         if (piece.kind === 'bubble')
           y +=

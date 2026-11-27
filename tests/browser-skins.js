@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { chromium } from './browser-harness.js';
 
 const url = 'http://localhost:3000/jelly-skins.html';
-const materials = ['jelly', 'plastic', 'metal', 'wood', 'stone'];
+const materials = ['jelly', 'plastic', 'metal', 'wood', 'stone', 'cmyk'];
 const shapes = ['d20', 'd4', 'lego'];
 const skins = [...materials, ...shapes];
 

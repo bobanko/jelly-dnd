@@ -185,3 +185,45 @@ test('movement quickly turns the nearest face toward its travel direction', () =
   assert.ok(finalError < initialError * 0.3);
   assert.equal(g.players[0].state, 'alive');
 });
+test('custom physics shapes match d20, d4, and lego geometry and collisions', () => {
+  const g = setup([
+    [3, 4],
+    [4, 4],
+  ]);
+  for (const shape of ['lego', 'd20', 'd4']) {
+    const spec = Soft.shapeSpec(shape);
+    assert.ok(
+      spec.tets.every((t) => t.volume > 0),
+      `${shape} tets must have positive volume`,
+    );
+    g.players[0].shape = shape;
+    g.soft.get(g.players[0]).setShape(shape);
+    g.step([], 120);
+    assert.equal(g.players[0].state, 'alive');
+    assert.ok(
+      Math.abs(g.players[0].y) < 0.05,
+      `${shape} should rest on the floor (y=${g.players[0].y})`,
+    );
+  }
+  // A body dropped onto the pointed top of a D4 slides off instead of balancing on an invisible cube roof.
+  const slopeTest = setup([
+    [5, 5],
+    [5.28, 5],
+  ]);
+  slopeTest.players[0].shape = 'd4';
+  slopeTest.soft.get(slopeTest.players[0]).setShape('d4');
+  slopeTest.players[1].y = 0.7;
+  slopeTest.soft.get(slopeTest.players[1]).reset(slopeTest.players[1]);
+  slopeTest.step([], 360);
+  const d4Body = slopeTest.soft.get(slopeTest.players[0]),
+    upper = slopeTest.soft.get(slopeTest.players[1]);
+  assert.equal(upper.support, null, 'D4 apex must not flat-support another body');
+  assert.ok(
+    Math.hypot(
+      slopeTest.players[1].x - slopeTest.players[0].x,
+      slopeTest.players[1].z - slopeTest.players[0].z,
+    ) > 0.35 || slopeTest.players[1].y < 0.3,
+    'body dropped on D4 apex should slide off its slopes',
+  );
+  assert.equal(d4Body.shapeName, 'd4');
+});

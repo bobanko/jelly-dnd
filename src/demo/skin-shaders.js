@@ -88,7 +88,7 @@ fn stoneGrain(p: vec3f, weight: vec3f) -> vec3f {
 }
 
 fn pipShade(bowl: vec3f, rim: f32, reflectance: vec3f) -> vec3f {
-  let paint = select(s.tint.rgb, vec3f(.94,.92,.82), s.tint.w > .5);
+  let paint = select(select(s.tint.rgb, mix(vec3f(.03,.03,.04), s.tint.rgb, .6), s.view.w > 4.5), vec3f(.94,.92,.82), s.tint.w > .5);
   return paint*(.12+diffuse(bowl)*.94)*rim + reflectance*.025 + WARM*glint(bowl,68.)*.29;
 }
 
@@ -138,6 +138,31 @@ fn numeralAtlasUV(index: u32, cellUV: vec2f) -> vec2f {
     let brush = sin(1120.*axis + 1.6*sin(axis*139.)) + .5*sin(823.*axis);
     color = vec3f(.83,.88,.96)*reflectance*(.76+.038*brush) + lighting*.082
             + COOL*glint(n,23.)*.31;
+  } else if (mat > 4.5) {
+    let baseUV = o.clip.xy / s.tile.xy;
+    let inR = refract(-s.view.xyz, n, 1. / 1.22);
+    let inG = refract(-s.view.xyz, n, 1. / 1.48);
+    let inB = refract(-s.view.xyz, n, 1. / 1.78);
+    let twist = cross(n, o.local) * .16;
+    let offR = vec2f(dot(inR + twist, s.right.xyz) / s.right.w, -dot(inR + twist, s.up.xyz) / s.up.w);
+    let offG = vec2f(dot(inG, s.right.xyz) / s.right.w, -dot(inG, s.up.xyz) / s.up.w);
+    let offB = vec2f(dot(inB - twist, s.right.xyz) / s.right.w, -dot(inB - twist, s.up.xyz) / s.up.w);
+    let bgR = textureSampleLevel(interior, interiorSampler, clamp(baseUV + offR * .078, vec2f(.002), vec2f(.998)), 0.).r;
+    let bgG = textureSampleLevel(interior, interiorSampler, clamp(baseUV + offG * .078, vec2f(.002), vec2f(.998)), 0.).g;
+    let bgB = textureSampleLevel(interior, interiorSampler, clamp(baseUV + offB * .078, vec2f(.002), vec2f(.998)), 0.).b;
+    let background = vec3f(bgR, bgG, bgB);
+    let dir = abs(normalize(o.local + inG * .42));
+    let w = pow(dir, vec3f(1.4));
+    let axisW = w / max(dot(w, vec3f(1.)), .001);
+    let phase = dot(o.local, -s.view.xyz) * 5.2 + dot(n, s.view.xyz) * 3.1;
+    let cFilter = mix(vec3f(1.), vec3f(.05, .96, 1.), clamp(axisW.x * 1.15 + .24 * sin(phase), 0., 1.));
+    let mFilter = mix(vec3f(1.), vec3f(1., .06, .92), clamp(axisW.y * 1.15 + .24 * sin(phase + 2.094), 0., 1.));
+    let yFilter = mix(vec3f(1.), vec3f(1., .95, .06), clamp(axisW.z * 1.15 + .24 * sin(phase + 4.188), 0., 1.));
+    let prismFilter = cFilter * mFilter * yFilter;
+    let kDepth = (1. - max(prismFilter.r, max(prismFilter.g, prismFilter.b)) * .45) * (.35 + .65 * grazing);
+    let spectrum = .5 + .5 * cos(phase * 1.35 + vec3f(0., 2.094, 4.188));
+    color = background * prismFilter * (1. - kDepth * .32) + prismFilter * (.08 + .1 * lighting) + spectrum * (.12 + .36 * grazing);
+    color = mix(color, reflectance + spectrum * .18, .05 + .48 * grazing) + (WARM + spectrum * .4) * glint(n, 175.) * .8;
   } else {
     let blend = pow(abs(n),vec3f(7.));
     let weight = blend / max(dot(blend,vec3f(1.)),.001);

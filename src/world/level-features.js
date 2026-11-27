@@ -35,7 +35,10 @@ function bodyDebugBox(body, lattice) {
       [r[1], r[4], r[7]],
       [r[2], r[5], r[8]],
     ],
-    halfSize: [half, half, half],
+    halfSize: lattice.shapeDef?.colliderSize || [half, half, half],
+    shape: lattice.shapeName || 'cube',
+    colliderVertices: lattice.shapeDef?.colliderVertices,
+    colliderEdges: lattice.shapeDef?.colliderEdges,
     kind: body.kind === 'crate' ? 'crate' : 'jelly',
   };
 }

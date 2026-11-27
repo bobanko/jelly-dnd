@@ -124,6 +124,7 @@ export default {
   Металл: 'Metal',
   Дерево: 'Wood',
   Камень: 'Stone',
+  CMYK: 'CMYK',
   Кубик: 'Cube',
   'Сила грейна': 'Grain strength',
   'Размер грейна': 'Grain size',

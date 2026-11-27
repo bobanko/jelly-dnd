@@ -162,6 +162,60 @@ export const skin = `
   let refl=environment(reflect(ray,bowl));
   return paint*(.1+lit.light*.92)*rim+refl*.025+vec3f(1.,.88,.71)*pow(max(0.,dot(bowl,h)),68.)*.29+marks;
  }
+ fn cmykPrismSkin(o:Out,allowPips:bool)->vec3f{
+  let n=normalize(o.normal);
+  let ray=select(normalize(vec3f(scene.vp[0].z,scene.vp[1].z,scene.vp[2].z)),normalize(o.world-scene.eye.xyz),scene.eye.w>.5);
+  let uv=o.clip.xy/scene.options.xy;
+  let back=textureSampleLevel(backFaces,linearSampler,uv,0.);
+  var thick=max(.04,length(back.xyz-o.world));
+  let insideR=refract(ray,n,1./1.22);
+  let insideG=refract(ray,n,1./1.48);
+  let insideB=refract(ray,n,1./1.78);
+  let twist=cross(n,o.local)*.16;
+  let cR=scene.vp*vec4f(o.world+(insideR+twist)*thick,1.);
+  let cG=scene.vp*vec4f(o.world+insideG*thick,1.);
+  let cB=scene.vp*vec4f(o.world+(insideB-twist)*thick,1.);
+  let exitUVR=vec2f(cR.x/cR.w*.5+.5,.5-cR.y/cR.w*.5);
+  let exitUVG=vec2f(cG.x/cG.w*.5+.5,.5-cG.y/cG.w*.5);
+  let exitUVB=vec2f(cB.x/cB.w*.5+.5,.5-cB.y/cB.w*.5);
+  let exit=textureSampleLevel(backFaces,linearSampler,clamp(exitUVG,vec2f(.001),vec2f(.999)),0.);
+  if(exit.w>.5){thick=clamp(dot(exit.xyz-o.world,insideG),.04,1.4);}
+  let bgR=textureSampleLevel(behind,linearSampler,clamp(mix(uv,exitUVR,.86),vec2f(.002),vec2f(.998)),0.).r;
+  let bgG=textureSampleLevel(behind,linearSampler,clamp(mix(uv,exitUVG,.86),vec2f(.002),vec2f(.998)),0.).g;
+  let bgB=textureSampleLevel(behind,linearSampler,clamp(mix(uv,exitUVB,.86),vec2f(.002),vec2f(.998)),0.).b;
+  let background=vec3f(bgR,bgG,bgB);
+  let dir=abs(normalize(o.local+insideG*.42));
+  let w=pow(dir,vec3f(1.4));
+  let axisW=w/max(dot(w,vec3f(1.)),.001);
+  let phase=dot(o.local,ray)*5.2+dot(n,-ray)*3.1+thick*2.4;
+  let cFilter=mix(vec3f(1.),vec3f(.05,.96,1.),clamp(axisW.x*1.15+.24*sin(phase),0.,1.));
+  let mFilter=mix(vec3f(1.),vec3f(1.,.06,.92),clamp(axisW.y*1.15+.24*sin(phase+2.094),0.,1.));
+  let yFilter=mix(vec3f(1.),vec3f(1.,.95,.06),clamp(axisW.z*1.15+.24*sin(phase+4.188),0.,1.));
+  let prismFilter=cFilter*mFilter*yFilter;
+  let kDepth=smoothstep(.24,1.05,thick)*(1.-max(prismFilter.r,max(prismFilter.g,prismFilter.b))*.45);
+  let spectrum=.5+.5*cos(phase*1.35+vec3f(0.,2.094,4.188));
+  let facing=max(0.,dot(n,-ray));
+  var color=background*prismFilter*(1.-kDepth*.32)+prismFilter*.16+spectrum*(.12+.38*pow(1.-facing,2.1));
+  let l=normalize(scene.light.xyz-o.world);let h=normalize(l-ray);
+  var bn=n;
+  var pipPaint=0.;
+  if(allowPips){
+   let pip=pipShape(o.local);
+   bn=bumpNormal(n,o.world,pipSlope(o.local,pip),o.local);
+   let x=length(pip.yz);let aa=max(.02,fwidth(x)*.8);
+   pipPaint=max(pip.x,1.-smoothstep(1.13-aa,1.13+aa,x));
+   let rim=.60+.4*smoothstep(.005,.14,1.-x);
+   let pipColor=skinInlayShade(mix(vec3f(.03,.03,.04),o.color,.6),bn,rim,o.world,h,ray,vec3f(0.));
+   color=mix(color,pipColor,pipPaint*.96);
+   let a=abs(o.local);let edge=.38-(a.x+a.y+a.z-max(a.x,max(a.y,a.z))-min(a.x,min(a.y,a.z)));
+   let band=1.-smoothstep(.012,.052,edge);
+   color+=(spectrum*.42+vec3f(.18))*band*(.35+.45*(1.-facing));
+  }
+  let f=.03+.97*pow(1.-max(0.,dot(bn,-ray)),4.);
+  color=mix(color,environment(reflect(ray,bn))+spectrum*.2,min(.88,f*.8+.04)*(1.-.75*pipPaint));
+  color+=(vec3f(1.25,1.2,1.15)+spectrum*.45)*pow(max(0.,dot(bn,h)),240.);
+  return color;
+ }
  @fragment fn customSkinFS(o:Out)->@location(0) vec4f{
   let uvDeriv=max(length(dpdx(o.skinUV)),length(dpdy(o.skinUV)));
   let pip=pipShape(o.local);let pipXDeriv=fwidth(length(pip.yz));let pipSlopeVec=pipSlope(o.local,pip);
@@ -174,6 +228,8 @@ export const skin = `
   var marks=vec3f(0.);
   if(mat<.5){
    color=jellySkin(o,isCube,isCube);
+  }else if(mat>4.5){
+   color=cmykPrismSkin(o,isCube);
   }else{
    let lit=dungeonLight(o.world,n,n.y,1.);
    let refl=environment(normalize(reflect(ray,n)+o.local*.41));
@@ -223,7 +279,7 @@ export const skin = `
     let slope=1.65*(1.-depth)*smoothstep(0.,.18,depth);
     let bowl=normalize(n-(grad.x*right+grad.y*up)*slope);
     let rim=.60+.4*smoothstep(.005,.22,depth);
-    let paint=select(o.color,vec3f(.94,.92,.82),mat<.5);
+    let paint=select(select(o.color,mix(vec3f(.03,.03,.04),o.color,.6),mat>4.5),vec3f(.94,.92,.82),mat<.5);
     let pipColor=skinInlayShade(paint,bowl,rim,o.world,h,ray,marks);
     color=mix(color,pipColor,mask);
    }

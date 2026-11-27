@@ -461,6 +461,7 @@ function reset(replayAssembly = false) {
   mechanismSounds.reset(world, bodies);
   jellyCollisionSounds.reset(players);
   soft.reset();
+  applyPlayer1Shape();
   effects.clear();
   cameraShake.clear();
   level.assembly = replayAssembly && !menuOnly && !reducedMotion ? { progress: 0 } : null;
@@ -2126,12 +2127,20 @@ for (const radio of document.querySelectorAll('[name=see-through]'))
   radio.addEventListener('change', (e) => (sceneRenderer.seeThrough = e.target.value));
 for (const radio of document.querySelectorAll('[name=depth-glow-color]'))
   radio.addEventListener('change', (e) => (sceneRenderer.depthGlowColor = e.target.value));
+function applyPlayer1Shape(shape = sceneRenderer?.playerSkin?.shape || 'cube') {
+  if (!players?.[0]) return;
+  players[0].shape = shape;
+  soft.get(players[0]).setShape?.(shape);
+}
 for (const radio of document.querySelectorAll('[name=player1-skin-material]'))
   radio.addEventListener('change', (e) =>
     sceneRenderer.setPlayerSkin?.({ material: e.target.value }),
   );
 for (const radio of document.querySelectorAll('[name=player1-skin-shape]'))
-  radio.addEventListener('change', (e) => sceneRenderer.setPlayerSkin?.({ shape: e.target.value }));
+  radio.addEventListener('change', (e) => {
+    sceneRenderer.setPlayerSkin?.({ shape: e.target.value });
+    applyPlayer1Shape(e.target.value);
+  });
 for (const [id, property] of [
   ['grain-strength', 'grainStrength'],
   ['grain-size', 'grainSize'],

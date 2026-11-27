@@ -28,16 +28,22 @@ function multiply(a, b, out) {
       out[j * 3 + k] = 0 + a[j * 3] * b[k] + a[j * 3 + 1] * b[3 + k] + a[j * 3 + 2] * b[6 + k];
   return out;
 }
-function nearestMovementFace(r, direction) {
+function nearestMovementFace(r, direction, shape = 'cube') {
   const length = DMath.hypot(direction.x, direction.z);
   if (length < 1e-8) return null;
   const target = [direction.x / length, direction.z / length],
-    faces = [
-      [r[0], r[6]],
-      [-r[0], -r[6]],
-      [r[2], r[8]],
-      [-r[2], -r[8]],
-    ];
+    faces =
+      shape === 'cube' || shape === 'lego'
+        ? [
+            [r[0], r[6]],
+            [-r[0], -r[6]],
+            [r[2], r[8]],
+            [-r[2], -r[8]],
+          ]
+        : (SHAPES[shape]?.lateralNormals || []).map(([nx, nz]) => [
+            r[0] * nx + r[2] * nz,
+            r[6] * nx + r[8] * nz,
+          ]);
   let best = null,
     bestDot = -Infinity;
   for (const face of faces) {
@@ -292,6 +298,478 @@ const crateShape = group(
   rest.map((_, i) => i),
   crateRest,
 );
+function buildShapeMesh(points, tetIndices, extraGroups = []) {
+  const shapeTets = [],
+    shapeEdges = [],
+    seen = new Set();
+  for (const raw of tetIndices) {
+    const ids = raw.slice();
+    const [a, b, c, d] = ids.map((i) => points[i]);
+    let volume = dot(sub(b, a), cross(sub(c, a), sub(d, a))) / 6;
+    if (volume < 0) {
+      [ids[1], ids[2]] = [ids[2], ids[1]];
+      volume = -volume;
+    }
+    shapeTets.push({ ids, volume });
+    for (let i = 0; i < 4; i++)
+      for (let j = i + 1; j < 4; j++) {
+        const ia = Math.min(ids[i], ids[j]),
+          ib = Math.max(ids[i], ids[j]),
+          key = ia + ',' + ib;
+        if (!seen.has(key)) {
+          seen.add(key);
+          shapeEdges.push({ a: ia, b: ib, length: len(sub(points[ia], points[ib])) });
+        }
+      }
+  }
+  return {
+    nodeCount: points.length,
+    rest: points,
+    tets: shapeTets,
+    edges: shapeEdges,
+    groups: [
+      ...extraGroups.map((ids) => group(ids, points)),
+      ...shapeTets.map((t) => group(t.ids, points)),
+    ],
+    primaryGroupCount: extraGroups.length,
+    globalShape: group(
+      points.map((_, i) => i),
+      points,
+    ),
+  };
+}
+function legoShapeSpec() {
+  const boundsMin = [-0.4, -0.399, -0.4],
+    boundsSize = [0.8, 0.798, 0.8],
+    halfExtents = [0.4, 0.399, 0.4],
+    bevel = 0.021,
+    points = [];
+  for (let z = 0; z <= RES; z++)
+    for (let y = 0; y <= RES; y++)
+      for (let x = 0; x <= RES; x++) {
+        const p = [
+          boundsMin[0] + (x / RES) * boundsSize[0],
+          boundsMin[1] + (y / RES) * boundsSize[1],
+          boundsMin[2] + (z / RES) * boundsSize[2],
+        ];
+        const b = halfExtents.map((h) => h - bevel),
+          c = p.map((v, k) => Math.max(-b[k], Math.min(b[k], v))),
+          d = sub(p, c),
+          l = len(d);
+        points.push(l > bevel ? add(c, mul(d, bevel / l)) : p);
+      }
+  const legoTets = [];
+  for (const ids of cells)
+    for (const local of [
+      [0, 1, 3, 7],
+      [0, 3, 2, 7],
+      [0, 2, 6, 7],
+      [0, 6, 4, 7],
+      [0, 4, 5, 7],
+      [0, 5, 1, 7],
+    ])
+      legoTets.push(local.map((i) => ids[i]));
+  return {
+    ...buildShapeMesh(points, legoTets, cells),
+    half: 0.379,
+    rounding: bevel,
+    extent: 0.4,
+    lift: 0.399 + 0.035,
+    centerOffset: [0, 0.019, 0],
+    boundsMin,
+    boundsSize,
+    colliderSize: halfExtents,
+  };
+}
+function d20ShapeSpec() {
+  const phi = (1 + Math.sqrt(5)) / 2,
+    raw = [
+      [-1, phi, 0],
+      [1, phi, 0],
+      [-1, -phi, 0],
+      [1, -phi, 0],
+      [0, -1, phi],
+      [0, 1, phi],
+      [0, -1, -phi],
+      [0, 1, -phi],
+      [phi, 0, -1],
+      [phi, 0, 1],
+      [-phi, 0, -1],
+      [-phi, 0, 1],
+    ],
+    faces = [
+      [0, 11, 5],
+      [0, 5, 1],
+      [0, 1, 7],
+      [0, 7, 10],
+      [0, 10, 11],
+      [1, 5, 9],
+      [5, 11, 4],
+      [11, 10, 2],
+      [10, 7, 6],
+      [7, 1, 8],
+      [3, 9, 4],
+      [3, 4, 2],
+      [3, 2, 6],
+      [3, 6, 8],
+      [3, 8, 9],
+      [4, 9, 5],
+      [2, 4, 11],
+      [6, 2, 10],
+      [8, 6, 7],
+      [9, 8, 1],
+    ],
+    normVec = (v) => mul(v, 1 / (len(v) || 1)),
+    support = faces[0].map((i) => raw[i]),
+    up = mul(normVec(cross(sub(support[1], support[0]), sub(support[2], support[0]))), -1),
+    right = normVec(sub(support[1], support[0])),
+    forward = cross(right, up),
+    radius = 0.49 / DMath.hypot(1, phi),
+    verts = raw.map((p) => [right, up, forward].map((axis) => dot(axis, p) * radius)),
+    points = [[0, 0, 0], ...verts],
+    edgeMids = new Map(),
+    colliderEdges = [],
+    getMid = (a, b) => {
+      const ia = Math.min(a, b),
+        ib = Math.max(a, b),
+        key = ia + ',' + ib;
+      if (edgeMids.has(key)) return edgeMids.get(key);
+      const id = points.length;
+      points.push(mul(add(verts[ia], verts[ib]), 0.5));
+      edgeMids.set(key, id);
+      colliderEdges.push([ia, ib]);
+      return id;
+    },
+    tetList = [],
+    faceGroups = [],
+    facePlanes = [],
+    lateralNormals = [];
+  for (const [a, b, c] of faces) {
+    const ab = getMid(a, b),
+      bc = getMid(b, c),
+      ca = getMid(c, a);
+    tetList.push([0, 1 + a, ab, ca], [0, ab, 1 + b, bc], [0, ca, bc, 1 + c], [0, ab, bc, ca]);
+    faceGroups.push([0, 1 + a, 1 + b, 1 + c]);
+    let n = normVec(cross(sub(verts[b], verts[a]), sub(verts[c], verts[a])));
+    if (dot(n, verts[a]) < 0) n = mul(n, -1);
+    facePlanes.push({ normal: n, dist: dot(verts[a], n) });
+    if (Math.abs(n[1]) < 0.75) {
+      const h = DMath.hypot(n[0], n[2]);
+      if (h > 1e-6) lateralNormals.push([n[0] / h, n[2] / h]);
+    }
+  }
+  const minY = Math.min(...verts.map((v) => v[1]));
+  return {
+    ...buildShapeMesh(points, tetList, faceGroups),
+    half: 0.36,
+    rounding: 0.025,
+    extent: 0.45,
+    lift: -minY + 0.035,
+    centerOffset: [0, -0.38 - minY, 0],
+    facePlanes,
+    lateralNormals,
+    colliderVertices: verts,
+    colliderEdges,
+  };
+}
+function d4ShapeSpec() {
+  const radius = 0.45,
+    halfH = (radius * Math.SQRT2) / 2,
+    halfW = (radius * Math.sqrt(3)) / 2,
+    bevel = 0.085 * 0.9,
+    P = [
+      [0, -halfH / 2, -radius],
+      [-halfW, -halfH / 2, radius / 2],
+      [halfW, -halfH / 2, radius / 2],
+      [0, 1.5 * halfH, 0],
+    ],
+    faceIdx = [
+      [0, 1, 2],
+      [0, 3, 1],
+      [1, 3, 2],
+      [2, 3, 0],
+    ],
+    normVec = (v) => mul(v, 1 / (len(v) || 1)),
+    faceNormals = faceIdx.map(([i, j, k]) => {
+      let n = normVec(cross(sub(P[j], P[i]), sub(P[k], P[i])));
+      if (dot(n, P[i]) < 0) n = mul(n, -1);
+      return n;
+    }),
+    points = [[0, 0, 0]];
+  for (let v = 0; v < 4; v++) points.push(add(P[v], mul(normVec(P[v]), bevel)));
+  const fc = [];
+  for (let f = 0; f < 4; f++) {
+    fc[f] = {};
+    for (const v of faceIdx[f]) {
+      fc[f][v] = points.length;
+      points.push(add(P[v], mul(faceNormals[f], bevel)));
+    }
+  }
+  const mids = new Map(),
+    getMid = (f, a, b) => {
+      const k = f + ':' + Math.min(a, b) + ',' + Math.max(a, b);
+      if (mids.has(k)) return mids.get(k);
+      const id = points.length;
+      points.push(mul(add(points[fc[f][a]], points[fc[f][b]]), 0.5));
+      mids.set(k, id);
+      return id;
+    },
+    tetList = [];
+  for (let f = 0; f < 4; f++) {
+    const [a, b, c] = faceIdx[f],
+      ab = getMid(f, a, b),
+      bc = getMid(f, b, c),
+      ca = getMid(f, c, a);
+    tetList.push(
+      [0, fc[f][a], ab, ca],
+      [0, ab, fc[f][b], bc],
+      [0, ca, bc, fc[f][c]],
+      [0, ab, bc, ca],
+    );
+  }
+  for (let a = 0; a < 4; a++)
+    for (let b = a + 1; b < 4; b++) {
+      const [f1, f2] = [0, 1, 2, 3].filter((f) => faceIdx[f].includes(a) && faceIdx[f].includes(b)),
+        m1 = getMid(f1, a, b),
+        m2 = getMid(f2, a, b);
+      tetList.push(
+        [0, fc[f1][a], m1, m2],
+        [0, fc[f1][a], m2, fc[f2][a]],
+        [0, m1, fc[f1][b], fc[f2][b]],
+        [0, m1, fc[f2][b], m2],
+      );
+    }
+  for (let v = 0; v < 4; v++) {
+    const fs = [0, 1, 2, 3].filter((f) => faceIdx[f].includes(v));
+    for (let i = 0; i < 3; i++) tetList.push([0, 1 + v, fc[fs[i]][v], fc[fs[(i + 1) % 3]][v]]);
+  }
+  const faceGroups = faceIdx.map(([a, b, c], f) => [0, fc[f][a], fc[f][b], fc[f][c]]),
+    minY = -halfH / 2 - bevel,
+    lateralNormals = faceNormals.slice(1).map((n) => {
+      const h = DMath.hypot(n[0], n[2]);
+      return [n[0] / h, n[2] / h];
+    }),
+    facePlanes = faceIdx.map(([i], f) => ({
+      normal: faceNormals[f],
+      dist: dot(P[i], faceNormals[f]),
+    }));
+  return {
+    ...buildShapeMesh(points, tetList, faceGroups),
+    half: 0.315,
+    rounding: bevel,
+    extent: 0.46,
+    lift: -minY + 0.035,
+    centerOffset: [0, -0.38 - minY, 0],
+    innerTet: P,
+    faceIdx,
+    facePlanes,
+    bevel,
+    skinTet: [1, 2, 3, 4],
+    lateralNormals,
+    colliderVertices: points.slice(1, 5),
+    colliderEdges: [
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [1, 2],
+      [1, 3],
+      [2, 3],
+    ],
+  };
+}
+const SHAPES = {
+  cube: {
+    nodeCount: NODE_COUNT,
+    rest,
+    tets,
+    edges,
+    groups,
+    globalShape,
+    half: 0.315,
+    rounding: 0.045,
+    extent: WIDTH / 2,
+    lift: 0.42,
+    centerOffset: [0, 0, 0],
+    boundsMin: [-0.38, -0.38, -0.38],
+    boundsSize: [0.76, 0.76, 0.76],
+    primaryGroupCount: cells.length,
+  },
+  lego: legoShapeSpec(),
+  d20: d20ShapeSpec(),
+  d4: d4ShapeSpec(),
+};
+const shapeSpec = (shape = 'cube') => SHAPES[shape] || SHAPES.cube;
+function closestPointOnTriangle(p, a, b, c) {
+  const ab = sub(b, a),
+    ac = sub(c, a),
+    ap = sub(p, a),
+    d1 = dot(ab, ap),
+    d2 = dot(ac, ap);
+  if (d1 <= 0 && d2 <= 0) return a;
+  const bp = sub(p, b),
+    d3 = dot(ab, bp),
+    d4 = dot(ac, bp);
+  if (d3 >= 0 && d4 <= d3) return b;
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) return add(a, mul(ab, d1 / (d1 - d3)));
+  const cp = sub(p, c),
+    d5 = dot(ab, cp),
+    d6 = dot(ac, cp);
+  if (d6 >= 0 && d5 <= d6) return c;
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) return add(a, mul(ac, d2 / (d2 - d6)));
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0)
+    return add(b, mul(sub(c, b), (d4 - d3) / (d4 - d3 + (d5 - d6))));
+  const denom = 1 / (va + vb + vc),
+    v = vb * denom,
+    w = vc * denom;
+  return add(a, add(mul(ab, v), mul(ac, w)));
+}
+function shapeContact(dst, d0, d1, d2) {
+  const shape = dst.rigid ? 'cube' : dst.shapeName;
+  if (shape === 'cube') {
+    const half = dst.half,
+      rounding = dst.rounding,
+      q0 = Math.abs(d0) - half,
+      q1 = Math.abs(d1) - half,
+      q2 = Math.abs(d2) - half,
+      o0 = Math.max(0, q0),
+      o1 = Math.max(0, q1),
+      o2 = Math.max(0, q2),
+      l = DMath.hypot(o0, o1, o2),
+      qMax = Math.max(q0, q1, q2),
+      distance = l + Math.min(qMax, 0) - rounding;
+    if (distance >= 0) return null;
+    let l0 = 0,
+      l1 = 0,
+      l2 = 0;
+    if (l > 1e-7) {
+      l0 = (o0 / l) * Math.sign(d0 || 1);
+      l1 = (o1 / l) * Math.sign(d1 || 1);
+      l2 = (o2 / l) * Math.sign(d2 || 1);
+    } else if (q0 === qMax) l0 = Math.sign(d0 || 1);
+    else if (q1 === qMax) l1 = Math.sign(d1 || 1);
+    else l2 = Math.sign(d2 || 1);
+    return { distance, normal: [l0, l1, l2] };
+  }
+  if (shape === 'lego') {
+    const boxTest = (cx, cy, cz, hx, hy, hz, r) => {
+      const x = d0 - cx,
+        y = d1 - cy,
+        z = d2 - cz,
+        q0 = Math.abs(x) - hx,
+        q1 = Math.abs(y) - hy,
+        q2 = Math.abs(z) - hz,
+        o0 = Math.max(0, q0),
+        o1 = Math.max(0, q1),
+        o2 = Math.max(0, q2),
+        l = DMath.hypot(o0, o1, o2),
+        qMax = Math.max(q0, q1, q2),
+        distance = l + Math.min(qMax, 0) - r;
+      let l0 = 0,
+        l1 = 0,
+        l2 = 0;
+      if (l > 1e-7) {
+        l0 = (o0 / l) * Math.sign(x || 1);
+        l1 = (o1 / l) * Math.sign(y || 1);
+        l2 = (o2 / l) * Math.sign(z || 1);
+      } else if (q0 === qMax) l0 = Math.sign(x || 1);
+      else if (q1 === qMax) l1 = Math.sign(y || 1);
+      else l2 = Math.sign(z || 1);
+      return { distance, normal: [l0, l1, l2] };
+    };
+    let best = boxTest(0, -0.042, 0, 0.379, 0.336, 0.379, 0.021);
+    for (const sx of [-0.2, 0.2])
+      for (const sz of [-0.2, 0.2]) {
+        const dx = d0 - sx,
+          dy = d1 - 0.345,
+          dz = d2 - sz,
+          rad = DMath.hypot(dx, dz) - 0.102,
+          vy = Math.abs(dy) - 0.042,
+          oR = Math.max(0, rad),
+          oY = Math.max(0, vy),
+          l = DMath.hypot(oR, oY),
+          distance = l + Math.min(Math.max(rad, vy), 0) - 0.012;
+        if (distance < best.distance) {
+          let nx = 0,
+            ny = 0,
+            nz = 0;
+          if (l > 1e-7) {
+            const h = DMath.hypot(dx, dz) || 1;
+            nx = (oR / l) * (dx / h);
+            ny = (oY / l) * Math.sign(dy || 1);
+            nz = (oR / l) * (dz / h);
+          } else if (rad > vy) {
+            const h = DMath.hypot(dx, dz) || 1;
+            nx = dx / h;
+            nz = dz / h;
+          } else ny = Math.sign(dy || 1);
+          best = { distance, normal: [nx, ny, nz] };
+        }
+      }
+    return best.distance < 0 ? best : null;
+  }
+  if (shape === 'd20') {
+    const spec = SHAPES.d20,
+      rounding = spec.rounding;
+    let maxS = -Infinity,
+      bestN = spec.facePlanes[0].normal,
+      gx = 0,
+      gy = 0,
+      gz = 0;
+    for (const { normal, dist } of spec.facePlanes) {
+      const s = d0 * normal[0] + d1 * normal[1] + d2 * normal[2] - (dist - rounding);
+      if (s > maxS) {
+        maxS = s;
+        bestN = normal;
+      }
+      if (s > 0) {
+        gx += s * normal[0];
+        gy += s * normal[1];
+        gz += s * normal[2];
+      }
+    }
+    const gLen = DMath.hypot(gx, gy, gz);
+    const distance = (gLen > 1e-7 ? gLen : maxS) - rounding;
+    if (distance >= 0) return null;
+    const normal = gLen > 1e-7 ? [gx / gLen, gy / gLen, gz / gLen] : bestN;
+    return { distance, normal };
+  }
+  const spec = SHAPES.d4;
+  let maxS = -Infinity,
+    insideNormal = spec.facePlanes[0].normal;
+  for (const { normal, dist } of spec.facePlanes) {
+    const s = d0 * normal[0] + d1 * normal[1] + d2 * normal[2] - dist;
+    if (s > maxS) {
+      maxS = s;
+      insideNormal = normal;
+    }
+  }
+  if (maxS <= 0) {
+    const distance = maxS - spec.bevel;
+    return distance < 0 ? { distance, normal: insideNormal } : null;
+  }
+  const p = [d0, d1, d2];
+  let minD2 = Infinity,
+    bestDiff = null;
+  for (const [i, j, k] of spec.faceIdx) {
+    const q = closestPointOnTriangle(p, spec.innerTet[i], spec.innerTet[j], spec.innerTet[k]),
+      diff = sub(p, q),
+      d2Sq = dot(diff, diff);
+    if (d2Sq < minD2) {
+      minD2 = d2Sq;
+      bestDiff = diff;
+    }
+  }
+  const distOut = Math.sqrt(minD2),
+    distance = distOut - spec.bevel;
+  if (distance >= 0) return null;
+  return {
+    distance,
+    normal: distOut > 1e-7 ? mul(bestDiff, 1 / distOut) : insideNormal,
+  };
+}
 class Lattice {
   constructor(p) {
     this.reset(p);
@@ -299,21 +777,21 @@ class Lattice {
   reset(p) {
     this.rigid = p.kind === 'crate';
     this.slides = this.rigid && !!p.large;
+    this.shapeName = this.rigid ? 'cube' : SHAPES[p.shape] ? p.shape : 'cube';
+    this.shapeDef = this.rigid ? null : SHAPES[this.shapeName];
+    this.nodeCount = this.rigid ? NODE_COUNT : this.shapeDef.nodeCount;
     this.roll = null;
     this.settle = null;
     this.pendingRoll = null;
     this.tipping = null;
-    this.lift = bodyLift(p);
+    this.lift = this.rigid ? bodyLift(p) : this.shapeDef.lift;
     // Half size of the rounded box that other bodies collide with, and its corner radius.
-    this.half = this.slides ? LARGE_WIDTH / 2 - 0.025 : this.rigid ? 0.355 : 0.315;
-    this.rounding = this.rigid ? 0.025 : 0.045;
-    this.extent = this.slides ? LARGE_WIDTH / 2 : WIDTH / 2;
-    this.positions = (this.slides ? largeRest : this.rigid ? crateRest : rest).map((q) => [
-      q[0] + p.x,
-      q[1] + this.lift + (p.y || 0),
-      q[2] + p.z,
-    ]);
-    this.velocities = rest.map(() => [p.vx || 0, p.vy || 0, p.vz || 0]);
+    this.half = this.slides ? LARGE_WIDTH / 2 - 0.025 : this.rigid ? 0.355 : this.shapeDef.half;
+    this.rounding = this.rigid ? 0.025 : this.shapeDef.rounding;
+    this.extent = this.slides ? LARGE_WIDTH / 2 : this.rigid ? WIDTH / 2 : this.shapeDef.extent;
+    const baseRest = this.slides ? largeRest : this.rigid ? crateRest : this.shapeDef.rest;
+    this.positions = baseRest.map((q) => [q[0] + p.x, q[1] + this.lift + (p.y || 0), q[2] + p.z]);
+    this.velocities = baseRest.map(() => [p.vx || 0, p.vy || 0, p.vz || 0]);
     this.old = this.positions.map((p) => p.slice());
     this.sleeping = false;
     this.calm = 0;
@@ -326,6 +804,39 @@ class Lattice {
     this.carryVelocity = [0, 0, 0];
     this.state = p.state;
     this.deaths = p.deaths || 0;
+  }
+  setShape(shape) {
+    const next = this.rigid ? 'cube' : SHAPES[shape] ? shape : 'cube';
+    if (next === this.shapeName) return;
+    const oldCenter = this.summarize().slice(),
+      oldLift = this.lift,
+      r = this.r.slice(),
+      vMean = [0, 0, 0];
+    for (const v of this.velocities) {
+      vMean[0] += v[0] / this.nodeCount;
+      vMean[1] += v[1] / this.nodeCount;
+      vMean[2] += v[2] / this.nodeCount;
+    }
+    this.shapeName = next;
+    this.shapeDef = SHAPES[next];
+    this.nodeCount = this.shapeDef.nodeCount;
+    this.lift = this.shapeDef.lift;
+    this.half = this.shapeDef.half;
+    this.rounding = this.shapeDef.rounding;
+    this.extent = this.shapeDef.extent;
+    const newCenter = [oldCenter[0], oldCenter[1] - oldLift + this.lift, oldCenter[2]];
+    this.positions = this.shapeDef.rest.map((q) => [
+      newCenter[0] + r[0] * q[0] + r[1] * q[1] + r[2] * q[2],
+      newCenter[1] + r[3] * q[0] + r[4] * q[1] + r[5] * q[2],
+      newCenter[2] + r[6] * q[0] + r[7] * q[1] + r[8] * q[2],
+    ]);
+    this.old = this.positions.map((q) => q.slice());
+    this.velocities = this.shapeDef.rest.map(() => vMean.slice());
+    this.center = newCenter.slice();
+    this.previousCenter = newCenter.slice();
+    this.core = newCenter.slice();
+    this.sleeping = false;
+    this.calm = 0;
   }
   // The solver's hot paths below run per node or tetrahedron, several times per step.
   // They work on scalars and shared scratch matrices to avoid temporary arrays; the
@@ -433,9 +944,10 @@ class Lattice {
     return lambda + limited;
   }
   strain() {
-    const positions = this.positions;
-    for (let i = 0; i < edges.length; i++) {
-      const e = edges[i],
+    const positions = this.positions,
+      shapeEdges = this.rigid ? edges : this.shapeDef.edges;
+    for (let i = 0; i < shapeEdges.length; i++) {
+      const e = shapeEdges[i],
         a = positions[e.a],
         b = positions[e.b],
         dx = b[0] - a[0],
@@ -461,11 +973,12 @@ class Lattice {
     let x = 0,
       y = 0,
       z = 0;
-    for (let n = 0; n < NODE_COUNT; n++) {
+    const count = this.nodeCount;
+    for (let n = 0; n < count; n++) {
       const p = this.positions[n];
-      x += p[0] / NODE_COUNT;
-      y += p[1] / NODE_COUNT;
-      z += p[2] / NODE_COUNT;
+      x += p[0] / count;
+      y += p[1] / count;
+      z += p[2] / count;
     }
     this.center = [x, y, z];
     return this.center;
@@ -487,11 +1000,12 @@ class Lattice {
       this.r = ident();
       return;
     }
-    const points = this.rigid ? crateRest : rest,
-      shape = this.rigid ? crateShape : globalShape,
+    const points = this.rigid ? crateRest : this.shapeDef.rest,
+      shape = this.rigid ? crateShape : this.shapeDef.globalShape,
+      count = this.nodeCount,
       [cx, cy, cz] = this.center,
       a = scratchA.fill(0);
-    for (let n = 0; n < NODE_COUNT; n++) {
+    for (let n = 0; n < count; n++) {
       const p = this.positions[n],
         q = points[n],
         px = p[0] - cx,
@@ -511,6 +1025,7 @@ class Lattice {
   }
   snapshot() {
     return {
+      shape: this.shapeName,
       positions: this.positions.map((p) => p.slice()),
       velocities: this.velocities.map((v) => v.slice()),
       core: this.core.slice(),
@@ -520,6 +1035,15 @@ class Lattice {
     };
   }
   restore(s) {
+    if (!this.rigid) {
+      this.shapeName = SHAPES[s.shape] ? s.shape : 'cube';
+      this.shapeDef = SHAPES[this.shapeName];
+      this.nodeCount = this.shapeDef.nodeCount;
+      this.lift = this.shapeDef.lift;
+      this.half = this.shapeDef.half;
+      this.rounding = this.shapeDef.rounding;
+      this.extent = this.shapeDef.extent;
+    }
     this.positions = s.positions.map((p) => p.slice());
     this.old = this.positions.map((p) => p.slice());
     this.velocities = s.velocities.map((v) => v.slice());
@@ -583,7 +1107,7 @@ class System {
     b.sleeping = false;
     b.calm = 0;
     b.disturbance = 0.3;
-    for (let i = 0; i < NODE_COUNT; i++) {
+    for (let i = 0; i < b.nodeCount; i++) {
       const d = len(sub(b.positions[i], point));
       b.velocities[i][1] -= 2.8 * DMath.exp((-d * d) / 0.045);
     }
@@ -591,7 +1115,7 @@ class System {
   contacts(world, p, b) {
     if (p.state === 'dead') return;
     const level = b.slides ? this.slideSupport(world, p, b) : null;
-    for (let i = 0; i < NODE_COUNT; i++) {
+    for (let i = 0; i < b.nodeCount; i++) {
       const node = b.positions[i];
       const height = world.heightAt(node[0], node[2], (p.y || 0) + 0.2, p),
         old = b.old[i];
@@ -897,9 +1421,15 @@ class System {
       return false;
     const upper = dy > 0 ? a : b,
       lower = dy > 0 ? b : a;
+    // A pointed D4 tetrahedron has no flat roof to stand on; pair() slides visitors down its slopes.
+    if (!lower.rigid && lower.shapeName === 'd4') return false;
     // Only the upper body's nodes above the lower one's roof rest on it.
     const [lx, , lz] = lower.center,
-      roof = lower.extent + 0.02,
+      roof = lower.rigid
+        ? lower.extent + 0.02
+        : lower.shapeName === 'd20'
+          ? 0.34
+          : lower.extent + 0.02,
       over = (n) => Math.abs(n[0] - lx) < roof && Math.abs(n[2] - lz) < roof,
       top = Math.max(...lower.positions.map((n) => n[1]));
     let bottom = Infinity;
@@ -930,11 +1460,11 @@ class System {
         dst = side ? a : b,
         r = dst.r,
         c = dst.center,
-        half = dst.half,
-        rounding = dst.rounding;
+        srcCount = src.nodeCount,
+        dstCount = dst.nodeCount;
       // A barrel pivoting over an edge is driven along its arc: others give way to it.
       if (src.tipping) continue;
-      for (let nodeIndex = 0; nodeIndex < NODE_COUNT; nodeIndex++) {
+      for (let nodeIndex = 0; nodeIndex < srcCount; nodeIndex++) {
         const node = src.positions[nodeIndex];
         const w0 = node[0] - c[0],
           w1 = node[1] - c[1],
@@ -942,27 +1472,11 @@ class System {
         const d0 = r[0] * w0 + r[3] * w1 + r[6] * w2,
           d1 = r[1] * w0 + r[4] * w1 + r[7] * w2,
           d2 = r[2] * w0 + r[5] * w1 + r[8] * w2;
-        const q0 = Math.abs(d0) - half,
-          q1 = Math.abs(d1) - half,
-          q2 = Math.abs(d2) - half,
-          o0 = Math.max(0, q0),
-          o1 = Math.max(0, q1),
-          o2 = Math.max(0, q2),
-          l = DMath.hypot(o0, o1, o2),
-          qMax = Math.max(q0, q1, q2),
-          distance = l + Math.min(qMax, 0) - rounding;
-        if (distance >= 0) continue;
+        const hit = shapeContact(dst, d0, d1, d2);
+        if (!hit) continue;
         touching = true;
-        let l0 = 0,
-          l1 = 0,
-          l2 = 0;
-        if (l > 1e-7) {
-          l0 = (o0 / l) * Math.sign(d0 || 1);
-          l1 = (o1 / l) * Math.sign(d1 || 1);
-          l2 = (o2 / l) * Math.sign(d2 || 1);
-        } else if (q0 === qMax) l0 = Math.sign(d0 || 1);
-        else if (q1 === qMax) l1 = Math.sign(d1 || 1);
-        else l2 = Math.sign(d2 || 1);
+        const distance = hit.distance,
+          [l0, l1, l2] = hit.normal;
         const n0 = r[0] * l0 + r[1] * l1 + r[2] * l2,
           n1 = r[3] * l0 + r[4] * l1 + r[5] * l2,
           n2 = r[6] * l0 + r[7] * l1 + r[8] * l2;
@@ -975,9 +1489,9 @@ class System {
         node[2] += p2;
         if (!dst.tipping)
           for (const other of dst.positions) {
-            other[0] -= p0 / NODE_COUNT;
-            other[1] -= p1 / NODE_COUNT;
-            other[2] -= p2 / NODE_COUNT;
+            other[0] -= p0 / dstCount;
+            other[1] -= p1 / dstCount;
+            other[2] -= p2 / dstCount;
           }
         const old = src.old[nodeIndex],
           previous = dst.previousCenter,
@@ -998,9 +1512,9 @@ class System {
         node[2] -= f2;
         if (!dst.tipping)
           for (const other of dst.positions) {
-            other[0] += f0 / NODE_COUNT;
-            other[1] += f1 / NODE_COUNT;
-            other[2] += f2 / NODE_COUNT;
+            other[0] += f0 / dstCount;
+            other[1] += f1 / dstCount;
+            other[2] += f2 / dstCount;
           }
       }
     }
@@ -1119,7 +1633,7 @@ class System {
         b.calm = 0;
       }
       if (b.sleeping) return;
-      for (let n = 0; n < NODE_COUNT; n++) {
+      for (let n = 0; n < b.nodeCount; n++) {
         const node = b.positions[n],
           old = b.old[n];
         old[0] = node[0];
@@ -1159,7 +1673,7 @@ class System {
         settle.v +=
           (SETTLE_STIFFNESS * (settle.target - b.center[settle.axis]) - SETTLE_DAMPING * settle.v) *
           dt;
-      for (let n = 0; n < NODE_COUNT; n++) {
+      for (let n = 0; n < b.nodeCount; n++) {
         const v = b.velocities[n];
         v[0] = rolling
           ? b.roll.x * b.rollSpeed
@@ -1191,7 +1705,9 @@ class System {
       b.carryVelocity = mul(delta, 1 / dt);
     }
     lattices.forEach((b) => (b.support = null));
-    const lambdas = players.map(() => new Float64Array(tets.length));
+    const lambdas = lattices.map(
+      (b) => new Float64Array((b.rigid ? tets : b.shapeDef.tets).length),
+    );
     for (let iter = 0; iter < this.iterations; iter++) {
       players.forEach((p, i) => {
         const b = lattices[i];
@@ -1206,10 +1722,16 @@ class System {
           this.contacts(world, p, b);
           return;
         }
-        for (let g = 0; g < groups.length; g++)
-          if (g < cells.length || iter === 0)
-            b.shape(groups[g], (g < cells.length ? 0.045 : 0.008) * (1.3 - this.softness * 0.95));
-        tets.forEach((t, j) => {
+        const shapeGroups = b.shapeDef.groups,
+          primaryCount = b.shapeDef.primaryGroupCount,
+          shapeTets = b.shapeDef.tets;
+        for (let g = 0; g < shapeGroups.length; g++)
+          if (g < primaryCount || iter === 0)
+            b.shape(
+              shapeGroups[g],
+              (g < primaryCount ? 0.045 : 0.008) * (1.3 - this.softness * 0.95),
+            );
+        shapeTets.forEach((t, j) => {
           lambdas[i][j] = b.volume(t, lambdas[i][j], dt);
         });
         b.strain();
@@ -1228,16 +1750,17 @@ class System {
       const b = lattices[i];
       if (p.state === 'dead' || b.sleeping) return;
       const center = b.summarize(),
+        count = b.nodeCount,
         vcom = [0, 0, 0];
       b.orientation();
       const inverseDt = 1 / dt;
-      for (let n = 0; n < NODE_COUNT; n++) {
+      for (let n = 0; n < count; n++) {
         const v = b.velocities[n],
           node = b.positions[n],
           old = b.old[n];
         for (let k = 0; k < 3; k++) {
           v[k] = (node[k] - old[k]) * inverseDt;
-          vcom[k] += v[k] / NODE_COUNT;
+          vcom[k] += v[k] / count;
         }
       }
       // A sliding crate leaves a ledge only once clear of it, then drops straight down.
@@ -1258,7 +1781,7 @@ class System {
       const inertia = new Array(9).fill(0),
         angular = [0, 0, 0],
         r = [0, 0, 0];
-      for (let n = 0; n < NODE_COUNT; n++) {
+      for (let n = 0; n < count; n++) {
         const node = b.positions[n],
           velocity = b.velocities[n];
         r[0] = node[0] - center[0];
@@ -1291,7 +1814,7 @@ class System {
           omega[0] *= tiltDamping;
           omega[2] *= tiltDamping;
         }
-        const face = nearestMovementFace(b.r, b.driveDirection || { x: 0, z: 0 });
+        const face = nearestMovementFace(b.r, b.driveDirection || { x: 0, z: 0 }, b.shapeName);
         if (face) {
           const targetOmega = Math.max(-5.6, Math.min(5.6, face.angle * 14));
           const response = stableCratePush ? 50 : 10;
@@ -1302,7 +1825,7 @@ class System {
         // A sliding crate moves as one piece: no internal wobble survives the step.
         keep = b.slides ? 0 : damping;
       let energy = 0;
-      for (let n = 0; n < NODE_COUNT; n++) {
+      for (let n = 0; n < count; n++) {
         const node = b.positions[n],
           v = b.velocities[n],
           s0 = node[0] - center[0],
@@ -1314,7 +1837,7 @@ class System {
         v[0] = rigid0 + (v[0] - rigid0) * keep;
         v[1] = rigid1 + (v[1] - rigid1) * keep;
         v[2] = rigid2 + (v[2] - rigid2) * keep;
-        energy += (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) / NODE_COUNT;
+        energy += (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) / count;
       }
       Object.assign(p, {
         x: center[0],
@@ -1389,4 +1912,5 @@ export {
   det,
   nearestMovementFace,
   rotation,
+  shapeSpec,
 };

@@ -12,6 +12,11 @@ const materials = [
   ['metal', 'Металл', 'Матовая шлифовка и холодные отражения на скруглениях.'],
   ['wood', 'Дерево', 'Дубовые волокна и сучки проходят под цветными точками.'],
   ['stone', 'Камень', 'Шероховатые грани со сколами и прожилками.'],
+  [
+    'cmyk',
+    'CMYK-призма',
+    'Преломляющие грани C, M, Y и чёрный K причудливо расслаивают и искажают цвета.',
+  ],
 ];
 const shapes = [
   ['d20', 'Икосаэдр · D20', 'Двадцать треугольных граней с цифрами 1–20.'],
@@ -309,12 +314,14 @@ async function createStudio(device, format) {
       },
     });
     stage.draw(pass, tile.stage, 4);
-    pass.setPipeline(solid);
-    pass.setBindGroup(0, tile.uniform.group);
-    pass.setBindGroup(1, surfaces);
-    pass.setBindGroup(2, background);
-    pass.setVertexBuffer(0, mesh.buffer);
-    pass.draw(mesh.count);
+    if (mesh) {
+      pass.setPipeline(solid);
+      pass.setBindGroup(0, tile.uniform.group);
+      pass.setBindGroup(1, surfaces);
+      pass.setBindGroup(2, background);
+      pass.setVertexBuffer(0, mesh.buffer);
+      pass.draw(mesh.count);
+    }
     pass.end();
   }
   return { getMesh, skull, empty, uniformGroup, targets, draw, stage };
@@ -431,8 +438,16 @@ async function start(tiles) {
           Array.from(data.subarray(16, 19), (axis) => axis * 20),
           state.spin || state.wobble ? time : 0,
         );
-        if (mat === 0)
-          studio.draw(encoder, target, target.behind, tile, studio.skull, studio.empty);
+        const refractive = mat === 0 || mat === 5;
+        if (refractive)
+          studio.draw(
+            encoder,
+            target,
+            target.behind,
+            tile,
+            mat === 0 ? studio.skull : null,
+            studio.empty,
+          );
         const display = context.getCurrentTexture().createView({ format });
         studio.draw(
           encoder,
@@ -440,7 +455,7 @@ async function start(tiles) {
           display,
           tile,
           mesh,
-          mat === 0 ? target.interior : studio.empty,
+          refractive ? target.interior : studio.empty,
         );
         canvas.dataset.material = material;
         canvas.dataset.pipScale = tile.shape === 'cube' ? String(state.pipScale) : 'none';

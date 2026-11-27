@@ -73,7 +73,7 @@ async function diffFraction(page, before, after) {
     const shapeValues = await page
       .locator('#player1-skin-shape input[type=radio]')
       .evaluateAll((nodes) => nodes.map((n) => n.value));
-    assert.deepEqual(materialValues, ['jelly', 'plastic', 'metal', 'wood', 'stone']);
+    assert.deepEqual(materialValues, ['jelly', 'plastic', 'metal', 'wood', 'stone', 'cmyk']);
     assert.deepEqual(shapeValues, ['cube', 'd20', 'd4', 'lego']);
     assert.deepEqual(await page.evaluate(() => ({ ...sceneRenderer.playerSkin })), {
       material: 'jelly',
@@ -88,6 +88,8 @@ async function diffFraction(page, before, after) {
       { material: 'metal', shape: 'd20' },
       { material: 'wood', shape: 'd4' },
       { material: 'stone', shape: 'lego' },
+      { material: 'cmyk', shape: 'cube' },
+      { material: 'cmyk', shape: 'd20' },
       { material: 'jelly', shape: 'd20' },
     ];
 
@@ -107,11 +109,19 @@ async function diffFraction(page, before, after) {
       previous = current;
     }
 
-    // Exercise custom-shape see-through silhouette and outline pipelines.
+    // Exercise custom-shape see-through silhouette, outline, and debug mesh/collider overlays.
     for (const mode of ['silhouette', 'outline', 'off']) {
       await page.locator(`[name="see-through"][value="${mode}"]`).check();
       await waitFrames(page, 3);
     }
+    await page.locator('#mesh').check();
+    await page.locator('#object-colliders').check();
+    for (const shape of ['d20', 'd4', 'lego']) {
+      await page.locator(`[name="player1-skin-shape"][value="${shape}"]`).check();
+      await waitFrames(page, 4);
+    }
+    await page.locator('#mesh').uncheck();
+    await page.locator('#object-colliders').uncheck();
 
     // Reset back to default jelly cube.
     await page.locator('[name="player1-skin-material"][value="jelly"]').check();

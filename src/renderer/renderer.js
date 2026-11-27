@@ -51,7 +51,7 @@ const smoothstep = (a, b, x) => {
 };
 // Collider kinds that are level masonry: cubes, floor tiles (also under belts), walls.
 const STONE_COLLIDERS = new Set(['block', 'floor', 'conveyor', 'wall']);
-const SKIN_MATERIALS = ['jelly', 'plastic', 'metal', 'wood', 'stone'];
+const SKIN_MATERIALS = ['jelly', 'plastic', 'metal', 'wood', 'stone', 'cmyk'];
 const SKIN_SHAPES = ['cube', 'd20', 'd4', 'lego'];
 class Renderer {
   constructor(canvas, soft) {
@@ -622,10 +622,7 @@ class Renderer {
     });
     this.customComputeSceneGroup = d.createBindGroup({
       layout: this.customCompute.getBindGroupLayout(0),
-      entries: [this.nodes, this.restNodes].map((buffer, binding) => ({
-        binding,
-        resource: { buffer },
-      })),
+      entries: [{ binding: 0, resource: { buffer: this.nodes } }],
     });
     this.latticeGroup = d.createBindGroup({
       layout: this.latticePipeline.getBindGroupLayout(0),
@@ -1370,7 +1367,8 @@ class Renderer {
       const isCustomPlayer = i === 0 && (customShape || customMaterial);
       const customLayer = i === 0 && shapeEntry;
       const layerGroup = customLayer ? shapeEntry.sceneGroup : this.sceneGroup;
-      if (!(isCustomPlayer && customMaterial)) {
+      const opaqueCustom = customMaterial && this.playerSkin.material !== 'cmyk';
+      if (!(isCustomPlayer && opaqueCustom)) {
         const backPass = encoder.beginRenderPass({
           colorAttachments: [
             {
@@ -1454,8 +1452,17 @@ class Renderer {
         ],
       });
       lattice.setPipeline(this.latticePipeline);
-      lattice.setBindGroup(0, this.latticeGroup);
-      lattice.draw(this.edgeCount, players.length);
+      if (shapeEntry && players.length) {
+        lattice.setBindGroup(0, shapeEntry.latticeGroup);
+        lattice.draw(shapeEntry.edgeCount, 1, 0, 0);
+        if (players.length > 1) {
+          lattice.setBindGroup(0, this.latticeGroup);
+          lattice.draw(this.edgeCount, players.length - 1, 0, 1);
+        }
+      } else {
+        lattice.setBindGroup(0, this.latticeGroup);
+        lattice.draw(this.edgeCount, players.length);
+      }
       lattice.end();
     }
     if (this.colliders || this.objectColliders) {
@@ -1516,8 +1523,10 @@ class Renderer {
   }
   ensureCustomShape(shape) {
     if (this.customShapes.has(shape)) return this.customShapes.get(shape);
-    const { vertices, count } = customShapeBindings(shape);
+    const { vertices, restNodes, count } = customShapeBindings(shape);
+    const spec = this.soft.shapeSpec(shape);
     const binds = this.buffer(vertices, GPUBufferUsage.STORAGE);
+    const restBuffer = this.buffer(restNodes, GPUBufferUsage.STORAGE);
     const deformed = this.device.createBuffer({
       size: Math.max(64, count * 64),
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX,
@@ -1527,13 +1536,34 @@ class Renderer {
       entries: [
         { binding: 0, resource: { buffer: binds } },
         { binding: 1, resource: { buffer: deformed } },
+        { binding: 2, resource: { buffer: restBuffer } },
       ],
+    });
+    const edgeData = new Uint32Array(spec.edges.flatMap((e) => [e.a, e.b]));
+    const edgeCount = edgeData.length;
+    const edgeBuffer = this.buffer(edgeData, GPUBufferUsage.STORAGE);
+    const latticeGroup = this.device.createBindGroup({
+      layout: this.latticePipeline.getBindGroupLayout(0),
+      entries: [this.uniform, this.nodes, edgeBuffer].map((buffer, binding) => ({
+        binding,
+        resource: { buffer },
+      })),
     });
     const sceneGroup = this.device.createBindGroup({
       layout: this.sceneLayout,
       entries: [...this.sceneBaseEntries, { binding: 9, resource: { buffer: deformed } }],
     });
-    const entry = { count, binds, deformed, computeGroup, sceneGroup };
+    const entry = {
+      count,
+      binds,
+      restBuffer,
+      deformed,
+      computeGroup,
+      sceneGroup,
+      edgeBuffer,
+      edgeCount,
+      latticeGroup,
+    };
     this.customShapes.set(shape, entry);
     return entry;
   }
