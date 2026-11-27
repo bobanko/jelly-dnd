@@ -78,8 +78,11 @@ export const skin = `
  }
  @fragment fn chunkTintFS(o:Out)->@location(0) vec4f{return vec4f(chunkGel(o).transmission,1.);}
  @fragment fn chunkGlowFS(o:Out)->@location(0) vec4f{return vec4f(chunkGel(o).glow,0.);}
- @fragment fn backFS(o:Out)->@location(0) vec4f{return vec4f(o.world,1.+inlay(o.local));}
- @fragment fn skinFS(o:Out)->@location(0) vec4f{
+ @fragment fn backFS(o:Out)->@location(0) vec4f{
+  let far=select(0.,inlay(o.local),scene.bodySlots[1].z<.5);
+  return vec4f(o.world,1.+far);
+ }
+ fn jellySkin(o:Out,allowPips:bool,allowBevel:bool)->vec3f{
   let n=normalize(o.normal);let ray=select(normalize(vec3f(scene.vp[0].z,scene.vp[1].z,scene.vp[2].z)),normalize(o.world-scene.eye.xyz),scene.eye.w>.5);let uv=o.clip.xy/scene.options.xy;
   let back=textureSampleLevel(backFaces,linearSampler,uv,0.);var thick=max(.03,length(back.xyz-o.world));
   let inside=refract(ray,n,1./1.38);let estimated=o.world+inside*thick;
@@ -93,37 +96,138 @@ export const skin = `
   var color=background*transmission+pigment*(1.-transmission)*.55;
   let farInlay=clamp(exit.w-1.,0.,1.);
   color=mix(color,vec3f(.85,.82,.75)*transmission+pigment*.11,farInlay*.3);
-  // White pips are hollows: the bumped normal drives their shading, reflection and glint,
-  // so the light side of each bowl falls into shadow and the far wall catches the light.
-  let pip=pipShape(o.local);let toLight=normalize(scene.light.xyz-o.world);
-  let bn=bumpNormal(n,o.world,pipSlope(o.local,pip),o.local);
-  let x=length(pip.yz);let centre=1.-min(x*x,1.);
-  // The paint spills a little past the hole onto the flat face around it.
-  let spill=1.13;let aa=max(.02,fwidth(x)*.8);
-  let paint=max(pip.x,1.-smoothstep(spill-aa,spill+aa,x));
-  // Soft shading only: walls turned from the light dim gently instead of going dark.
-  let lit=.6+.55*max(0.,dot(bn,toLight))-.28*max(0.,dot(n,toLight)-dot(bn,toLight));
-  let dimple=vec3f(.96,.94,.89)*max(lit,.36)*(1.-.06*centre);
-  color=mix(color,dimple+pigment*.12,paint*.92);
-  // Matte paint barely mirrors the room; otherwise grazing views fill the bowls with dark reflections.
-  let f=.025+.975*pow(1.-max(0.,dot(bn,-ray)),5.);
-  color=mix(color,environment(reflect(ray,bn)),min(.85,f*.78+.025)*(1.-.6*paint));
-  // A faint inner glow, tinted by the gel, with a short halo onto the surrounding jelly.
-  let halo=exp(-max(x-spill,0.)*5.)*(1.-paint);
-  color+=(vec3f(1.,.96,.88)*.1+pigment*.14)*paint+pigment*.1*halo;
-  color+=pigment*pow(1.-max(0.,dot(n,-ray)),3.)*.34;
+  let toLight=normalize(scene.light.xyz-o.world);
   let l=normalize(scene.light.xyz-o.world);let h=normalize(l-ray);
+  var bn=n;
+  if(allowPips){
+   // White pips are hollows: the bumped normal drives their shading, reflection and glint,
+   // so the light side of each bowl falls into shadow and the far wall catches the light.
+   let pip=pipShape(o.local);
+   bn=bumpNormal(n,o.world,pipSlope(o.local,pip),o.local);
+   let x=length(pip.yz);let centre=1.-min(x*x,1.);
+   // The paint spills a little past the hole onto the flat face around it.
+   let spill=1.13;let aa=max(.02,fwidth(x)*.8);
+   let paint=max(pip.x,1.-smoothstep(spill-aa,spill+aa,x));
+   // Soft shading only: walls turned from the light dim gently instead of going dark.
+   let lit=.6+.55*max(0.,dot(bn,toLight))-.28*max(0.,dot(n,toLight)-dot(bn,toLight));
+   let dimple=vec3f(.96,.94,.89)*max(lit,.36)*(1.-.06*centre);
+   color=mix(color,dimple+pigment*.12,paint*.92);
+   // Matte paint barely mirrors the room; otherwise grazing views fill the bowls with dark reflections.
+   let f=.025+.975*pow(1.-max(0.,dot(bn,-ray)),5.);
+   color=mix(color,environment(reflect(ray,bn)),min(.85,f*.78+.025)*(1.-.6*paint));
+   // A faint inner glow, tinted by the gel, with a short halo onto the surrounding jelly.
+   let halo=exp(-max(x-spill,0.)*5.)*(1.-paint);
+   color+=(vec3f(1.,.96,.88)*.1+pigment*.14)*paint+pigment*.1*halo;
+  }else{
+   let f=.025+.975*pow(1.-max(0.,dot(n,-ray)),5.);
+   color=mix(color,environment(reflect(ray,n)),min(.85,f*.78+.025));
+  }
+  color+=pigment*pow(1.-max(0.,dot(n,-ray)),3.)*.34;
   // A tight glint: flat faces would otherwise flare white across their whole area.
   color+=(vec3f(1.25,1.15,.95)+pigment*.3)*pow(max(0.,dot(bn,h)),260.);
   color+=pigment*.07;
   color+=pigment*.28*pow(max(0.,dot(-n,l)),2.)*exp(-thick*2.);
+  let bevelMask=select(0.,1.,allowBevel);
   // Glassy rounded edges catch light; a thin band along the bevel crest.
   let a=abs(o.local);let edge=.38-(a.x+a.y+a.z-max(a.x,max(a.y,a.z))-min(a.x,min(a.y,a.z)));
   let R=.085;let band=1.-smoothstep(R*.15,R*.6,edge);
   let facing=pow(1.-max(0.,dot(n,-ray)),1.4);
-  color+=(vec3f(1.,.98,.93)*(.04+.4*smoothstep(-.1,.9,n.y))+pigment*.18)*band*(.3+.35*facing+.3*max(0.,dot(n,l)));
+  color+=(vec3f(1.,.98,.93)*(.04+.4*smoothstep(-.1,.9,n.y))+pigment*.18)*band*(.3+.35*facing+.3*max(0.,dot(n,l)))*bevelMask;
   // Light scattered inside the gel pools near its base.
   color+=pigment*.16*(1.-smoothstep(-.38,.06,o.local.y));
+  return color;
+ }
+ @fragment fn skinFS(o:Out)->@location(0) vec4f{
+  return vec4f(voidFog(o.world,jellySkin(o,true,true)),1.);
+ }
+ fn skinWoodGrain(p:vec3f,weight:vec3f)->vec3f{
+  let a=textureSampleLevel(oakTexture,materialSampler,p.zy*vec2f(.61,.74)+vec2f(.46,.49),0.).rgb;
+  let b=textureSampleLevel(oakTexture,materialSampler,p.zx*vec2f(.6,.79)+vec2f(.52,.49),0.).rgb;
+  let c=textureSampleLevel(oakTexture,materialSampler,p.yx*vec2f(.65,.8)+vec2f(.45,.47),0.).rgb;
+  return a*weight.x+b*weight.y+c*weight.z;
+ }
+ fn skinStoneGrain(p:vec3f,weight:vec3f)->vec3f{
+  let uv=clamp(p+.5,vec3f(.012),vec3f(.988));
+  let a=textureSampleLevel(stoneAtlas,materialSampler,(vec2f(0.,2.)+uv.zy)*.25,0.).rgb;
+  let b=textureSampleLevel(stoneAtlas,materialSampler,(vec2f(2.,1.)+uv.xz)*.25,0.).rgb;
+  let c=textureSampleLevel(stoneAtlas,materialSampler,(vec2f(1.,0.)+uv.xy)*.25,0.).rgb;
+  return a*weight.x+b*weight.y+c*weight.z;
+ }
+ fn skinNumeralUV(index:u32,cellUV:vec2f)->vec2f{
+  let col=f32(index%5u);let row=f32(index/5u);
+  return (vec2f(col,row)+clamp(cellUV,vec2f(.005),vec2f(.995)))/vec2f(5.,4.);
+ }
+ fn skinInlayShade(paint:vec3f,bowl:vec3f,rim:f32,world:vec3f,h:vec3f,ray:vec3f,marks:vec3f)->vec3f{
+  let lit=dungeonLight(world,bowl,bowl.y,1.);
+  let refl=environment(reflect(ray,bowl));
+  return paint*(.1+lit.light*.92)*rim+refl*.025+vec3f(1.,.88,.71)*pow(max(0.,dot(bowl,h)),68.)*.29+marks;
+ }
+ @fragment fn customSkinFS(o:Out)->@location(0) vec4f{
+  let uvDeriv=max(length(dpdx(o.skinUV)),length(dpdy(o.skinUV)));
+  let pip=pipShape(o.local);let pipXDeriv=fwidth(length(pip.yz));let pipSlopeVec=pipSlope(o.local,pip);
+  let pipBn=bumpNormal(normalize(o.normal),o.world,pipSlopeVec,o.local);
+  let n=normalize(o.normal);
+  let ray=select(normalize(vec3f(scene.vp[0].z,scene.vp[1].z,scene.vp[2].z)),normalize(o.world-scene.eye.xyz),scene.eye.w>.5);
+  let l=normalize(scene.light.xyz-o.world);let h=normalize(l-ray);
+  let mat=scene.bodySlots[1].y;let region=u32(o.skinInfo.x+.5);let isCube=scene.bodySlots[1].z<.5;
+  var color:vec3f;
+  var marks=vec3f(0.);
+  if(mat<.5){
+   color=jellySkin(o,isCube,isCube);
+  }else{
+   let lit=dungeonLight(o.world,n,n.y,1.);
+   let refl=environment(normalize(reflect(ray,n)+o.local*.41));
+   let grazing=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
+   let glint=pow(max(0.,dot(n,h)),68.);
+   marks=lit.marks;
+   if(mat<1.5){
+    color=vec3f(.88,.89,.86)*lit.light+refl*(.025+.13*grazing)+vec3f(1.,.88,.71)*glint*.38;
+   }else if(mat<2.5){
+    let axis=o.local.y+.29*o.local.z+.08*o.local.x;
+    let brush=sin(1120.*axis+1.6*sin(axis*139.))+.5*sin(823.*axis);
+    color=vec3f(.83,.88,.96)*refl*(.72+.038*brush)+lit.light*.24+vec3f(.68,.82,1.)*pow(max(0.,dot(n,h)),23.)*.35;
+   }else{
+    let blend=pow(abs(n),vec3f(7.));let weight=blend/max(dot(blend,vec3f(1.)),.001);
+    if(mat<3.5){
+     color=skinWoodGrain(o.local,weight)*lit.light*1.45+vec3f(1.,.88,.71)*pow(max(0.,dot(n,h)),30.)*.065;
+    }else{
+     color=skinStoneGrain(o.local*1.16,weight)*lit.light*1.65+vec3f(.014,.018,.024)*(1.+grazing);
+    }
+   }
+   color+=marks;
+   if(isCube){
+    let x=length(pip.yz);let aa=max(.02,pipXDeriv*.8);
+    let paintMask=max(pip.x,1.-smoothstep(1.13-aa,1.13+aa,x));
+    let rim=.60+.4*smoothstep(.005,.14,1.-x);
+    let pipColor=skinInlayShade(o.color,pipBn,rim,o.world,normalize(l-ray),ray,marks);
+    color=mix(color,pipColor,paintMask);
+   }
+  }
+  if(region>=10u){
+   let idx=region-10u;
+   let sd=textureSampleLevel(numeralAtlas,materialSampler,skinNumeralUV(idx,o.skinUV),0.).r;
+   let inBounds=step(.015,o.skinUV.x)*step(o.skinUV.x,.985)*step(.015,o.skinUV.y)*step(o.skinUV.y,.985);
+   let aa=max(uvDeriv*6.5,.012);
+   let mask=smoothstep(.5-aa,.5+aa,sd)*inBounds;
+   if(mask>.001){
+    let stepUV=vec2f(1.5/128.);
+    let sdL=textureSampleLevel(numeralAtlas,materialSampler,skinNumeralUV(idx,o.skinUV-vec2f(stepUV.x,0.)),0.).r;
+    let sdR=textureSampleLevel(numeralAtlas,materialSampler,skinNumeralUV(idx,o.skinUV+vec2f(stepUV.x,0.)),0.).r;
+    let sdU=textureSampleLevel(numeralAtlas,materialSampler,skinNumeralUV(idx,o.skinUV-vec2f(0.,stepUV.y)),0.).r;
+    let sdD=textureSampleLevel(numeralAtlas,materialSampler,skinNumeralUV(idx,o.skinUV+vec2f(0.,stepUV.y)),0.).r;
+    let out2=vec2f(sdL-sdR,sdD-sdU);let gLen=length(out2);
+    let grad=select(vec2f(0.),out2/gLen,gLen>1e-4);
+    let refAxis=select(vec3f(0.,1.,0.),select(vec3f(0.,0.,1.),vec3f(0.,0.,-1.),n.y>0.),abs(n.y)>=.99);
+    let up=normalize(refAxis-n*dot(refAxis,n));let right=normalize(cross(up,n));
+    let depth=clamp((sd-.5)/.24,0.,1.);
+    let slope=1.65*(1.-depth)*smoothstep(0.,.18,depth);
+    let bowl=normalize(n-(grad.x*right+grad.y*up)*slope);
+    let rim=.60+.4*smoothstep(.005,.22,depth);
+    let paint=select(o.color,vec3f(.94,.92,.82),mat<.5);
+    let pipColor=skinInlayShade(paint,bowl,rim,o.world,h,ray,marks);
+    color=mix(color,pipColor,mask);
+   }
+  }
   return vec4f(voidFog(o.world,color),1.);
  }
  `;

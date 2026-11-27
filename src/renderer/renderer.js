@@ -21,7 +21,8 @@ import {
 import { dot, normalize, viewMatrix, cameraFrame } from './math.js';
 import { jellyScale, landingLayout } from './assembly.js';
 import { portalRing } from './geometry/mechanisms.js';
-import { colliderLines, surfaceBindings } from './geometry/surfaces.js';
+import { colliderLines, customShapeBindings, surfaceBindings } from './geometry/surfaces.js';
+import { createNumeralAtlas } from '../demo/numeral-atlas.js';
 import { shared } from './shaders/shared.js';
 import { skin } from './shaders/skin.js';
 import { compute } from './shaders/compute.js';
@@ -50,6 +51,8 @@ const smoothstep = (a, b, x) => {
 };
 // Collider kinds that are level masonry: cubes, floor tiles (also under belts), walls.
 const STONE_COLLIDERS = new Set(['block', 'floor', 'conveyor', 'wall']);
+const SKIN_MATERIALS = ['jelly', 'plastic', 'metal', 'wood', 'stone'];
+const SKIN_SHAPES = ['cube', 'd20', 'd4', 'lego'];
 class Renderer {
   constructor(canvas, soft) {
     this.canvas = canvas;
@@ -78,6 +81,8 @@ class Renderer {
     this.depthGlowColor = 'warm';
     this.depthGlowStrength = 1;
     this.dustSpeed = 1;
+    this.playerSkin = { material: 'jelly', shape: 'cube' };
+    this.customShapes = new Map();
     this.filmData = new Float32Array(4);
     this.frames = 0;
     this.errors = [];
@@ -159,6 +164,10 @@ class Renderer {
       layout: 'auto',
       compute: { module: deform, entryPoint: 'deform' },
     });
+    this.customCompute = d.createComputePipelineAsync({
+      layout: 'auto',
+      compute: { module: deform, entryPoint: 'deformCustom' },
+    });
     this.sceneLayout = d.createBindGroupLayout({
       entries: [
         {
@@ -174,6 +183,8 @@ class Renderer {
         { binding: 6, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
         { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: {} },
         { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+        { binding: 9, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+        { binding: 10, visibility: GPUShaderStage.FRAGMENT, texture: {} },
       ],
     });
     this.skinLayout = d.createBindGroupLayout({
@@ -278,7 +289,10 @@ class Renderer {
       assemblyBuffers,
     );
     this.skin = pipeline('softVS', 'skinFS');
+    this.customCubeSkinPipeline = pipeline('softVS', 'customSkinFS');
+    this.customShapeSkinPipeline = pipeline('softCustomVS', 'customSkinFS');
     this.back = pipeline('softVS', 'backFS', 'front', 1, 'greater');
+    this.customBackPipeline = pipeline('softCustomVS', 'backFS', 'front', 1, 'greater');
     // Only where the jelly is behind something already drawn; never writes depth.
     const overlay = {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
@@ -293,7 +307,25 @@ class Renderer {
       false,
       overlay,
     );
+    this.customSilhouettePipeline = pipeline(
+      'softCustomVS',
+      'silhouetteFS',
+      'back',
+      4,
+      'greater',
+      false,
+      overlay,
+    );
     this.outlinePipeline = pipeline('softVS', 'outlineFS', 'back', 4, 'greater', false, overlay);
+    this.customOutlinePipeline = pipeline(
+      'softCustomVS',
+      'outlineFS',
+      'back',
+      4,
+      'greater',
+      false,
+      overlay,
+    );
     this.mistPipeline = pipeline('mistVS', 'mistFS', 'none', 4, 'less', false, overlay);
     this.effectPipeline = pipeline('solidVS', 'effectFS', 'back', 4, 'less', false, {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
@@ -588,6 +620,13 @@ class Renderer {
         (buffer, binding) => ({ binding, resource: { buffer } }),
       ),
     });
+    this.customComputeSceneGroup = d.createBindGroup({
+      layout: this.customCompute.getBindGroupLayout(0),
+      entries: [this.nodes, this.restNodes].map((buffer, binding) => ({
+        binding,
+        resource: { buffer },
+      })),
+    });
     this.latticeGroup = d.createBindGroup({
       layout: this.latticePipeline.getBindGroupLayout(0),
       entries: [this.uniform, this.nodes, this.edgeBuffer].map((buffer, binding) => ({
@@ -623,21 +662,28 @@ class Renderer {
       maxAnisotropy: 4,
     });
     this.keyAtlas = this.keyGlyphAtlas();
+    this.numeralAtlas = createNumeralAtlas(d);
+    this.dummyCustomVertex = d.createBuffer({ size: 64, usage: GPUBufferUsage.STORAGE });
     const materialEntries = [
       { binding: 8, resource: this.keyAtlas.createView() },
       { binding: 4, resource: this.stoneTexture.createView() },
       { binding: 5, resource: this.woodTexture.createView() },
       { binding: 6, resource: this.materialSampler },
       { binding: 7, resource: this.barrelTexture.createView() },
+      { binding: 10, resource: this.numeralAtlas },
+    ];
+    this.sceneBaseEntries = [
+      { binding: 0, resource: { buffer: this.uniform } },
+      { binding: 1, resource: { buffer: this.deformed } },
+      { binding: 2, resource: this.shadowTexture.createView() },
+      { binding: 3, resource: this.compareSampler },
+      ...materialEntries,
     ];
     this.sceneGroup = d.createBindGroup({
       layout: this.sceneLayout,
       entries: [
-        { binding: 0, resource: { buffer: this.uniform } },
-        { binding: 1, resource: { buffer: this.deformed } },
-        { binding: 2, resource: this.shadowTexture.createView() },
-        { binding: 3, resource: this.compareSampler },
-        ...materialEntries,
+        ...this.sceneBaseEntries,
+        { binding: 9, resource: { buffer: this.dummyCustomVertex } },
       ],
     });
     // A distinct unsampled depth texture avoids attachment/sampling hazards in the shadow pass.
@@ -654,6 +700,7 @@ class Renderer {
         { binding: 2, resource: this.dummyShadow.createView() },
         { binding: 3, resource: this.compareSampler },
         ...materialEntries,
+        { binding: 9, resource: { buffer: this.dummyCustomVertex } },
       ],
     });
     this.staticBuffer = d.createBuffer({
@@ -1061,6 +1108,13 @@ class Renderer {
       uniforms[GOAL_SLOTS_OFFSET + i] = player ? (g.slot ?? i) : -1;
     });
     players.forEach((p, i) => (uniforms[BODY_SLOTS_OFFSET + i] = p.slot ?? i));
+    const materialId = Math.max(0, SKIN_MATERIALS.indexOf(this.playerSkin.material));
+    const shapeId = Math.max(0, SKIN_SHAPES.indexOf(this.playerSkin.shape));
+    const customShape = shapeId > 0;
+    const customMaterial = materialId > 0;
+    const shapeEntry = customShape ? this.ensureCustomShape(this.playerSkin.shape) : null;
+    uniforms[BODY_SLOTS_OFFSET + 5] = materialId;
+    uniforms[BODY_SLOTS_OFFSET + 6] = shapeId;
     d.queue.writeBuffer(this.uniform, 0, uniforms);
     this.filmData.set([
       time,
@@ -1104,6 +1158,12 @@ class Renderer {
     computePass.setPipeline(this.compute);
     computePass.setBindGroup(0, this.computeGroup);
     computePass.dispatchWorkgroups(Math.ceil((players.length * 1350) / 64));
+    if (shapeEntry && players.length) {
+      computePass.setPipeline(this.customCompute);
+      computePass.setBindGroup(0, this.customComputeSceneGroup);
+      computePass.setBindGroup(1, shapeEntry.computeGroup);
+      computePass.dispatchWorkgroups(Math.ceil(shapeEntry.count / 64));
+    }
     computePass.end();
     const shadowPass = encoder.beginRenderPass({
       colorAttachments: [],
@@ -1162,13 +1222,22 @@ class Renderer {
     }
     // Before props: what is drawn later in front of the wall still covers the silhouette.
     if ((this.seeThrough === 'silhouette' || this.seeThrough === 'outline') && !assembling) {
-      opaque.setPipeline(
-        this.seeThrough === 'outline' ? this.outlinePipeline : this.silhouettePipeline,
-      );
+      const cubeSeeThrough =
+        this.seeThrough === 'outline' ? this.outlinePipeline : this.silhouettePipeline;
+      const customSeeThrough =
+        this.seeThrough === 'outline' ? this.customOutlinePipeline : this.customSilhouettePipeline;
+      opaque.setPipeline(cubeSeeThrough);
       opaque.setIndexBuffer(this.indexBuffer, 'uint32');
       players.forEach((p, i) => {
-        if (p.state !== 'dead' && jellyScale(level, i, layout.jellies + i, landingCount) >= 0.01)
-          opaque.drawIndexed(this.indexCount, 1, 0, 0, i);
+        if (p.state === 'dead' || jellyScale(level, i, layout.jellies + i, landingCount) < 0.01)
+          return;
+        if (i === 0 && shapeEntry) {
+          opaque.setPipeline(customSeeThrough);
+          opaque.setBindGroup(0, shapeEntry.sceneGroup);
+          opaque.draw(shapeEntry.count);
+          opaque.setBindGroup(0, this.sceneGroup);
+          opaque.setPipeline(cubeSeeThrough);
+        } else opaque.drawIndexed(this.indexCount, 1, 0, 0, i);
       });
       opaque.setPipeline(this.opaque);
     }
@@ -1298,35 +1367,52 @@ class Renderer {
         continue;
       }
       const i = order[layer].i;
-      const backPass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: this.exits[i].createView(),
-            clearValue: { r: 0, g: 0, b: 0, a: 0 },
-            loadOp: 'clear',
-            storeOp: 'store',
+      const isCustomPlayer = i === 0 && (customShape || customMaterial);
+      const customLayer = i === 0 && shapeEntry;
+      const layerGroup = customLayer ? shapeEntry.sceneGroup : this.sceneGroup;
+      if (!(isCustomPlayer && customMaterial)) {
+        const backPass = encoder.beginRenderPass({
+          colorAttachments: [
+            {
+              view: this.exits[i].createView(),
+              clearValue: { r: 0, g: 0, b: 0, a: 0 },
+              loadOp: 'clear',
+              storeOp: 'store',
+            },
+          ],
+          depthStencilAttachment: {
+            view: this.exitDepth.createView(),
+            depthClearValue: 0,
+            depthLoadOp: 'clear',
+            depthStoreOp: 'store',
           },
-        ],
-        depthStencilAttachment: {
-          view: this.exitDepth.createView(),
-          depthClearValue: 0,
-          depthLoadOp: 'clear',
-          depthStoreOp: 'store',
-        },
-      });
-      backPass.setPipeline(this.back);
-      backPass.setBindGroup(0, this.sceneGroup);
-      backPass.setBindGroup(1, this.skinGroups[(i + 1) % 5]);
-      backPass.setIndexBuffer(this.indexBuffer, 'uint32');
-      backPass.drawIndexed(this.indexCount, 1, 0, 0, i);
-      backPass.end();
-      encoder.copyTextureToTexture({ texture: this.hdr }, { texture: this.background }, [w, h]);
+        });
+        backPass.setPipeline(customLayer ? this.customBackPipeline : this.back);
+        backPass.setBindGroup(0, layerGroup);
+        backPass.setBindGroup(1, this.skinGroups[(i + 1) % 5]);
+        if (customLayer) backPass.draw(shapeEntry.count);
+        else {
+          backPass.setIndexBuffer(this.indexBuffer, 'uint32');
+          backPass.drawIndexed(this.indexCount, 1, 0, 0, i);
+        }
+        backPass.end();
+        encoder.copyTextureToTexture({ texture: this.hdr }, { texture: this.background }, [w, h]);
+      }
       const skin = layerPass();
-      skin.setPipeline(this.skin);
-      skin.setBindGroup(0, this.sceneGroup);
+      skin.setPipeline(
+        !isCustomPlayer
+          ? this.skin
+          : customLayer
+            ? this.customShapeSkinPipeline
+            : this.customCubeSkinPipeline,
+      );
+      skin.setBindGroup(0, layerGroup);
       skin.setBindGroup(1, this.skinGroups[i]);
-      skin.setIndexBuffer(this.indexBuffer, 'uint32');
-      skin.drawIndexed(this.indexCount, 1, 0, 0, i);
+      if (customLayer) skin.draw(shapeEntry.count);
+      else {
+        skin.setIndexBuffer(this.indexBuffer, 'uint32');
+        skin.drawIndexed(this.indexCount, 1, 0, 0, i);
+      }
       if (layer === order.length - 1) this.drawEffects(skin, level, effectCount);
       skin.end();
     }
@@ -1423,6 +1509,33 @@ class Renderer {
     finish.end();
     d.queue.submit([encoder.finish()]);
     this.frames++;
+  }
+  setPlayerSkin({ material, shape } = {}) {
+    if (material) this.playerSkin.material = SKIN_MATERIALS.includes(material) ? material : 'jelly';
+    if (shape) this.playerSkin.shape = SKIN_SHAPES.includes(shape) ? shape : 'cube';
+  }
+  ensureCustomShape(shape) {
+    if (this.customShapes.has(shape)) return this.customShapes.get(shape);
+    const { vertices, count } = customShapeBindings(shape);
+    const binds = this.buffer(vertices, GPUBufferUsage.STORAGE);
+    const deformed = this.device.createBuffer({
+      size: Math.max(64, count * 64),
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX,
+    });
+    const computeGroup = this.device.createBindGroup({
+      layout: this.customCompute.getBindGroupLayout(1),
+      entries: [
+        { binding: 0, resource: { buffer: binds } },
+        { binding: 1, resource: { buffer: deformed } },
+      ],
+    });
+    const sceneGroup = this.device.createBindGroup({
+      layout: this.sceneLayout,
+      entries: [...this.sceneBaseEntries, { binding: 9, resource: { buffer: deformed } }],
+    });
+    const entry = { count, binds, deformed, computeGroup, sceneGroup };
+    this.customShapes.set(shape, entry);
+    return entry;
   }
 }
 Object.assign(Renderer.prototype, sceneMethods, propsMethods, effectsMethods);

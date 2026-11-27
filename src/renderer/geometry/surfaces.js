@@ -1,4 +1,5 @@
 import { normalize } from '../math.js';
+import { createSkinGeometry, SKIN_VERTEX_STRIDE } from '../../demo/skin-geometry.js';
 export function colliderLines(boxes) {
   const data = [],
     colors = {
@@ -98,4 +99,37 @@ export function surfaceBindings(soft, { radius = 0.085, edgeSteps = 0 } = {}) {
     indices: new Uint32Array(indices),
     count: vertices.length / 12,
   };
+}
+
+export function customShapeBindings(shape, half = 0.38) {
+  const geometry = createSkinGeometry(shape);
+  const scale = shape === 'd4' ? 0.9 : 1;
+  const yShift = -half - geometry.minY * scale;
+  const count = geometry.vertexCount;
+  const vertices = new Float32Array(count * 16);
+  const clampParam = (value) => Math.max(-half, Math.min(half, value));
+  for (let i = 0; i < count; i++) {
+    const src = i * SKIN_VERTEX_STRIDE;
+    const dst = i * 16;
+    const x = geometry.vertices[src] * scale;
+    const y = geometry.vertices[src + 1] * scale + yShift;
+    const z = geometry.vertices[src + 2] * scale;
+    vertices[dst] = clampParam(x);
+    vertices[dst + 1] = clampParam(y);
+    vertices[dst + 2] = clampParam(z);
+    vertices[dst + 3] = 0;
+    vertices[dst + 4] = x;
+    vertices[dst + 5] = y;
+    vertices[dst + 6] = z;
+    vertices[dst + 7] = 0;
+    vertices[dst + 8] = geometry.vertices[src + 3];
+    vertices[dst + 9] = geometry.vertices[src + 4];
+    vertices[dst + 10] = geometry.vertices[src + 5];
+    vertices[dst + 11] = 0;
+    vertices[dst + 12] = geometry.vertices[src + 10];
+    vertices[dst + 13] = geometry.vertices[src + 11];
+    vertices[dst + 14] = geometry.vertices[src + 9];
+    vertices[dst + 15] = 0;
+  }
+  return { vertices, count };
 }

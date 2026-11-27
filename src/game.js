@@ -2126,6 +2126,12 @@ for (const radio of document.querySelectorAll('[name=see-through]'))
   radio.addEventListener('change', (e) => (sceneRenderer.seeThrough = e.target.value));
 for (const radio of document.querySelectorAll('[name=depth-glow-color]'))
   radio.addEventListener('change', (e) => (sceneRenderer.depthGlowColor = e.target.value));
+for (const radio of document.querySelectorAll('[name=player1-skin-material]'))
+  radio.addEventListener('change', (e) =>
+    sceneRenderer.setPlayerSkin?.({ material: e.target.value }),
+  );
+for (const radio of document.querySelectorAll('[name=player1-skin-shape]'))
+  radio.addEventListener('change', (e) => sceneRenderer.setPlayerSkin?.({ shape: e.target.value }));
 for (const [id, property] of [
   ['grain-strength', 'grainStrength'],
   ['grain-size', 'grainSize'],

@@ -489,6 +489,9 @@ h2 {
   border-color: #bd995c99;
   color: #eed5a2;
 }
+.skin-settings .projection-options + .projection-options {
+  margin-top: 8px;
+}
 .camera-actions,
 .camera-zoom,
 .camera-turn {
