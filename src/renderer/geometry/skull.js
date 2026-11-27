@@ -1,20 +1,90 @@
 import { box, sphere } from '../mesh.js';
+import { cross, normalize } from '../math.js';
 const jellySockets = [0.018, 0.035, 0.027];
 export const JELLY_IVORY = [0.88, 0.84, 0.65],
   JELLY_BONE_CENTER = [0, -0.205, -0.025],
   JELLY_BONE_TILT = 0.38;
 
 export function jellySkullGeometry(mesh) {
-  skullGeometry(mesh, { bone: JELLY_IVORY, dark: jellySockets });
+  for (const vertex of jellySkullMesh()) mesh.push(vertex);
 }
 
 let cachedSkull, supportVertices;
 export function jellySkullMesh() {
   if (!cachedSkull) {
     cachedSkull = [];
-    jellySkullGeometry(cachedSkull);
+    sculptJellySkull(cachedSkull);
   }
   return cachedSkull;
+}
+
+// Trace the cranium from the front (+z) to the back, sinking the sockets into its surface.
+function jellyCranium(azimuth, polar) {
+  const ring = Math.sin(polar),
+    height = Math.sin(azimuth) * ring,
+    x = Math.cos(azimuth) * ring * 0.178 * (1 + height * 0.13),
+    y = 0.047 + height * 0.153,
+    facing = Math.cos(polar),
+    z = -0.007 + facing * 0.147;
+  if (facing <= 0) return { position: [x, y, z], shade: 0 };
+
+  const eyeY = y - 0.038,
+    eyeX = Math.abs(x) - 0.07 - eyeY * 0.2,
+    eye = Math.hypot(eyeX / 0.055, eyeY / 0.061),
+    noseY = (y + 0.046) / 0.026,
+    noseWidth = 0.025 * (1 - Math.max(-1, Math.min(1, noseY)) * 0.48),
+    nose = Math.hypot(x / noseWidth, noseY);
+  const depth = 0.029 * socketFalloff(eye, 0.47) + 0.019 * socketFalloff(nose, 0.24),
+    shade = Math.max(socketFalloff(eye, 0.76), socketFalloff(nose, 0.63));
+  return { position: [x, y, z - depth], shade };
+}
+
+function socketFalloff(radius, inner) {
+  const t = Math.max(0, Math.min(1, (1 - radius) / (1 - inner)));
+  return t * t * (3 - 2 * t);
+}
+
+function sculptJellySkull(mesh) {
+  const rings = 25,
+    segments = 48,
+    delta = 0.001;
+  const tangent = (a, b) => b.position.map((v, i) => v - a.position[i]);
+  const surface = Array.from({ length: rings + 1 }, (_, row) => {
+    // Keep more detail where the eyes and nose interrupt the smooth silhouette.
+    const polar = Math.PI * (row / rings) ** 1.45,
+      sample = Math.max(delta, Math.min(Math.PI - delta, polar));
+    return Array.from({ length: segments }, (_, col) => {
+      const azimuth = (col / segments) * Math.PI * 2,
+        { position, shade } = jellyCranium(azimuth, polar),
+        across = tangent(
+          jellyCranium(azimuth - delta, sample),
+          jellyCranium(azimuth + delta, sample),
+        ),
+        along = tangent(
+          jellyCranium(azimuth, sample - delta),
+          jellyCranium(azimuth, sample + delta),
+        ),
+        normal = normalize(cross(along, across)),
+        color = JELLY_IVORY.map((v, i) => v + (jellySockets[i] - v) * shade);
+      return [...position, ...normal, ...color, 1, 0, 0];
+    });
+  });
+  for (let row = 0; row < rings; row++) {
+    const front = surface[row],
+      back = surface[row + 1];
+    for (let col = 0; col < segments; col++) {
+      const next = (col + 1) % segments;
+      if (row < rings - 1) mesh.push(...front[col], ...back[col], ...back[next]);
+      if (row > 0) mesh.push(...front[col], ...back[next], ...front[next]);
+    }
+  }
+  // Three blunt teeth break up the silhouette below the cheeks.
+  for (const [x, y] of [
+    [-0.038, -0.108],
+    [0, -0.115],
+    [0.038, -0.108],
+  ])
+    box(mesh, [x, y, 0.053], [0.035, 0.066, 0.077], JELLY_IVORY, 0.012, 1, 2);
 }
 
 // Project the distinct model vertices so a tumbling skull can land on its jaw, brow or crown.
@@ -68,7 +138,7 @@ export function jellyBoneGeometry(mesh, center, tilt = 0, shape) {
     );
 }
 
-// One shared skull, built facing +z with a cranium half-width of 0.145 units: a rounded
+// The archer and decor skull, built facing +z with a cranium half-width of 0.145 units: a rounded
 // vault, brow and cheekbones, a narrower upper jaw and separate mandible, slanted sockets,
 // a heart-shaped nasal cavity and two rows of individual teeth. Returns the socket centres
 // so callers can light them (the archer's embers).

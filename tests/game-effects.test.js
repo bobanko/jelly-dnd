@@ -360,13 +360,11 @@ test('jelly remains upload the living skull mesh, transformed rigidly, and fade 
     }
     for (let k = 6; k <= 9; k++) assert.equal(opaque[i + k], Math.fround(livingSkull[i + k]));
   }
-  const colors = new Set();
   for (let k = 0; k < opaque.length; k += 12) {
-    colors.add(opaque[k + 6]);
+    if (k >= livingSkull.length) assert.equal(opaque[k + 6], Math.fround(0.88));
     assert.equal(opaque[k + 9], 1);
     assert.equal(opaque[k + 10], 1);
   }
-  assert.deepEqual(colors, new Set([Math.fround(0.88), Math.fround(0.018)]));
   for (const part of effects.jellyRemains) part.age = part.life - JELLY_REMAINS_FADE / 2;
   assert.equal(effectsMethods.effects.call(renderer, effects, view), count);
   const fading = renderer.device.queue.data;
