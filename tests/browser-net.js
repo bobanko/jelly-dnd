@@ -1,8 +1,8 @@
 // Network play between two pages of one browser (BroadcastChannel transport): joining, the
 // host sending a guest to its level, shared simulation, restart, a dropped guest and its
 // return, and moving on to another level together.
-// Needs the dev server (npm start) and Chrome with WebGPU. With RELAY=dev in the environment
-// the pages talk through the local relay instead (npm run relay:dev); with RELAY=cloud,
+// Needs the dev server (pnpm start) and Chrome with WebGPU. With RELAY=dev in the environment
+// the pages talk through the local relay instead (pnpm run relay:dev); with RELAY=cloud,
 // through the deployed one (src/net/config.js), which adds its own real delay. The pages link
 // up directly (WebRTC) unless DIRECT=0 is set too.
 import { chromium } from './browser-harness.js';

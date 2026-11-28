@@ -3,7 +3,7 @@
 //                 the home screen (apple-touch-icon) and the web app manifest (also maskable:
 //                 the skull stays inside the safe circle);
 //   favicon-32.png the bare skull on transparency, for browsers that take no SVG favicon.
-// Run `npm run icons` after changing the skull. Needs Chrome, like the browser tests.
+// Run `pnpm run icons` after changing the skull. Needs Chrome, like the browser tests.
 import { chromium } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';

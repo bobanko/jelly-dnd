@@ -9,7 +9,7 @@ import { relayUrl } from './config.js';
 //   ?room=CODE          join the room
 //   ?room=CODE&host=1   host it (the host's machine is the clock and picks the levels)
 //   &ping=120           development: add this much round-trip delay, ms
-//   &relay=dev          use the relay started by `npm run relay:dev` on this address, port 8787
+//   &relay=dev          use the relay started by `pnpm run relay:dev` on this address, port 8787
 //   &relay=local        connect tabs of this browser only, even when a relay is configured
 //   &direct=0           development: no direct WebRTC links, everything through the relay
 const param = (search, name) =>

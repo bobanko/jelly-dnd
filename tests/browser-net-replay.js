@@ -1,5 +1,5 @@
 // How fast a machine that joins late replays the host's input log.
-// Usage: npm run profile:net-replay [-- secondsOfPlayBeforeJoining]   (needs npm start)
+// Usage: pnpm run profile:net-replay [-- secondsOfPlayBeforeJoining]   (needs pnpm start)
 import { chromium } from './browser-harness.js';
 const SECONDS = Number(process.argv[2] || 20);
 const browser = await chromium.launch({

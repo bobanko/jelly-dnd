@@ -1,6 +1,6 @@
 # Cloudflare Worker that relays network play. See docs/multiplayer.md.
-#   npm run relay:dev      local relay on ws://localhost:8787 (no account needed)
-#   npm run relay:deploy   publish (after `npx wrangler login`)
+#   pnpm run relay:dev      local relay on ws://localhost:8787 (no account needed)
+#   pnpm run relay:deploy   publish (after `pnpm exec wrangler login`)
 name = "jelly-bones-relay"
 main = "src/index.js"
 compatibility_date = "2025-10-01"

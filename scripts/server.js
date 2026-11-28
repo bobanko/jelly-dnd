@@ -15,7 +15,7 @@ export function createDevServer({ secure = false, directory = root } = {}) {
       fs.readFile(path.join(directory, '.certs', 'rootCA.cer'), (error, data) => {
         if (error) {
           res.writeHead(404);
-          return res.end('Start npm run start:https first to generate the local certificate.');
+          return res.end('Start pnpm run start:https first to generate the local certificate.');
         }
         res.setHeader('Content-Type', 'application/x-x509-ca-cert');
         res.setHeader('Content-Disposition', 'attachment; filename="jelly-dev-ca.cer"');

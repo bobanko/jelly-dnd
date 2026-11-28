@@ -1,7 +1,7 @@
 // Touch controls: the two joysticks drive the jellies through their key sets, a finger on the
 // scene orbits the camera, key hints give way to the sticks. Also the HUD scale on a desktop
 // high-density screen, which must not depend on the window width, and the full-width footer.
-// Needs the dev server (npm start) and Chrome with WebGPU.
+// Needs the dev server (pnpm start) and Chrome with WebGPU.
 import { chromium } from './browser-harness.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

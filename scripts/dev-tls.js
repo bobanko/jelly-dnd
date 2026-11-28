@@ -23,7 +23,7 @@ export function localTLS(root, addresses = localAddresses()) {
       execFileSync('openssl', args, { cwd: directory, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (error) {
       if (error.code === 'ENOENT')
-        throw Error('HTTPS setup needs OpenSSL. Install it and run npm run start:https again.');
+        throw Error('HTTPS setup needs OpenSSL. Install it and run pnpm run start:https again.');
       throw Error('OpenSSL: ' + (error.stderr?.toString().trim() || error.message));
     }
   };

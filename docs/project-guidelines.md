@@ -139,7 +139,7 @@
 
 - Preserve gameplay, level formats, saved progress, editor drafts, and undo/redo behavior unless the task explicitly targets them.
 - Work in focused, reviewable stages. Avoid mixing behavior changes with mechanical renaming or formatting.
-- Run `npm run check` and `npm test` after code changes, plus relevant browser checks for affected interactions or layouts. Documentation-only changes do not require runtime tests.
+- Run `pnpm run check` and `pnpm test` after code changes, plus relevant browser checks for affected interactions or layouts. Documentation-only changes do not require runtime tests.
 - Use the already-running server for browser verification; do not start a local/dev server unless the user explicitly authorizes it.
 - The current server and browser tests use `http://localhost:3000/`. Use that URL unless the user supplies another existing server URL; keep documentation and test configuration consistent when changing the default.
 - If the expected server is unavailable, skip browser verification and report the omission. Do not launch a server or probe alternate ports as a workaround.

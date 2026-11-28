@@ -1,5 +1,5 @@
 // Bit-exact fingerprint and timing of the soft-body solver.
-// Usage: npm run profile:solver [-- stepsForBenchmark]
+// Usage: pnpm run profile:solver [-- stepsForBenchmark]
 // Optimisations of the solver must keep the printed fingerprint unchanged.
 const root = new URL('../src/world/', import.meta.url).href;
 const { World } = await import(root + 'physics.js');

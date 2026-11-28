@@ -17,9 +17,9 @@ const imageTypes = {
 };
 
 const usage =
-  'npm run vectorize -- --check                         Check keys and show credits\n' +
-  'npm run vectorize -- <image> [options]               Free test run (watermarked)\n' +
-  'npm run vectorize -- <image> --production [options]  Clean SVG (uses 1 credit)\n\n' +
+  'pnpm run vectorize -- --check                         Check keys and show credits\n' +
+  'pnpm run vectorize -- <image> [options]               Free test run (watermarked)\n' +
+  'pnpm run vectorize -- <image> --production [options]  Clean SVG (uses 1 credit)\n\n' +
   'Options:\n' +
   '  --preset <name>     Parameter preset from scripts/vectorize-presets.json\n' +
   '  --set key=value     Any API parameter, e.g. --set processing.max_colors=4 (repeatable)\n' +

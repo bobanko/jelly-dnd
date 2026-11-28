@@ -32,9 +32,9 @@ export async function main(args = process.argv.slice(2)) {
   const [command, ...flags] = args;
   if (!command || command === '--help' || command === '--list') {
     console.log(
-      'npm run audio -- --check              Check authentication without generation\n' +
-        'npm run audio -- <preset> --dry-run   Preview a request without using credits\n' +
-        'npm run audio -- <preset>             Generate one MP3 (uses credits)\n\n' +
+      'pnpm run audio -- --check              Check authentication without generation\n' +
+        'pnpm run audio -- <preset> --dry-run   Preview a request without using credits\n' +
+        'pnpm run audio -- <preset>             Generate one MP3 (uses credits)\n\n' +
         'Presets: ' +
         Object.keys(presets).join(', '),
     );
