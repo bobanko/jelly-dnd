@@ -296,6 +296,28 @@ test('lobby colour picks: each machine takes free colours, the rest are dealt ro
   assertInSync(host, guest, 1);
 });
 
+test('a colour picked by a machine that went away can be taken by another', () => {
+  const network = new MemoryNetwork(),
+    host = machine(network, 'host', { host: true, level: FOUR_PLAYERS }),
+    guest = machine(network, 'guest', { latency: 20, level: FOUR_PLAYERS }),
+    third = machine(network, 'third', { latency: 30, level: FOUR_PLAYERS });
+  run(network, [host, guest, third], 30);
+  const red = host.session.slots[2];
+  guest.session.claim(red, true);
+  run(network, [host, guest, third], 30);
+  third.session.claim(red, true);
+  run(network, [host, guest, third], 30);
+  assert.equal(host.session.claimedBy(red), 1, 'kept while its machine is here');
+  // The guest closes its tab: after the takeover delay its pick no longer keeps others out.
+  guest.link.online = false;
+  run(network, [host, third], 240);
+  assert.ok(third.session.covering(2));
+  third.session.claim(red, true);
+  run(network, [host, third], 30);
+  assert.equal(host.session.claimedBy(red), 2);
+  assert.ok(third.session.owns(2));
+});
+
 test('picked colours survive a new level load through the host', () => {
   const network = new MemoryNetwork(),
     host = machine(network, 'host', { host: true, level: FOUR_PLAYERS }),

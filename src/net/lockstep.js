@@ -142,7 +142,7 @@ export class Session {
     return this.claimed[slot] ?? -1;
   }
   // Pick (take) or give back a colour for this machine. A colour another machine picked
-  // stays theirs; a guest asks the host, which deals anew.
+  // stays theirs while that machine is here; a guest asks the host, which deals anew.
   claim(slot, take) {
     if (this.host) return this.claimFor(0, slot, take);
     if (this.ready) this.transport.send({ type: 'claim', slot, take: Boolean(take) });
@@ -150,10 +150,11 @@ export class Session {
   claimFor(index, slot, take) {
     if (!this.slots.includes(slot)) return;
     const id = this.peers[index].id,
-      holder = this.claims[slot];
+      holder = this.claims[slot],
+      at = this.peers.findIndex((peer) => peer.id === holder);
     if (take) {
-      if (holder !== undefined && holder !== id && this.peers.some((peer) => peer.id === holder))
-        return;
+      // A machine that has been away a while (or left for good) does not keep others out.
+      if (holder !== undefined && holder !== id && at >= 0 && !this.away.has(at)) return;
       this.claims[slot] = id;
     } else if (holder === id) delete this.claims[slot];
     else return;

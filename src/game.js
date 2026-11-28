@@ -947,8 +947,10 @@ function updateLobby() {
       }
       row.append(icon, who);
       if (session) {
-        // A colour somebody else picked is theirs; any other can be taken.
-        const action = picked === me ? 'release' : picked < 0 ? 'take' : null;
+        // A colour somebody else picked is theirs while they are here (the host covers the
+        // jellies of a machine that is away); any other can be taken.
+        const action =
+          picked === me ? 'release' : picked < 0 || session.covering(i) ? 'take' : null;
         if (action) {
           const button = document.createElement('button');
           button.type = 'button';
