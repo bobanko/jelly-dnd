@@ -38,7 +38,7 @@ Short Russian gothic chamber-folk ballad, 95 BPM, about 2 minutes. Drama, dark i
 [NECROMANCER ONLY — inhuman spoken falsetto, sub-octave whisper]
 Души нынче дёшевы.
 Отдай своё имя —
-И оба получите прежние тела.
+И прежними станете. Оба. Живыми.
 
 [WARRIOR ONLY — low bass, quietly resolute]
 Бери моё имя. Невелика плата.
@@ -57,12 +57,14 @@ Short Russian gothic chamber-folk ballad, 95 BPM, about 2 minutes. Drama, dark i
 Я лук поднимаю: «Ты кто такой?»
 
 [WARRIOR ONLY — deep bass, spoken, barely audible]
+У костра ты клялся привести меня домой.
 Ты...
 Как меня звали?
 
 [NECROMANCER ONLY — dry inhuman speech, no music]
-И оба живы.
-Обожаю счастливые концы.
+Оба выбрались.
+Друг для друга — чужими.
+Какая прелесть.
 
 [End]
 ```
