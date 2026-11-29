@@ -2,6 +2,7 @@ import { PORTAL_LIMIT, KEY_LIMIT, LAVA_LIGHT_LIMIT } from '../layout.js';
 import { STONE_DETAIL } from '../mesh.js';
 import { ASSEMBLY_BLOCK_END } from '../assembly.js';
 import { runeGlyphShader } from '../geometry/runes.js';
+import { CURB } from '../geometry/lava.js';
 import { LEVEL_BEAM_FADE } from '../../world/beam-reach.js';
 // Linear HDR colour of the void at the bottom of the screen, shared by fog and sky.
 export const VOID_COLOR = '.0026,.0034,.0068';
@@ -610,12 +611,9 @@ export const shared = `
   }
   if(o.material>28.5&&o.material<29.5){
    // Emissive lava: rounded, lumpy plates of cooled crust (near black in the middle, deep red
-   // towards the rim) floating on red-orange melt that runs orange-hot in the seams.
-   let t=scene.options.z;
-   // The crust drifts with the flow: a steady diagonal drift plus a slow turning swirl, so the
-   // current meanders around the diagonal (this is the closed-form integral of that velocity).
-   let drift=vec2f(.06,.045)*t+vec2f(sin(t*.07),-cos(t*.07))*.7;
-   let q=o.world.xz-drift;
+   // towards the rim) resting on red-orange melt that runs orange-hot in the seams. It lies
+   // still like a lake: the plates only breathe and slowly reshape.
+   let t=scene.options.z;let q=o.world.xz;
    // A wobbly warp bends the straight cell borders into winding channels.
    let warp=vec2f(sin(q.y*2.3+t*.21)+sin(q.y*6.1+q.x*3.7)*.9,sin(q.x*2.1-t*.17)+sin(q.x*5.7-q.y*4.3)*.9)*.11;
    let big=lavaCells(q*1.9+warp);let small=lavaCells(q*4.9+warp*2.+vec2f(4.7,1.3));
@@ -623,15 +621,30 @@ export const shared = `
    let lumps=(small.x-.35)*.25;
    let edge=min(.5-big.x-lumps,(big.y-.12)*.6+lumps*.3);
    let plate=smoothstep(-.02,.04,edge);
-   // The melt runs a little faster than the crust, in brighter and duller streaks.
-   let m=o.world.xz-drift*1.6;
-   let streak=.85+.15*sin(m.x*3.1+m.y*2.3+sin(m.y*4.7-m.x*1.9)*1.3);
+   let streak=.88+.12*sin(q.x*3.1+q.y*2.3+sin(q.y*4.7-q.x*1.9)*1.3+t*.4);
    let heat=max(smoothstep(.06,.22,-edge),1.-smoothstep(.0,.05,big.y));
    let pulse=(.86+.14*sin(t*1.6+big.x*7.+q.x*1.3))*streak;
    // Low green keeps the melt red-orange after the tone curve and gamma, not yellow.
    let crust=mix(vec3f(.3,.018,.004),vec3f(.04,.006,.003),smoothstep(.0,.26,edge))+vec3f(.55,.045,.005)*(1.-smoothstep(.0,.07,edge))*pulse;
    let molten=mix(vec3f(.9,.075,.006),vec3f(1.15,.24,.02),heat)*pulse;
    result=mix(molten,crust,plate);
+   // The melt shies away from stone: next to a wall or rim its surface rolls down into a dark,
+   // cooled groove, with a brighter rounded crest just before it. The vertex colour holds
+   // bits of the closed sides (r), which of them are rims (g) and the inner corner stones (b);
+   // uv is the cell centre (see lavaPool).
+   let d=o.world.xz-o.local.xz;let closed=u32(o.color.r+.5);let rims=u32(o.color.g+.5);let stones=u32(o.color.b+.5);
+   let sides=array<vec2f,4>(vec2f(1,0),vec2f(-1,0),vec2f(0,1),vec2f(0,-1));
+   var gap=9.;
+   for(var k=0u;k<4u;k++){
+    if((closed&(1u<<k))!=0u){gap=min(gap,select(.515,${0.5 - CURB},(rims&(1u<<k))!=0u)-dot(d,sides[k]));}
+   }
+   let corners=array<vec2f,4>(vec2f(1,1),vec2f(1,-1),vec2f(-1,1),vec2f(-1,-1));
+   for(var k=0u;k<4u;k++){
+    if((stones&(1u<<k))!=0u){gap=min(gap,length(max(vec2f(${0.5 - CURB})-d*corners[k],vec2f(0.))));}
+   }
+   let groove=1.-smoothstep(0.,.13,gap);
+   let crest=exp(-pow((gap-.15)/.045,2.));
+   result=mix(result*(1.+crest*.45),vec3f(.035,.006,.003),pow(groove,1.6)*.95);
    return vec4f(result,1.);
   }
   let glow=vec3f(2.4,2.35,2.2)*(.8+.2*max(0.,dot(n,v)));

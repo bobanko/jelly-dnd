@@ -5,7 +5,7 @@ import { OAK_WOOD, OAK_FRAME, bridgeOakPlank } from './geometry/wood.js';
 import { phaseTints, BUTTON_HOLE } from './geometry/mechanisms.js';
 import { phaseBlock, phaseGroundGlow, goalRune } from './geometry/runes.js';
 import { torchDecor, scatterDecor } from './geometry/decor.js';
-import { LAVA_SIDES, lavaBasin, lavaCorners, lavaPool, lavaLights } from './geometry/lava.js';
+import { LAVA_SIDES, lavaBasin, lavaInnerCorners, lavaPool, lavaLights } from './geometry/lava.js';
 import { occluderCells } from './see-through.js';
 import { assemblyDropOffset } from './assembly.js';
 // The finish plates' rune colours, per hero slot (see props.js goals).
@@ -170,10 +170,10 @@ export const sceneMethods = {
             !solid([b.x + dx, b.y, b.z + dz]) &&
             !solid([b.x + dx, b.y + 1, b.z + dz]) &&
             !(b.y <= 0 && b.y >= -1 && tile(b.x + dx, b.z + dz));
-        lavaBasin(mesh, b, sides, color, occlusion(b));
-        lavaCorners(mesh, b, sides, open);
+        const corners = lavaInnerCorners(sides, open);
+        lavaBasin(mesh, b, sides, corners, color, occlusion(b));
         recordBlock(assembly, mesh, from, [b.x, b.y - 0.5, b.z], [b.x, b.y, b.z]);
-        lavaPools.push({ b, sides });
+        lavaPools.push({ b, sides, corners });
         continue;
       }
       box(mesh, [b.x, b.y - 0.5, b.z], [0.97, 1, 0.97], color, 0.06, 0, 2, {
@@ -260,9 +260,9 @@ export const sceneMethods = {
     // Masonry comes first and uses the stone pipeline; decor follows in the same buffer.
     const decor = [];
     this.lavaLights = lavaLights(lavaPools.map(({ b }) => b));
-    for (const { b, sides } of lavaPools) {
+    for (const { b, sides, corners } of lavaPools) {
       const from = decor.length;
-      lavaPool(decor, b, sides);
+      lavaPool(decor, b, sides, corners);
       recordDecor(decor, from, b);
     }
     for (const p of level.world.grates || []) {
