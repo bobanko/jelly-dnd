@@ -304,7 +304,11 @@ test('schema rejects malformed coordinates, unsafe quantities, duplicate ids and
     (m) => (m.portals[0].color = 'unknown'),
     (m) => (m.pickups[0].kind = 'staff'),
     (m) => (m.plates[1].id = m.plates[0].id),
-    (m) => (m.crates = Array.from({ length: 5 }, (_, x) => ({ x, z: 3 }))),
+    (m) =>
+      (m.crates = Array.from({ length: L.limits.crates + 1 }, (_, k) => ({
+        x: k % m.size,
+        z: 3 + Math.floor(k / m.size),
+      }))),
   ]) {
     const map = L.copy(sunkenSanctum);
     modify(map);
