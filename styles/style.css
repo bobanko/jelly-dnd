@@ -984,6 +984,11 @@ footer {
   letter-spacing: 0.15em;
   user-select: none;
 }
+.level-problem {
+  margin-left: 10px;
+  color: #d9a441;
+  font-size: 0.8em;
+}
 .level-category-header:first-child {
   margin-top: 0;
   padding-top: 0;

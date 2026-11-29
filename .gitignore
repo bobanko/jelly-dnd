@@ -11,3 +11,5 @@ dist/
 .wrangler/
 .certs/
 concepts/
+# Written by scripts/build-level-index.js (GitHub Pages); the dev server makes it on request.
+levels/index.json

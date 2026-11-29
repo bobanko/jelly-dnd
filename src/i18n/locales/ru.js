@@ -71,6 +71,8 @@ export default {
   extraLevels: 'Экстра',
   campaignForTwo: 'Кампания на двоих',
   levelsForFour: 'На четверых',
+  unlistedLevels: 'Вне каталога',
+  levelProblems: 'Уровень с ошибками',
   editor: 'Редактор',
   back: 'Назад',
   select: 'Выбрать',

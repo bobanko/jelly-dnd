@@ -46,7 +46,7 @@ export async function loadLevels({
     $progress.value = 0.02;
   }
 
-  function renderLevelList(maps) {
+  function renderLevelList(maps, problems = {}) {
     const $list = document.querySelector('#menu-levels .level-list');
     if (!$list) return;
     $list.querySelectorAll('[data-level], .level-category-header').forEach(($el) => $el.remove());
@@ -76,7 +76,10 @@ export async function loadLevels({
       $list.append($button);
     });
 
-    const extraGroups = Array.isArray(catalog.extra) ? catalog.extra : [];
+    const extraGroups = [
+      ...(Array.isArray(catalog.extra) ? catalog.extra : []),
+      { unlisted: true, levels: Levels.unlistedFiles },
+    ];
     let extraCounter = 0;
     extraGroups.forEach((entry) => {
       const subcat = typeof entry === 'object' && entry ? entry.subcat : '';
@@ -84,7 +87,10 @@ export async function loadLevels({
         typeof entry === 'string' ? [entry] : (entry.levels ?? (entry.file ? [entry.file] : []));
       if (!files.length) return;
 
-      header(entry?.players === 4 ? 'levelsForFour' : 'extraLevels', subcat);
+      header(
+        entry?.unlisted ? 'unlistedLevels' : entry?.players === 4 ? 'levelsForFour' : 'extraLevels',
+        subcat,
+      );
 
       files.forEach((file) => {
         extraCounter += 1;
@@ -101,6 +107,15 @@ export async function loadLevels({
         $name.textContent = Levels.displayName(maps[key], i18n?.language);
         $label.append($name);
         $button.append($label);
+        if (problems[key]) {
+          // What the level check found, for whoever opens the map in the editor next.
+          const $mark = document.createElement('span');
+          $mark.className = 'level-problem';
+          $mark.textContent = '⚠';
+          $mark.setAttribute('aria-label', t('levelProblems'));
+          $mark.setAttribute('title', problems[key].join('\n'));
+          $label.append($mark);
+        }
         $list.append($button);
       });
     });
@@ -134,6 +149,26 @@ export async function loadLevels({
         !Array.isArray(catalog.extra)
       )
         throw Error('Invalid level catalog');
+      // Maps in levels/ that the catalog does not name come last among the extras. The list is
+      // levels/index.json (the dev server makes it, builds write it); without it there are none.
+      // A map that does not even parse stays out.
+      const unlistedMaps = new Map();
+      let found = [];
+      try {
+        found = (await readJSON('levels/index.json')).levels ?? [];
+      } catch {}
+      Levels.configureUnlisted(found.filter((file) => /^[a-z0-9-]+\.json$/i.test(file)).sort());
+      await Promise.all(
+        Levels.unlistedFiles.map(async (file) => {
+          try {
+            unlistedMaps.set(file, Levels.read(await readJSON('levels/' + file)));
+          } catch (error) {
+            console.warn('Skipping level ' + file + ': ' + error.message);
+          }
+        }),
+      );
+      // In the order of the list, not of the replies: the numbers must match on every page.
+      Levels.configureUnlisted(Levels.unlistedFiles.filter((file) => unlistedMaps.has(file)));
       const extraFiles = Levels.extraFiles;
       progress?.configure(catalog.standard, extraFiles);
       const params = new URLSearchParams(location.search);
@@ -164,7 +199,8 @@ export async function loadLevels({
       } else {
         if (!catalog.standard[selected - 1]) throw Error('Unknown level: ' + selected);
       }
-      const maps = {};
+      const maps = {},
+        problems = {};
       await Promise.all([
         ...catalog.standard.map(async (file, index) => {
           if (!/^[a-z0-9-]+\.json$/i.test(file)) throw Error('Invalid level file');
@@ -173,11 +209,12 @@ export async function loadLevels({
           if (errors.length) throw Error(file + ': ' + errors.join('\n'));
           maps[index + 1] = map;
         }),
+        // An extra level with problems (a draft being edited) is listed and playable, marked.
         ...extraFiles.map(async (file, index) => {
           if (!/^[a-z0-9-]+\.json$/i.test(file)) throw Error('Invalid level file');
-          const map = Levels.read(await readJSON('levels/' + file));
+          const map = unlistedMaps.get(file) ?? Levels.read(await readJSON('levels/' + file));
           const errors = Levels.issues(map);
-          if (errors.length) throw Error(file + ': ' + errors.join('\n'));
+          if (errors.length) problems['extra-' + (index + 1)] = errors;
           maps['extra-' + (index + 1)] = map;
         }),
         // The lobbies (for two and for four) only need to parse.
@@ -202,7 +239,7 @@ export async function loadLevels({
             Levels.displayName(maps[selected], i18n?.language);
         }
       }
-      renderLevelList(maps);
+      renderLevelList(maps, problems);
       await startEntry(entryScript);
       return { maps, progress, menuOnly };
     } catch (error) {

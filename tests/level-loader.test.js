@@ -5,7 +5,14 @@ import Levels from '../src/world/levels.js';
 import * as catalog from '../levels/catalog.js';
 import { loadLevels } from '../src/level-loader.js';
 import * as editorModel from '../src/editor/editor-model.js';
-async function boot({ entry = 'game.js', search = '', failure, deniedStorage = false } = {}) {
+// index: the maps levels/index.json lists (the dev server makes it); none when left out.
+async function boot({
+  entry = 'game.js',
+  search = '',
+  failure,
+  deniedStorage = false,
+  index,
+} = {}) {
   const element = () => ({
     hidden: true,
     textContent: '',
@@ -67,7 +74,10 @@ async function boot({ entry = 'game.js', search = '', failure, deniedStorage = f
       return {
         ok: url !== failure,
         status: url === failure ? 404 : 200,
-        json: async () => JSON.parse(fs.readFileSync(url, 'utf8')),
+        json: async () =>
+          url === 'levels/index.json' && index
+            ? { levels: index }
+            : JSON.parse(fs.readFileSync(url, 'utf8')),
       };
     },
     startEntry: async (entry) => entries.push(entry),
@@ -150,4 +160,27 @@ test('editor loading failure exposes an accessible alert and keeps the editor fr
   assert.equal(result.alerts.length, 1);
   assert.equal(result.alerts[0].role, 'alert');
   assert.match(result.alerts[0].textContent, /Could not load/);
+});
+
+test('maps the catalog does not name come last, marked when the level check finds problems', async () => {
+  const files = fs
+    .readdirSync('levels')
+    .filter((file) => /^[a-z0-9-]+.json$/i.test(file))
+    .sort();
+  // Listed in any order, numbered by name: the same numbers on every page.
+  const result = await boot({ index: [...files].reverse() }),
+    unlisted = Levels.unlistedFiles;
+  assert.deepEqual(unlisted, [...unlisted].sort());
+  assert.ok(unlisted.includes('soko2-2.json') && unlisted.includes('barrels-test.json'));
+  assert.ok(!unlisted.includes('lobby.json') && !unlisted.includes('01-first-steps.json'));
+  const list = result.elements['#menu-levels .level-list'].children,
+    header = list.findIndex(($el) => $el.children?.[0]?.dataset?.t === 'unlistedLevels');
+  assert.equal(list.length - header - 1, unlisted.length, 'the last group, all of them');
+  const key = 'extra-' + (Levels.extraFiles.indexOf('soko2-2.json') + 1),
+    $soko = list.find(($el) => $el.dataset.level === key);
+  assert.ok(result.maps[key], 'a map with problems still loads');
+  assert.ok($soko.children[0].children.some(($el) => $el.className === 'level-problem'));
+  // Without the list (a host that has none) the menu simply lacks the group.
+  await boot();
+  assert.deepEqual(Levels.unlistedFiles, []);
 });

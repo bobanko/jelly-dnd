@@ -128,7 +128,21 @@ function voxelize(input) {
   map.walls = map.walls.filter((p) => p.half < 0.4).map((p) => ({ ...p, y: p.base }));
   return read(map);
 }
+// Maps in levels/ that the catalog names nowhere: they come last among the extra levels.
+let unlisted = [];
+function configureUnlisted(files) {
+  const listed = new Set([
+    ...campaign.standard,
+    ...catalogExtraFiles(),
+    campaign.lobby,
+    campaign.lobby4,
+  ]);
+  unlisted = [...new Set(files)].filter((file) => !listed.has(file));
+}
 function getExtraFiles() {
+  return [...catalogExtraFiles(), ...unlisted];
+}
+function catalogExtraFiles() {
   if (!Array.isArray(campaign.extra)) return [];
   return campaign.extra.flatMap((entry) =>
     typeof entry === 'string'
@@ -836,10 +850,14 @@ const api = {
   get extraFiles() {
     return getExtraFiles();
   },
+  get unlistedFiles() {
+    return [...unlisted];
+  },
   standardLevel,
   extraLevel,
   lobbyLevel,
   lobbyFile,
+  configureUnlisted,
   fourPlayerLevels,
   displayName,
 };
@@ -867,6 +885,7 @@ export {
   extraLevel,
   lobbyLevel,
   lobbyFile,
+  configureUnlisted,
   fourPlayerLevels,
   displayName,
   configureMaps,

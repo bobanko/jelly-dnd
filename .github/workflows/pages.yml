@@ -27,6 +27,8 @@ jobs:
           node-version: 22
       # Replaces the "dev" placeholder with the build time and commit.
       - run: node scripts/build-version.js
+      # The list of maps (levels/index.json) that the dev server makes on request.
+      - run: node scripts/build-level-index.js
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

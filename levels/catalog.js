@@ -5,6 +5,8 @@ const catalog = {
   // One for two (a jelly per machine) and one for four (a jelly per set of keys pressed).
   lobby: 'lobby.json',
   lobby4: 'lobby-4.json',
+  // Maps in levels/ that no list here names are shown too, last among the extra levels
+  // ("Not in the catalog"; see configureUnlisted in src/world/levels.js).
   // The campaign, for two players.
   standard: [
     '01-first-steps.json',
@@ -54,22 +56,6 @@ const catalog = {
         'ds-hz-1-custom-hard.json',
         'ds-10-semidone.json',
         'ds-3-broken.json',
-      ],
-    },
-    // Everything else in levels/ that was nowhere in the game: drafts and tests, any number of
-    // players. Last, so no other numbers move. Not here: soko2-2.json (fails the level check:
-    // no amber finish) and бочки-тест.json (the loader takes Latin file names only).
-    {
-      subcat: 'остальные',
-      levels: [
-        '05-sunken-sanctum.json',
-        'beholder-guardians.json',
-        'death-27.json',
-        'draft-1.json',
-        'ds-04.json',
-        'ds-39-wipx.json',
-        'grid-test.json',
-        'test-dungeon.json',
       ],
     },
   ],

@@ -71,6 +71,8 @@ export default {
   extraLevels: 'Extra',
   campaignForTwo: 'Campaign for two',
   levelsForFour: 'For four',
+  unlistedLevels: 'Not in the catalog',
+  levelProblems: 'Level with problems',
   editor: 'Level editor',
   back: 'Back',
   select: 'Select',

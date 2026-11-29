@@ -65,7 +65,10 @@ for (const file of [...catalog.standard, ...extraFiles]) {
   add('levels/' + file);
   const map = Levels.read(JSON.parse(files.get('levels/' + file)));
   const errors = Levels.issues(map);
-  if (errors.length) throw Error(file + ': ' + errors.join('\n'));
+  // The campaign must be sound; an extra level with problems ships, marked in the menu.
+  if (errors.length && catalog.standard.includes(file))
+    throw Error(file + ': ' + errors.join('\n'));
+  if (errors.length) console.warn(file + ': ' + errors.join('; '));
 }
 // Other maps in levels/ ship for the editor's map list; they only need to parse.
 const allLevels = fs
