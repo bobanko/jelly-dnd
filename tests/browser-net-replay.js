@@ -1,4 +1,4 @@
-// How fast a machine that joins late replays the host's input log.
+// How soon a machine that joins late is in play: it gets a picture of the host's world.
 // Usage: pnpm run profile:net-replay [-- secondsOfPlayBeforeJoining]   (needs pnpm start)
 import { chromium } from './browser-harness.js';
 const SECONDS = Number(process.argv[2] || 20);
@@ -30,6 +30,6 @@ await guest.waitForFunction(() => net.session.queued < 30 && net.session.tick > 
 });
 const ms = Date.now() - start;
 console.log(
-  `backlog ${ticks} ticks (${(ticks / 120).toFixed(1)} s of play) replayed in ${ms} ms: ${(ticks / 120 / (ms / 1000)).toFixed(1)}x real time; desync ${await guest.evaluate(() => net.session.desync)}`,
+  `joined ${(ticks / 120).toFixed(1)} s into the level, in play ${ms} ms after loading; desync ${await guest.evaluate(() => net.session.desync)}`,
 );
 await browser.close();

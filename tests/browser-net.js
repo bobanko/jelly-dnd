@@ -189,7 +189,7 @@ import fs from 'node:fs';
     const before = (await state(host)).tick;
     await host.waitForTimeout(500);
     assert.ok((await state(host)).tick > before + 30, 'the host does not wait');
-    // It reloads the page and gets its jelly back, replaying what it missed.
+    // It reloads the page and gets its jelly back, from a picture of the host's world.
     await guest.reload();
     await playing(guest);
     await host.waitForFunction(() => !net.session.playerLagging(1));

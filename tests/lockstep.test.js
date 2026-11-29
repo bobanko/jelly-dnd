@@ -7,6 +7,7 @@ import * as Soft from '../src/world/soft-body.js';
 import { Session, CHECK_EVERY, pace } from '../src/net/lockstep.js';
 import { MemoryNetwork } from '../src/net/memory-transport.js';
 import { hashState, hashBodies } from '../src/net/state-hash.js';
+import { captureState, restoreState } from '../src/net/snapshot.js';
 import { scriptedInputs } from '../src/net/input-script.js';
 
 const FRAME = 1000 / 60,
@@ -34,11 +35,18 @@ function machine(network, id, { host = false, latency = 0, level = 1, seed = 1 }
       commands: [],
       asks: [],
       simulated: 0,
+      restored: 0,
     };
+  session.capture = () => captureState(m.runtime.world, m.runtime.bodies);
   m.frame = () => {
     session.poll();
     session.setIntent(keys(++m.frames));
     for (const item of session.advance(host ? 2 : pace(2, session.queued))) {
+      if (item.state) {
+        restoreState(m.runtime.world, m.runtime.bodies, structuredClone(item.state));
+        m.restored++;
+        continue;
+      }
       if (item.command) {
         m.commands.push(item.command.type);
         if (item.command.type === 'ask')
@@ -92,7 +100,7 @@ test('three machines with different pings stay in sync and each drives its own j
     assert.ok(Math.hypot(p.x - p.spawn.x, p.z - p.spawn.z) > 0.2 || p.deaths > 0);
 });
 
-test('a machine joining mid-level replays the log and catches up', () => {
+test('a machine joining mid-level starts from a picture of the world, not a replay', () => {
   const network = new MemoryNetwork(),
     host = machine(network, 'h', { host: true, seed: 1 });
   run(network, [host], 400);
@@ -101,8 +109,12 @@ test('a machine joining mid-level replays the log and catches up', () => {
   run(network, [host, late], 300);
   assert.deepEqual(late.session.owners, [0, 1]);
   assert.ok(host.session.tick - late.session.tick <= 20, 'caught up');
-  assert.ok(host.session.log.length < 700, 'equal inputs merge in the log');
-  assertInSync(host, late, 10);
+  assert.equal(late.restored, 1);
+  assert.ok(
+    late.simulated <= 600,
+    `simulated ${late.simulated} ticks: nothing from before it came`,
+  );
+  assertInSync(host, late, 4);
 });
 
 test('restart is applied on the same tick everywhere, and a later joiner starts from it', () => {
@@ -121,7 +133,7 @@ test('restart is applied on the same tick everywhere, and a later joiner starts 
   assert.equal(late.session.epoch, 1);
   assert.ok(!late.commands.includes('restart'), 'a fresh level needs no reset');
   assertInSync(host, client, 5);
-  assertInSync(host, late, 5);
+  assertInSync(host, late, 2);
   assert.ok([...host.hashes.keys()].some((key) => key.startsWith('1:')));
 });
 
@@ -139,14 +151,18 @@ test('a silent machine is flagged, its jelly stops, and it rejoins with the same
   const tick = host.session.tick;
   run(network, [host, client], 60);
   assert.equal(host.session.tick, tick + 120, 'the host plays on');
-  assert.deepEqual(host.session.log.at(-1).i.slice(2), [0, 0], 'the silent jelly stands still');
+  assert.deepEqual(
+    host.session.recent.findLast((bundle) => bundle.n).i.slice(2),
+    [0, 0],
+    'the silent jelly stands still',
+  );
   // The player reloads the page: same id, fresh world.
   const back = machine(network, 'a', { latency: 20, seed: 4 });
   run(network, [host, back], 300);
   assert.equal(back.session.me, 1);
   assert.equal(host.session.lagging.size, 0);
   assert.equal(back.session.lagging.size, 0);
-  assertInSync(host, back, 9);
+  assertInSync(host, back, 4);
 });
 
 test('the host drives the jellies of a machine away for long, and gives them back', () => {
@@ -165,7 +181,7 @@ test('the host drives the jellies of a machine away for long, and gives them bac
   // The host's keys now move it: its scripted input reaches the log.
   run(network, [host, client], 120);
   assert.ok(
-    host.session.log.slice(-20).some((entry) => entry.i[2] || entry.i[3]),
+    host.session.recent.slice(-120).some((bundle) => bundle.i && (bundle.i[2] || bundle.i[3])),
     'the covered jelly moves',
   );
   // The machine is back: its jelly is returned, and everybody agrees on the world.
@@ -208,17 +224,45 @@ test('bundles that arrive out of order or get lost are put right', () => {
   assert.deepEqual(host.session.current[1], { x: 0, z: 0 });
 });
 
-test('a client that fell too far behind to be resent is told to reload', () => {
+test('a client that fell too far behind to be resent starts over from a picture', () => {
   const network = new MemoryNetwork(),
     host = machine(network, 'h', { host: true, seed: 1 }),
     client = machine(network, 'a', { latency: 20, seed: 2 });
   run(network, [host, client], 60);
+  const restored = client.restored;
   let losing = true;
   client.link.lose = (message) => losing && message.type === 'ticks';
   run(network, [host, client], 1200);
   losing = false;
+  run(network, [host, client], 120);
+  assert.equal(client.session.goto, null, 'no page reload');
+  assert.equal(client.restored, restored + 1);
+  assert.ok(host.session.tick - client.session.tick < 30, 'back in step');
+  assertInSync(host, client, 2);
+});
+
+test('a client whose tab was hidden for long resyncs instead of replaying the backlog', () => {
+  const network = new MemoryNetwork(),
+    host = machine(network, 'h', { host: true, seed: 1 }),
+    client = machine(network, 'a', { latency: 20, seed: 2 });
+  run(network, [host, client], 120);
+  const restored = client.restored,
+    forgets = () => host.commands.filter((type) => type === 'forget').length,
+    forgot = forgets();
+  // Hidden a few seconds (no frames, but its socket still takes in every bundle): it replays
+  // them, so nobody's undo history is lost to a glance at another window.
+  run(network, [host], 300);
   run(network, [host, client], 60);
-  assert.equal(client.session.goto, '1');
+  assert.equal(client.restored, restored);
+  assert.equal(forgets(), forgot);
+  // Hidden for long: a fresh picture.
+  run(network, [host], 1000);
+  assert.ok(client.session.queued > 1800);
+  const before = client.simulated;
+  run(network, [host, client], 120);
+  assert.equal(client.restored, restored + 1);
+  assert.ok(client.simulated - before < 400, 'the backlog was dropped, not replayed');
+  assertInSync(host, client, 2);
 });
 
 test('a guest can ask for a restart; everybody sees who asked, nothing restarts', () => {

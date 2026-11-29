@@ -14,6 +14,7 @@ import * as Net from '../src/net/index.js';
 import * as TouchSticksModule from '../src/game/touch-sticks.js';
 import * as Lockstep from '../src/net/lockstep.js';
 import * as StateHash from '../src/net/state-hash.js';
+import * as Snapshot from '../src/net/snapshot.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -106,6 +107,7 @@ async function game(options = {}) {
     './net/index.js': Net,
     './net/lockstep.js': Lockstep,
     './net/state-hash.js': StateHash,
+    './net/snapshot.js': Snapshot,
   };
   const source =
     fs.readFileSync('src/game.js', 'utf8') +

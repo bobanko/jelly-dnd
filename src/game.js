@@ -20,6 +20,7 @@ import { TouchSticks } from './game/touch-sticks.js';
 import { menuOnly as JellyMenuOnly, progress as JellyProgress } from './runtime-context.js';
 import { createNet, newRoomCode, parseRoomCode, inviteLink } from './net/index.js';
 import { pace, CHECK_EVERY } from './net/lockstep.js';
+import { captureState, restoreState } from './net/snapshot.js';
 import { hashBodies } from './net/state-hash.js';
 
 const tr = (key) => JellyI18n?.t(key) ?? key;
@@ -836,7 +837,8 @@ function simulateNet(dt) {
     const chunk = Math.min(steps, 8),
       items = session.advance(chunk);
     for (const item of items) {
-      if (item.command) applyNetCommand(item.command);
+      if (item.state) restoreNet(item.state);
+      else if (item.command) applyNetCommand(item.command);
       else if (!won) {
         if (level.assembly) {
           stopLevelAssemblySound();
@@ -862,13 +864,57 @@ function simulateNet(dt) {
     if (!items.length) break;
   } while (steps > 0 && performance.now() < deadline);
 }
+// A picture of the game for a machine joining mid-level (see net/snapshot.js): the world, the
+// effects players watch together (debris, runes), and what this file keeps beside them that
+// later ticks read (the clock, the finish, undo's notion of a move) or players see.
+function captureNet() {
+  return {
+    world: captureState(world, bodies, { effects }),
+    game: {
+      runSeconds,
+      runDeaths: [...runDeaths],
+      finishHold,
+      won,
+      netIdle,
+      moves,
+      torches: torchStates.map((torch) => ({ ...torch })),
+    },
+  };
+}
+function restoreNet({ world: picture, game }) {
+  restoreState(world, bodies, picture, { effects });
+  effects.reducedMotion = reducedMotion; // this machine's own setting, not the host's
+  ({ runSeconds, finishHold, won, netIdle, moves } = game);
+  runDeaths.splice(0, runDeaths.length, ...game.runDeaths);
+  torchStates = game.torches;
+  torchGongCountdown = null;
+  history = [];
+  if (level.assembly) {
+    stopLevelAssemblySound();
+    level.assembly = null;
+  }
+  cameraShake.clear();
+  clearGoalVisuals();
+  sceneRenderer.platePress = [];
+  sceneRenderer.bridgeKey = undefined;
+  spikeSounds.reset(world);
+  mechanismSounds.reset(world, bodies);
+  jellyCollisionSounds.reset(players);
+  level.finishProgress = finishHold / WIN_HOLD_SECONDS;
+  updateRunSkulls();
+  updateGameCamera(0, true);
+  updateUI();
+}
 // Something the host ordered every machine to do on this tick.
 function applyNetCommand(command) {
   if (command.type === 'ask') {
-    // Timed by the game clock, so a replayed log shows no stale requests.
+    // Timed by the game clock, so a backlog replayed at speed shows no stale requests.
     if (NET_ASKS[command.what])
       netAsks[command.peer] = { what: command.what, until: runSeconds + NET_ASK_SECONDS };
     tone(520);
+  } else if (command.type === 'forget') {
+    // A machine joined from a picture, with no moves to undo: nobody keeps older ones.
+    history = [];
   } else if (command.type === 'undo') {
     undo(true);
     // Keys still held do not begin a new move: that takes letting go and pressing again.
@@ -1024,6 +1070,7 @@ function netRosterChanged() {
 if (net) {
   netLocalPlayers = players.map((_, i) => net.session.owns(i)).join();
   net.session.onroster = netRosterChanged;
+  net.session.capture = captureNet;
 }
 // Hands the keys still held for jelly `i` back to it, as a fresh move.
 function resumeHeldKeys(i) {

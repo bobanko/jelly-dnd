@@ -1,11 +1,12 @@
 // Lockstep network play. Every machine runs the same deterministic simulation; only inputs
 // travel. The host is the clock: it stamps everybody's latest input onto each simulation tick
-// and broadcasts it, so one slow player never stalls the others. A machine that joins late or
-// returns after a drop replays the host's input log from the start of the level.
+// and broadcasts it, so one slow player never stalls the others. A machine that joins late,
+// returns after a drop or falls too far behind gets a picture of the host's world (capture,
+// see snapshot.js) and plays on from there, instead of replaying every input since the start.
 //
 // The session knows nothing about the game or the wire. The game calls poll() every frame,
 // setIntent() with what its own players are holding, and advance(steps) to learn what to
-// simulate. A transport delivers plain objects: send(message, to) and onmessage(message, from).
+// simulate. The host's game sets capture(): a JSON picture of everything its next tick reads. A transport delivers plain objects: send(message, to) and onmessage(message, from).
 export const SILENT_AFTER = 700, // ms without a word before a machine is shown as lagging
   TAKEOVER_AFTER = 3000, // ms without a word before the host drives that machine's jellies
   CHECK_EVERY = 120; // ticks between state hash comparisons
@@ -14,6 +15,9 @@ const HELLO_EVERY = 500,
   KEEPALIVE_EVERY = 250,
   RESEND_AFTER = 250, // ms a gap in the bundles may last before the client asks again
   RECENT = 900, // bundles the host can resend, about 15 seconds
+  // Ticks queued (15 s) past which a client asks for a fresh picture instead of replaying them.
+  // Not sooner: a picture clears everybody's undo history, and a short backlog replays in a blink.
+  RESYNC_AFTER = 1800,
   ASK_EVERY = 1000; // ms between two requests a machine may show to the others
 const idle = () => ({ x: 0, z: 0 });
 const sign = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);
@@ -42,6 +46,7 @@ export class Session {
     this.ping = null; // ms round trip to the host
     this.goto = null; // level this machine must (re)load to rejoin the host
     this.onroster = null; // called when owners or the lagging set change
+    this.capture = null; // host: () => a picture of the game at the last tick handed out
     transport.onmessage = (message, from) => this.receive(message, from);
     // After a reconnect a guest says afresh what its players hold: the last word may be lost.
     transport.onopen = () => {
@@ -52,7 +57,6 @@ export class Session {
       this.peers = [...new Set([id, ...peers])].map((peer) => ({ id: peer, lastSeen: start }));
       this.current = Array.from({ length: playerCount }, idle);
       this.pending = [];
-      this.log = [];
       this.sequence = 0;
       this.run = Math.floor(this.now() * 1000) % 2147483647; // tells this level load from the last
       this.pendingHash = null;
@@ -64,7 +68,7 @@ export class Session {
       this.queue = [];
       this.next = null; // sequence number of the next bundle; null until welcomed
       this.run = null;
-      this.stale = false;
+      this.fresh = true; // nothing simulated yet: a level just loaded needs no picture
       this.sent = '';
       this.inputs = 0; // numbers this machine's input messages, so a late one cannot win
       this.ahead = new Map(); // bundles that overtook a missing one
@@ -195,8 +199,11 @@ export class Session {
     if (!this.host) {
       if (!this.ready && now - this.lastHello >= HELLO_EVERY) {
         this.lastHello = now;
-        this.transport.send({ type: 'hello', id: this.id });
+        this.transport.send({ type: 'hello', id: this.id, fresh: this.fresh });
       }
+      // Far behind (a tab that was hidden): a picture of the host's world is quicker than
+      // replaying all of it.
+      if (this.ready && this.queued > RESYNC_AFTER) this.resync();
       if (this.ready && now - this.lastAck >= ACK_EVERY) {
         this.lastAck = now;
         this.transport.send({ type: 'ack', sent: now });
@@ -225,13 +232,18 @@ export class Session {
     // Lets clients tell a paused host from a lost one. Commands wait for advance().
     if (!this.pending.length && now - this.lastSent >= KEEPALIVE_EVERY) this.broadcast(0);
   }
-  // What to do next, in order: { command } entries and { tick, inputs } entries to simulate.
+  // What to do next, in order: { command } entries, { tick, inputs } entries to simulate and,
+  // on a client that has just been welcomed, a { state } entry to restore first.
   // The host creates `steps` ticks; a client hands out at most `steps` received ones.
   advance(steps) {
     if (this.host) return steps > 0 || this.pending.length ? this.broadcast(steps) : [];
     const items = [];
     while (this.queue.length) {
       const bundle = this.queue[0];
+      if (bundle.state) {
+        items.push({ state: bundle.state });
+        bundle.state = null;
+      }
       if (bundle.c) {
         for (const command of bundle.c) this.apply(command, items);
         bundle.c = null;
@@ -267,30 +279,11 @@ export class Session {
     if (this.recent.length > RECENT) this.recent.shift();
     const items = [];
     for (const command of bundle.c || []) this.apply(command, items);
-    this.record(bundle);
     this.expand({ ...bundle }, steps, items);
     return items;
   }
   pendingLag() {
     return this.pending.findLast((command) => command.type === 'lag')?.peers;
-  }
-  // The replay log holds everything since the last restart, with runs of equal input merged.
-  record(bundle) {
-    // A machine joining after a restart starts from a fresh level: it needs nothing older.
-    let commands = bundle.c;
-    const restart = commands?.findLastIndex((command) => command.type === 'restart') ?? -1;
-    if (restart >= 0) {
-      this.log = [];
-      commands = commands.slice(restart + 1);
-    }
-    if (!commands?.length) commands = undefined;
-    if (!bundle.n && !commands) return;
-    const last = this.log.at(-1),
-      entry = { n: bundle.n, i: bundle.i, c: commands };
-    if (last && !entry.c && (!last.n || String(last.i) === String(entry.i))) {
-      last.n += entry.n;
-      last.i ??= entry.i;
-    } else this.log.push(entry);
   }
   apply(command, items) {
     if (command.type === 'owners') {
@@ -317,6 +310,14 @@ export class Session {
     }
     return steps;
   }
+  // Client: start over from a fresh picture of the host's world.
+  resync() {
+    this.next = null;
+    this.queue = [];
+    this.ahead.clear();
+    this.gapSince = null;
+    this.lastHello = -Infinity;
+  }
   compare(key, hash, own, other) {
     if (other.has(key)) {
       if (other.get(key) !== hash) this.desync ??= key;
@@ -331,11 +332,11 @@ export class Session {
     if (this.host) return this.receiveAsHost(message, from);
     if (message.type === 'welcome') {
       if (this.ready) return;
-      // Another level, or a world left over from the host's previous load: start afresh.
-      if (message.level !== this.level || this.stale) {
+      if (message.level !== this.level) {
         this.goto = message.level;
         return;
       }
+      if (!message.state && !this.fresh) return; // a world of its own already: wait for one
       this.run = message.run;
       this.me = message.me;
       this.owners = message.owners;
@@ -343,20 +344,20 @@ export class Session {
       this.covered = new Set(message.covered);
       this.lagging = new Set(message.lagging);
       this.epoch = message.epoch;
+      this.tick = message.tick;
       this.next = message.next;
-      this.queue = message.log.map((entry) => ({ ...entry }));
+      this.queue = message.state ? [{ n: 0, state: message.state }] : [];
+      this.fresh = false;
+      this.mine.clear();
+      this.theirs.clear();
       this.lastHeard = this.now();
       this.onroster?.();
     } else if (message.type === 'ticks') {
       if (!this.ready) return;
-      // The host has loaded a level anew without this machine noticing: ask which one.
-      if (message.r !== this.run) {
-        this.stale = true;
-        this.next = null;
-        return;
-      }
+      // The host has loaded the level anew without this machine noticing: start over.
+      if (message.r !== this.run) return this.resync();
       this.lastHeard = this.now();
-      // Bundles sent before the welcome are already in its log.
+      // Bundles sent before the welcome are already in its picture.
       if (message.s < this.next) return;
       // Bundles may arrive out of order or go missing: later ones wait for the gap to fill.
       this.ahead.set(message.s, message);
@@ -367,8 +368,8 @@ export class Session {
       }
       this.gapSince = this.ahead.size ? (this.gapSince ?? this.now()) : null;
     } else if (message.type === 'reload') {
-      // The missing bundles are older than the host remembers: load the level anew.
-      this.goto ??= this.level;
+      // The missing bundles are older than the host remembers: start over from a picture.
+      this.resync();
     } else if (message.type === 'pong') this.ping = this.now() - message.sent;
   }
   receiveAsHost(message, from) {
@@ -385,6 +386,10 @@ export class Session {
       this.owners.forEach((owner, player) => {
         if (owner === index) this.current[player] = idle();
       });
+      // A level nobody has played yet is the same everywhere; otherwise the newcomer gets a
+      // picture of this world, and undo histories begin anew everywhere where its own begins.
+      const fresh = Boolean(message.fresh) && this.tick === 0 && this.epoch === 0;
+      if (!fresh) this.pending.push({ type: 'forget' });
       this.transport.send(
         {
           type: 'welcome',
@@ -396,7 +401,8 @@ export class Session {
           covered: [...this.covered],
           lagging: [...this.lagging],
           epoch: this.epoch,
-          log: this.log.map((entry) => ({ ...entry })),
+          tick: this.tick,
+          state: fresh ? null : (this.capture?.() ?? null),
           next: this.sequence,
         },
         from,
@@ -431,8 +437,8 @@ export class Session {
 
 // How many ticks a client simulates this frame: `due` by its own clock, `queued` received.
 // Running dry simply waits (the lost time is not made up, so a small cushion builds itself);
-// a cushion grown too thick is trimmed one tick per frame; a long backlog (joining late, a tab
-// that was hidden) is replayed as fast as the caller's time budget allows.
+// a cushion grown too thick is trimmed one tick per frame; a backlog of a second or two (a
+// short stall) is replayed as fast as the caller's time budget allows. Longer ones resync.
 export function pace(due, queued) {
   if (queued > 30) return queued;
   if (queued > due + 4) return due + 1;
