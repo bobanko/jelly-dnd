@@ -155,6 +155,32 @@ export function lavaPool(decor, b, sides, corners) {
   }
 }
 
+// Spark emitters for sparkVS: a few per lava cell, each (x, surface height, z, seed) and the
+// half size of the melt around it, so sparks rise from the open surface only.
+export const SPARKS_PER_CELL = 3;
+export function lavaSparks(pools, limit) {
+  const data = [];
+  for (const { b, sides } of pools) {
+    const [east, west, south, north] = sides.map((side) =>
+        side.kind === 'curb' ? 0.5 - CURB - 0.06 : 0.42,
+      ),
+      cx = b.x + (east - west) * 0.5,
+      cz = b.z + (south - north) * 0.5;
+    for (let i = 0; i < SPARKS_PER_CELL; i++)
+      data.push(
+        cx,
+        b.y - LAVA_DEPTH,
+        cz,
+        jitter(b.x, b.y, b.z, i + 9) * 97,
+        (east + west) * 0.5,
+        (south + north) * 0.5,
+        0,
+        0,
+      );
+  }
+  return new Float32Array(data.slice(0, limit * 8));
+}
+
 // Glow patches for the shader (see dungeonLight): lava cells grouped into square buckets,
 // grown until they fit the uniform limit. Each patch is its cells' bounding rectangle
 // (minX, minZ, maxX, maxZ) and (surface height, strength, 0, 0).

@@ -275,6 +275,34 @@ export const shared = `
  // The void fog below the lowest floor fades into the sky colour painted by the post pass.
  const VOID_COLOR=vec3f(${VOID_COLOR});
  fn voidFog(p:vec3f,color:vec3f)->vec3f{return mix(color,VOID_COLOR,smoothstep(.05,1.2,scene.finish.y-p.y)*.96);}
+ // Sparks over lava: each emitter flicks one up every few seconds from a random spot on its
+ // melt. It leaves fast, drag stops it within a fraction of a second and it drops back,
+ // cooling from yellow to red: y(t) = (v+g/k)(1-e^(-kt))/k - g t/k. Drawn as a short streak
+ // along its velocity.
+ @vertex fn sparkVS(@builtin(vertex_index) vertex:u32,@location(4) emitter:vec4f,@location(5) extent:vec4f)->Out{
+  let corners=array<vec2f,6>(vec2f(-1,-1),vec2f(1,-1),vec2f(1,1),vec2f(-1,-1),vec2f(1,1),vec2f(-1,1));let c=corners[vertex];
+  let seed=emitter.w;let period=1.8+hash(vec3f(seed,1.,.5))*3.2;
+  let cycle=scene.options.z/period+hash(vec3f(seed,2.,.5));let wave=floor(cycle);let age=fract(cycle)*period;
+  let r=vec4f(hash(vec3f(seed,wave,3.)),hash(vec3f(seed,wave,5.)),hash(vec3f(seed,wave,7.)),hash(vec3f(seed,wave,11.)));
+  let start=vec3f(emitter.x+(r.x*2.-1.)*extent.x,emitter.y,emitter.z+(r.y*2.-1.)*extent.y);
+  let k=6.;let g=7.;let launch=2.6+r.z*2.6;let fall=g/k;let slow=exp(-k*age);
+  let sideways=(vec2f(r.w,fract(r.w*7.31))-.5)*1.6;
+  let rise=(launch+fall)*(1.-slow)/k-fall*age;
+  let position=start+vec3f(sideways.x*(1.-slow)/k,rise,sideways.y*(1.-slow)/k);
+  let velocity=vec3f(sideways.x*slow,(launch+fall)*slow-fall,sideways.y*slow);
+  let right=normalize(vec3f(scene.vp[0].x,scene.vp[1].x,scene.vp[2].x));let up=normalize(vec3f(scene.vp[0].y,scene.vp[1].y,scene.vp[2].y));
+  // Screen-plane direction of flight; nearly still sparks become round dots.
+  let screen=right*dot(velocity,right)+up*dot(velocity,up);let speed=length(screen);
+  let along=select(up,screen/max(speed,1e-4),speed>.05);let across=normalize(cross(along,cross(right,up)));
+  let cool=clamp(age/.9,0.,1.);
+  var o:Out;o.world=position+along*c.y*(.024+speed*.045)+across*c.x*.022;o.clip=scene.vp*vec4f(o.world,1.);
+  // Gone once it falls back into the melt; now and then an emitter skips a round.
+  if(rise<0.||r.z>.82){o.clip=vec4f(2,2,2,1);}
+  o.normal=up;o.color=mix(vec3f(4.,2.2,.6),vec3f(1.6,.25,.02),cool)*(1.-cool*.5);o.material=0.;o.local=vec3f(c,0.);return o;
+ }
+ @fragment fn sparkFS(o:Out)->@location(0) vec4f{
+  let r=dot(o.local.xy,o.local.xy);return vec4f(o.color*max(exp(-r*4.)*.8+exp(-r*16.)-.02,0.),1.);
+ }
  // Torch flames are camera-facing, additive billboards drawn after the opaque scene,
  // so jelly refraction still sees them. Each one sways with its own phase.
  @vertex fn flameVS(@location(0) p:vec3f,@builtin(instance_index) instance:u32)->Out{

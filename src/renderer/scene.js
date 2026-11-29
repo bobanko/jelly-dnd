@@ -5,9 +5,17 @@ import { OAK_WOOD, OAK_FRAME, bridgeOakPlank } from './geometry/wood.js';
 import { phaseTints, BUTTON_HOLE } from './geometry/mechanisms.js';
 import { phaseBlock, phaseGroundGlow, goalRune } from './geometry/runes.js';
 import { torchDecor, scatterDecor } from './geometry/decor.js';
-import { LAVA_SIDES, lavaBasin, lavaInnerCorners, lavaPool, lavaLights } from './geometry/lava.js';
+import {
+  LAVA_SIDES,
+  lavaBasin,
+  lavaInnerCorners,
+  lavaPool,
+  lavaLights,
+  lavaSparks,
+} from './geometry/lava.js';
 import { occluderCells } from './see-through.js';
 import { assemblyDropOffset } from './assembly.js';
+import { LAVA_SPARK_LIMIT } from './layout.js';
 // The finish plates' rune colours, per hero slot (see props.js goals).
 const runeTints = [
   [0.45, 1, 0.08],
@@ -260,6 +268,7 @@ export const sceneMethods = {
     // Masonry comes first and uses the stone pipeline; decor follows in the same buffer.
     const decor = [];
     this.lavaLights = lavaLights(lavaPools.map(({ b }) => b));
+    this.lavaSparkData = lavaSparks(lavaPools, LAVA_SPARK_LIMIT);
     for (const { b, sides, corners } of lavaPools) {
       const from = decor.length;
       lavaPool(decor, b, sides, corners);

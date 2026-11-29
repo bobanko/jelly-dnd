@@ -17,6 +17,7 @@ import {
   KEY_LIMIT,
   KEY_GLYPHS,
   LAVA_LIGHTS_OFFSET,
+  LAVA_SPARK_LIMIT,
   DUST_MOTES,
 } from './layout.js';
 import { dot, normalize, viewMatrix, cameraFrame } from './math.js';
@@ -497,6 +498,21 @@ class Renderer {
     this.flamePipeline = pipeline('flameVS', 'flameFS', 'none', 4, 'less', false, glow, [
       vertexBuffers[0],
     ]);
+    // Sparks over lava: emitters are instances, the flight is worked out in sparkVS.
+    this.sparkPipeline = pipeline('sparkVS', 'sparkFS', 'none', 4, 'less', false, glow, [
+      {
+        arrayStride: 32,
+        stepMode: 'instance',
+        attributes: [
+          { shaderLocation: 4, offset: 0, format: 'float32x4' },
+          { shaderLocation: 5, offset: 16, format: 'float32x4' },
+        ],
+      },
+    ]);
+    this.sparkBuffer = d.createBuffer({
+      size: LAVA_SPARK_LIMIT * 32,
+      usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+    });
     const ring = [];
     portalRing(ring, 0, 0, 0, [1, 1, 1]);
     this.portalRingCount = ring.length / 12;
@@ -1012,6 +1028,12 @@ class Renderer {
       this.buildScene(level);
       this.bridgeKey = 'static';
     }
+    if (this.sparkVersion !== this.sceneVersion) {
+      const sparks = this.lavaSparkData || new Float32Array(0);
+      if (sparks.length) d.queue.writeBuffer(this.sparkBuffer, 0, sparks);
+      this.sparkCount = sparks.length / 8;
+      this.sparkVersion = this.sceneVersion;
+    }
     const uniforms = new Float32Array(SCENE_FLOATS);
     uniforms.set(vp);
     uniforms.set(lightVP, 16);
@@ -1272,6 +1294,11 @@ class Renderer {
       opaque.setPipeline(this.flamePipeline);
       opaque.setVertexBuffer(0, this.portalHaloBuffer);
       opaque.draw(6, torchCount);
+    }
+    if (!assembling && this.sparkCount) {
+      opaque.setPipeline(this.sparkPipeline);
+      opaque.setVertexBuffer(0, this.sparkBuffer);
+      opaque.draw(6, this.sparkCount);
     }
     opaque.end();
     const layerPass = () =>

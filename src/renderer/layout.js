@@ -20,6 +20,8 @@ export const PORTAL_LIMIT = Levels.limits.portals,
   // Glow over lava pools: a count, then two vec4s per patch (see lavaLights in lava.js).
   LAVA_LIGHTS_OFFSET = KEYS_OFFSET + 4 + KEY_LIMIT * 8,
   LAVA_LIGHT_LIMIT = 16,
+  // Spark emitters over lava (see lavaSparks): two vec4s each, in an instance buffer.
+  LAVA_SPARK_LIMIT = 256,
   SCENE_FLOATS = LAVA_LIGHTS_OFFSET + 4 + LAVA_LIGHT_LIMIT * 8;
 // Labels in the floor key atlas, 8 per row; arrows share the first one and are turned.
 export const KEY_GLYPHS = [
