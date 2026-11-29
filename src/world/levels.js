@@ -36,8 +36,8 @@ const limits = {
   spikes: 32,
   portals: 64,
   conveyors: 256,
-  crates: 4,
-  archers: 4,
+  crates: 16,
+  archers: 16,
   pickups: 8,
 };
 const wallFaces = { north: [0, 0, -1], east: [1, 0, 0], south: [0, 0, 1], west: [-1, 0, 0] };
