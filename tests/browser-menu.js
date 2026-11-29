@@ -38,8 +38,14 @@ import assert from 'node:assert/strict';
     assert.deepEqual(await page.evaluate(() => [moves, heldKeys.size]), [0, 0]);
     await page.locator('#play').focus();
     await page.screenshot({ path: 'artifacts/menu-en.png' });
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
+    // How far "How to play" is down the main menu: items get added, so count rather than assume.
+    const toControls = await page.evaluate(() =>
+      [...document.querySelectorAll('#menu-root .menu-items button')]
+        .filter((button) => !button.hidden)
+        .findIndex((button) => button.id === 'show-controls'),
+    );
+    assert.ok(toControls > 0);
+    for (let n = 0; n < toControls; n++) await page.keyboard.press('ArrowDown');
     assert.equal(
       await page.locator('#show-controls').evaluate((n) => n.classList.contains('selected')),
       true,
@@ -48,8 +54,7 @@ import assert from 'node:assert/strict';
     assert.equal(await page.locator('#menu-help').isVisible(), true);
     await page.keyboard.press('q');
     assert.equal(await page.locator('#menu-help').isVisible(), false);
-    await page.keyboard.press('s');
-    await page.keyboard.press('s');
+    for (let n = 0; n < toControls; n++) await page.keyboard.press('s');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#menu-help').isVisible(), true);
     await page.keyboard.press('Escape');
@@ -74,12 +79,15 @@ import assert from 'node:assert/strict';
     assert.equal(await page.locator('#menu-levels').isVisible(), true);
     assert.equal(await page.locator('[data-level="01-first-steps"]').isEnabled(), true);
     assert.equal(await page.locator('[data-level="02-helping-hands"]').isDisabled(), true);
+    // Locked campaign levels are skipped: down from the first goes on to the first open one
+    // after them, the first extra level (extras are always open); up comes back.
+    const selected = (key) =>
+      page.locator(`[data-level="${key}"]`).evaluate((n) => n.classList.contains('selected'));
+    const firstExtra = await page.evaluate(() => JellyLevels.extraKeys[0]);
     await page.keyboard.press('ArrowDown');
-    assert.equal(
-      await page.locator('#levels-back').evaluate((n) => n.classList.contains('selected')),
-      true,
-    );
+    assert.equal(await selected(firstExtra), true);
     await page.keyboard.press('ArrowUp');
+    assert.equal(await selected('01-first-steps'), true);
     await page.waitForFunction(
       () => typeof sceneRenderer !== 'undefined' && sceneRenderer.ready && !loadingActive,
     );
