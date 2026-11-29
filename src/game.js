@@ -2301,6 +2301,7 @@ function refreshLanguage() {
       );
     }
   });
+  updateMenuCurrentLevel();
   updateLevelLocks();
   updateUI();
   if (won && JellyI18n) refreshWin();
@@ -2336,6 +2337,12 @@ function currentLevelTitle() {
   const id = currentStandardLevel(),
     name = JellyLevels.displayName(definition, JellyI18n?.language);
   return id ? `${String(id).padStart(2, '0')}. ${name}` : name;
+}
+function updateMenuCurrentLevel() {
+  const label = document.querySelector('#menu-current-level');
+  if (!label) return;
+  label.hidden = menuOnly;
+  label.textContent = menuOnly ? '' : currentLevelTitle();
 }
 function openEditor() {
   const id = menuOnly ? 0 : currentStandardLevel();
@@ -2599,7 +2606,11 @@ function showMenuScreen(screen) {
     .querySelector('#main-menu')
     .classList.toggle('submenu', menuHelp || menuLevelSelect || menuOnline);
   updateOnlineMenu();
-  selectMenuItem(0);
+  const buttons = menuButtons(),
+    currentLevelIndex = menuLevelSelect
+      ? buttons.findIndex((button) => button.dataset.level === levelKey())
+      : -1;
+  selectMenuItem(currentLevelIndex >= 0 ? currentLevelIndex : 0);
 }
 // Back from a submenu: from the levels of a game being created, back to the online screen.
 function menuBack() {

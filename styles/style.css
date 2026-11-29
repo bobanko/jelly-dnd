@@ -2297,6 +2297,17 @@ html[lang='ru'] .menu-panel h1 {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
+  gap: 10px;
+}
+.menu-current-level {
+  max-width: min(32vw, 280px);
+  overflow: hidden;
+  color: #c6b38e;
+  font:
+    12px/1.2 Georgia,
+    serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .menu-key-hints .dev-menu-toggle {
   display: inline-flex;
