@@ -952,20 +952,20 @@ test('initial menu uses only its diorama instead of creating a playable level', 
   assert.equal(g.run('currentLevelTitle()'), '');
 });
 
-test('level titles format numbers with leading zero and dot', async () => {
-  const g = await game({ search: '?level=1&play=1' });
+test('levels go by file name; titles show the number with leading zero and dot', async () => {
+  const g = await game({ search: '?level=01-first-steps&play=1' });
   assert.equal(g.run('currentLevelTitle()'), '01. First Steps');
-  assert.equal(g.run('levelTitle(1)'), '01. First Steps');
-  assert.equal(g.run('levelTitle(2)'), '02. Helping Hands');
+  assert.equal(g.run('levelTitle("01-first-steps")'), '01. First Steps');
+  assert.equal(g.run('levelTitle("02-helping-hands")'), '02. Helping Hands');
   // Extra levels are curated freely, so the expected name comes from the catalog itself.
-  const firstExtra = g.run(
-    'JellyLevels.displayName(JellyLevels.extraLevel(1), JellyI18n?.language)',
-  );
+  const key = g.run('JellyLevels.extraKeys[0]'),
+    firstExtra = g.run(`JellyLevels.displayName(JellyLevels.level("${key}"), JellyI18n?.language)`);
   assert.ok(firstExtra);
-  assert.equal(g.run('levelTitle("extra-1")'), `E01. ${firstExtra}`);
+  assert.equal(g.run(`levelTitle("${key}")`), `E01. ${firstExtra}`);
 
-  const gExtra = await game({ search: '?level=extra-1&play=1' });
+  const gExtra = await game({ search: '?level=' + key + '&play=1' });
   assert.equal(gExtra.run('currentLevelTitle()'), `E01. ${firstExtra}`);
+  assert.equal(gExtra.run('JellyLevels.nextLevel(levelKey())'), g.run('JellyLevels.extraKeys[1]'));
 
   const gEditor = await game();
   assert.equal(gEditor.run('currentLevelTitle()'), 'The Sunken Sanctum');
@@ -1080,7 +1080,7 @@ test('mouse orbit turns the controls with the view, without needing the turn key
 });
 
 test('camera frame correction and focal height advance with follow smoothing', async () => {
-  const g = await game({ map: Levels.standardLevel(1) });
+  const g = await game({ map: Levels.level('01-first-steps') });
   g.run('updateGameCamera(0,true)');
   const before = g.run('({...camera})');
   g.run('players.forEach(p=>{p.x-=1;p.rx=p.x;p.y+=1;});updateGameCamera(0)');
@@ -1099,7 +1099,7 @@ test('camera frame correction and focal height advance with follow smoothing', a
 
 // Campaign maps store authored start views; without one a level keeps the default straight view (yaw 0).
 function defaultViewLevel() {
-  const map = Levels.standardLevel(1);
+  const map = Levels.level('01-first-steps');
   delete map.camera;
   return map;
 }
@@ -1127,7 +1127,7 @@ test('level camera opens at 45 degrees and eases to a straight view only after l
 });
 
 test('manual orbit takes over from the opening camera without a jump', async () => {
-  const g = await game({ map: Levels.standardLevel(1), intro: true });
+  const g = await game({ map: Levels.level('01-first-steps'), intro: true });
   g.run('updateCameraIntro(.4)');
   const before = g.run('angle');
   g.key('q');
@@ -1242,7 +1242,7 @@ test('movement skips level assembly and restart replays it only when enabled', a
 });
 
 test('authored starting view sets gameplay pitch and the destination of the opening orbit', async () => {
-  const map = Levels.standardLevel(1);
+  const map = Levels.level('01-first-steps');
   map.camera = { yaw: 135, pitch: 37 };
   const g = await game({ map, intro: true });
   assert.ok(Math.abs(g.run('angle') - (135 * Math.PI) / 180) < 1e-12);
@@ -1322,7 +1322,7 @@ test('restored sound resumes a suspended context on input without changing the p
   assert.equal(g.run('audioOn=false;resumeAudio();audio.calls'), 1);
 });
 test('each death cracks one of the three run skulls and a restart restores them', async () => {
-  const g = await game({ map: Levels.standardLevel(1) });
+  const g = await game({ map: Levels.level('01-first-steps') });
   assert.equal(
     g.run('JSON.stringify([0, 1, 2].map(i => winSkullCrackDelay(i, 3)))'),
     '[2.55,2.15,1.75]',
@@ -1372,7 +1372,10 @@ test('lobby: a jelly takes the colour of a free pad; all on their pads start the
   onto(1, 2);
   g.run('for (let t=0;t<140;t++) stepWorld(players.map(()=>({x:0,z:0})))');
   assert.equal(g.run('won'), true);
-  assert.match(g.run('location.href'), /^\?level=1&play=1$/);
+  assert.equal(
+    g.run('location.href'),
+    '?level=' + g.run('JellyLevels.campaignKeys[0]') + '&play=1',
+  );
   g.run('updateUI()');
   assert.equal(g.run("document.querySelector('#win').hidden"), true);
 });

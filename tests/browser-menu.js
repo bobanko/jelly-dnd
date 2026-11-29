@@ -72,8 +72,8 @@ import assert from 'node:assert/strict';
     // Park the pointer so hovering an item cannot take over the keyboard selection.
     await page.mouse.move(1, 1);
     assert.equal(await page.locator('#menu-levels').isVisible(), true);
-    assert.equal(await page.locator('[data-level="1"]').isEnabled(), true);
-    assert.equal(await page.locator('[data-level="2"]').isDisabled(), true);
+    assert.equal(await page.locator('[data-level="01-first-steps"]').isEnabled(), true);
+    assert.equal(await page.locator('[data-level="02-helping-hands"]').isDisabled(), true);
     await page.keyboard.press('ArrowDown');
     assert.equal(
       await page.locator('#levels-back').evaluate((n) => n.classList.contains('selected')),
@@ -85,8 +85,8 @@ import assert from 'node:assert/strict';
     );
     await page.locator('#level-loading').waitFor({ state: 'hidden' });
     await page.screenshot({ path: 'artifacts/level-select.png' });
-    await page.locator('[data-level="1"]').click();
-    await page.waitForURL('**/?level=1&play=1');
+    await page.locator('[data-level="01-first-steps"]').click();
+    await page.waitForURL('**/?level=01-first-steps&play=1');
     await page.waitForFunction(
       () => typeof sceneRenderer !== 'undefined' && sceneRenderer.ready && !loadingActive,
     );
@@ -135,7 +135,7 @@ import assert from 'node:assert/strict';
       { delay: 2.15, options: { allowOverlap: true } },
       { delay: 1.75, options: { allowOverlap: true } },
     ]);
-    assert.equal(await page.evaluate(() => JellyProgress.unlocked), 2);
+    assert.equal(await page.evaluate(() => JellyProgress.furthest), '02-helping-hands');
     assert.equal(await page.locator('#win-title').textContent(), 'Level complete');
     assert.equal(await page.locator('#win-next').textContent(), 'Next level');
     await page.screenshot({ path: 'artifacts/level-complete.png' });
@@ -146,7 +146,7 @@ import assert from 'node:assert/strict';
     assert.equal(await page.locator('#level-intro').isVisible(), false);
     await complete();
     await page.keyboard.press('Enter');
-    await page.waitForURL('**/?level=2&play=1');
+    await page.waitForURL('**/?level=02-helping-hands&play=1');
     await page.waitForFunction(
       () => typeof sceneRenderer !== 'undefined' && sceneRenderer.ready && !loadingActive,
     );
@@ -164,9 +164,9 @@ import assert from 'node:assert/strict';
     await page.keyboard.press('q');
     assert.equal(await page.locator('#menu-root').isVisible(), true);
     // Every campaign level in order; the simulation waits for the level assembly to finish.
-    const levelCount = await page.evaluate(() => JellyLevels.standardNames.length);
-    for (let id = 2; id <= levelCount; id++) {
-      await page.goto('http://localhost:3000/?level=' + id + '&play=1');
+    const keys = await page.evaluate(() => JellyLevels.campaignKeys);
+    for (let n = 1; n < keys.length; n++) {
+      await page.goto('http://localhost:3000/?level=' + keys[n] + '&play=1');
       await page.waitForFunction(
         () =>
           typeof sceneRenderer !== 'undefined' &&
@@ -177,10 +177,13 @@ import assert from 'node:assert/strict';
       assert.equal(await page.evaluate(() => mapError), null);
       assert.equal(
         await page.evaluate(() => definition.name),
-        await page.evaluate((id) => JellyLevels.standardNames[id - 1], id),
+        await page.evaluate((key) => JellyLevels.level(key).name, keys[n]),
       );
       await complete();
-      assert.equal(await page.evaluate(() => JellyProgress.unlocked), Math.min(levelCount, id + 1));
+      assert.equal(
+        await page.evaluate(() => JellyProgress.furthest),
+        keys[Math.min(keys.length - 1, n + 1)],
+      );
     }
     assert.equal(await page.locator('#win-title').textContent(), 'Demo complete');
     assert.equal(await page.locator('#win-next').textContent(), 'Levels');
@@ -198,7 +201,7 @@ import assert from 'node:assert/strict';
     // Opening the editor from a paused campaign run carries over that campaign map.
     assert.equal(
       await page.evaluate(() => model.map.name),
-      await page.evaluate((id) => L.standardLevel(id).name, levelCount),
+      await page.evaluate((key) => L.level(key).name, keys.at(-1)),
     );
     await page.goto('http://localhost:3000/?level=editor');
     await page.waitForFunction(() => typeof sceneRenderer !== 'undefined' && sceneRenderer.ready);

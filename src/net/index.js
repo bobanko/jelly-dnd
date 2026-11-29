@@ -49,7 +49,8 @@ export function inviteLink(room, search = globalThis.location?.search || '') {
 
 // Returns null when the address asks for no room.
 // slots: the colour slot of every player of the level.
-export function createNet(search, playerCount, level, slots) {
+// pressToJoin: the lobby for four, where each set of keys pressed gets a jelly of its own.
+export function createNet(search, playerCount, level, slots, { pressToJoin = false } = {}) {
   const room = param(search, 'room');
   if (!room || typeof BroadcastChannel !== 'function' || !globalThis.location) return null;
   const host = param(search, 'host') === '1',
@@ -93,8 +94,7 @@ export function createNet(search, playerCount, level, slots) {
       slots,
       claims,
       claimKeys,
-      // The lobby for four: each set of keys that is pressed gets a jelly of its own.
-      pressToJoin: level === 'lobby-4',
+      pressToJoin,
     });
   return {
     session,

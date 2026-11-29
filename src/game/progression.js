@@ -67,38 +67,32 @@ function create(storage) {
       });
       persist();
     },
-    get unlocked() {
-      return order.reduce((max, file, i) => (unlocked.has(file) ? i + 1 : max), 0);
+    // Levels go by their key, the file name without ".json" (see levels.js), never by number.
+    // The furthest campaign level open to the player.
+    get furthest() {
+      const file = order.findLast((file) => unlocked.has(file)) ?? order[0];
+      return file ? file.replace(/\.json$/i, '') : null;
     },
-    resolveFile(id) {
-      if (typeof id === 'string' && id.startsWith('extra-')) {
-        const index = Number(id.slice(6)) - 1;
-        return extraOrder[index] ?? null;
-      }
-      if (Number.isInteger(id) && id >= 1 && id <= order.length) {
-        return order[id - 1] ?? null;
-      }
-      return null;
+    resolveFile(key) {
+      const file = key + '.json';
+      return order.includes(file) || extraOrder.includes(file) ? file : null;
     },
-    canPlay(id) {
-      if (typeof id === 'string' && id.startsWith('extra-')) {
-        const index = Number(id.slice(6)) - 1;
-        return index >= 0 && index < extraOrder.length;
-      }
-      return Number.isInteger(id) && id >= 1 && id <= order.length && unlocked.has(order[id - 1]);
+    // Extra levels are always open; a campaign level once the one before it is done.
+    canPlay(key) {
+      const file = this.resolveFile(key);
+      return !!file && (extraOrder.includes(file) || unlocked.has(file));
     },
-    bestTime(id) {
-      const file = this.resolveFile(id);
+    bestTime(key) {
+      const file = this.resolveFile(key);
       return file ? (bestTimes[file] ?? null) : null;
     },
-    bestSkulls(id) {
-      const file = this.resolveFile(id);
+    bestSkulls(key) {
+      const file = this.resolveFile(key);
       return file ? (bestSkulls[file] ?? null) : null;
     },
-    complete(id, seconds, skulls) {
-      if (!this.canPlay(id)) return this.unlocked;
-      const file = this.resolveFile(id);
-      if (!file) return this.unlocked;
+    complete(key, seconds, skulls) {
+      if (!this.canPlay(key)) return;
+      const file = this.resolveFile(key);
       if (Number.isFinite(seconds) && seconds > 0) {
         bestTimes[file] = Math.min(bestTimes[file] ?? Infinity, seconds);
       }
@@ -109,7 +103,6 @@ function create(storage) {
       const standardIndex = order.indexOf(file);
       if (standardIndex >= 0 && order[standardIndex + 1]) unlocked.add(order[standardIndex + 1]);
       persist();
-      return this.unlocked;
     },
   };
 }

@@ -20,15 +20,15 @@ const L = JellyLevels,
   $ = (id) => document.getElementById(id);
 let startupError = '';
 const filenameKey = 'jelly-dnd.editor.filename';
-let requestedLevel = 0;
+// The game hands over the file name of the map it was playing (a campaign or extra level).
+let requestedLevel = null;
 try {
-  requestedLevel = Number(sessionStorage.getItem(L.EDITOR_LEVEL_KEY));
+  requestedLevel = sessionStorage.getItem(L.EDITOR_LEVEL_KEY);
   sessionStorage.removeItem(L.EDITOR_LEVEL_KEY);
-  if (!Number.isInteger(requestedLevel) || !JellyLevelCatalog.standard[requestedLevel - 1])
-    requestedLevel = 0;
+  if (!requestedLevel || !L.levelKind(L.keyOf(requestedLevel))) requestedLevel = null;
 } catch {}
-let sourceFilename = JellyLevelCatalog?.standard[requestedLevel ? requestedLevel - 1 : 0] || null;
-let initial = L.standardLevel(requestedLevel || 1);
+let sourceFilename = requestedLevel || JellyLevelCatalog?.standard[0] || null;
+let initial = L.level(L.keyOf(sourceFilename));
 try {
   if (!requestedLevel) {
     const saved = localStorage.getItem(L.DRAFT_KEY);
@@ -2671,12 +2671,11 @@ const catalogPicker = element('label', undefined, 'catalog-picker'),
   catalogSelect = element('select');
 catalogSelect.id = 'catalog-map';
 catalogSelect.setAttribute('aria-label', 'Карта кампании');
-for (const [index, file] of JellyLevelCatalog.standard.entries()) {
-  const option = element(
-    'option',
-    `${String(index + 1).padStart(2, '0')}. ${L.displayName(L.standardLevel(index + 1), JellyI18n.language)}`,
-  );
-  option.dataset.levelName = String(index + 1);
+const campaignTitle = (key) =>
+  `${L.levelNumber(key)}. ${L.displayName(L.level(key), JellyI18n.language)}`;
+for (const file of JellyLevelCatalog.standard) {
+  const option = element('option', campaignTitle(L.keyOf(file)));
+  option.dataset.levelName = L.keyOf(file);
   option.value = file;
   catalogSelect.append(option);
 }
@@ -2688,8 +2687,7 @@ addEventListener('languagechange', () => {
   for (const option of catalogSelect.options) {
     // Campaign maps only; "Other maps" keep their file names.
     if (!option.dataset.levelName) continue;
-    const index = Number(option.dataset.levelName);
-    option.textContent = `${String(index).padStart(2, '0')}. ${L.displayName(L.standardLevel(index), JellyI18n.language)}`;
+    option.textContent = campaignTitle(option.dataset.levelName);
   }
 });
 // Maps in levels/ outside the campaign, listed by the dev server or the build's index.
@@ -2711,9 +2709,9 @@ fetch('levels/index.json', { cache: 'no-store' })
 const openCatalogMap = element('button', 'Открыть карту');
 openCatalogMap.id = 'open-catalog-map';
 openCatalogMap.onclick = async () => {
-  const file = catalogSelect.value,
-    index = JellyLevelCatalog.standard.indexOf(file);
-  if (index >= 0) return replaceMap(L.standardLevel(index + 1), file);
+  const file = catalogSelect.value;
+  // A map the game loaded at start (campaign or extra) opens from there.
+  if (L.levelKind(L.keyOf(file))) return replaceMap(L.level(L.keyOf(file)), file);
   try {
     const response = await fetch('levels/' + file, { cache: 'no-store' });
     if (!response.ok) throw Error(response.status + ' ' + response.statusText);

@@ -17,12 +17,12 @@ const extraFiles = Array.isArray(catalog.extra)
     )
   : [];
 
-// Node tests load authored maps from disk; browser startup supplies fetched maps.
+// Node tests load authored maps from disk; browser startup supplies fetched maps. Maps go by
+// their key, the file name without ".json".
 configureMaps(
-  Object.fromEntries([
-    ...catalog.standard.map((file, index) => [index + 1, readLevelFile(file)]),
-    ...extraFiles.map((file, index) => [`extra-${index + 1}`, readLevelFile(file)]),
-    ...(catalog.lobby ? [['lobby', readLevelFile(catalog.lobby)]] : []),
-    ...(catalog.lobby4 ? [['lobby-4', readLevelFile(catalog.lobby4)]] : []),
-  ]),
+  Object.fromEntries(
+    [...catalog.standard, ...extraFiles, catalog.lobby, catalog.lobby4]
+      .filter(Boolean)
+      .map((file) => [file.replace(/\.json$/i, ''), readLevelFile(file)]),
+  ),
 );

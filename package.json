@@ -52,6 +52,7 @@
     "profile:compare": "node tests/browser-performance.js",
     "profile:solver": "node tests/solver-fingerprint.js",
     "test:menu:browser": "node tests/browser-menu.js",
+    "test:level-keys:browser": "node tests/browser-level-keys.js",
     "test:dev-menu:browser": "node tests/browser-dev-menu.js",
     "test:atmosphere:browser": "node tests/browser-atmosphere.js",
     "test:assembly:browser": "node tests/browser-assembly.js",

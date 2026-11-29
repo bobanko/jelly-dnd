@@ -29,7 +29,7 @@ try {
   );
   assert.equal(await page.evaluate(() => sceneRenderer.cameraState.perspective), true);
   await page.screenshot({ path: 'artifacts/atmosphere-menu.png' });
-  await page.goto('http://localhost:3000/?level=1&play=1');
+  await page.goto('http://localhost:3000/?level=01-first-steps&play=1');
   await page.waitForFunction(
     () => sceneRenderer.ready && !loadingActive && sceneRenderer.frames > 4,
   );

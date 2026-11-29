@@ -92,11 +92,17 @@ let mapError = null,
   definition;
 try {
   let search = globalThis.location?.search || '';
-  const requested = /(?:^|[?&])level=(\d+)(?:&|$)/.exec(search);
+  const requested = /(?:^|[?&])level=([\w-]+)(?:&|$)/.exec(search)?.[1];
   // A guest in a network room follows the host, whatever its own progress.
   const guest = /(?:^|[?&])room=/.test(search) && !/(?:^|[?&])host=1(?:&|$)/.test(search);
-  if (requested && JellyProgress && !guest && !JellyProgress.canPlay(Number(requested[1]))) {
-    search = '?level=1';
+  if (
+    requested &&
+    JellyLevels.levelKind(requested) === 'campaign' &&
+    JellyProgress &&
+    !guest &&
+    !JellyProgress.canPlay(requested)
+  ) {
+    search = '?level=' + JellyLevels.campaignKeys[0];
     globalThis.history.replaceState(null, '', search);
   }
   definition = menuOnly
@@ -107,7 +113,7 @@ try {
       );
 } catch (error) {
   mapError = error.message;
-  definition = JellyLevels.read(JellyLevels.standardLevel(1));
+  definition = JellyLevels.read(JellyLevels.level(JellyLevels.campaignKeys[0]));
 }
 const runtime = menuOnly
   ? menuScene
@@ -122,6 +128,7 @@ const net =
         players.length,
         levelKey(),
         players.map((p, i) => p.slot ?? i),
+        { pressToJoin: JellyLevels.lobbyPlayers(levelKey()) === 4 },
       );
 const gameAudio = new GameAudio(() => (audio ??= new AudioContext()));
 const spikeSounds = new SpikeSounds();
@@ -809,13 +816,10 @@ function stepWorld(input) {
     effects.burst({ type: 'victory' }, players, soft);
     heldKeys.clear();
     tone(640);
-    const extraCurrent = currentExtraLevel();
-    const current = currentStandardLevel();
-    if (extraCurrent && JellyProgress) {
-      JellyProgress.complete('extra-' + extraCurrent, runSeconds, skullsLeft());
-      updateLevelLocks();
-    } else if (current && JellyProgress) {
-      JellyProgress.complete(current, runSeconds, skullsLeft());
+    const key = levelKey(),
+      kind = JellyLevels.levelKind(key);
+    if ((kind === 'campaign' || kind === 'extra') && JellyProgress) {
+      JellyProgress.complete(key, runSeconds, skullsLeft());
       updateLevelLocks();
     }
     if (inLobby()) startFromLobby();
@@ -871,13 +875,13 @@ function startFromLobby() {
     net.session.pickColours(players.flatMap((p, i) => (drivenInLobby(i) ? [[p.slot, i]] : [])));
     net.remember();
   }
-  if (lobbyKind() === 'lobby-4') {
+  if (JellyLevels.lobbyPlayers(levelKey()) === 4) {
     const four = JellyLevels.fourPlayerLevels(),
       target = four.find((key) => JellyProgress?.bestTime?.(key) == null) ?? four[0];
     if (target) return navigate('?level=' + target + '&play=1', levelTitle(target));
   }
-  const id = Math.max(1, JellyProgress?.unlocked || 1);
-  navigate('?level=' + id + '&play=1', levelTitle(id));
+  const key = JellyProgress?.furthest ?? JellyLevels.campaignKeys[0];
+  navigate('?level=' + key + '&play=1', levelTitle(key));
 }
 // While a network level is being played, its ticks advance the shared effects and torches.
 const netTicking = () => Boolean(net) && net.session.ready && !won && !level.assembly;
@@ -1013,12 +1017,7 @@ function applyNetCommand(command) {
   }
 }
 function openNetLevel(key) {
-  navigate(
-    '?level=' + key + '&play=1' + net.suffix,
-    levelTitle(/^\d+$/.test(key) ? Number(key) : key),
-    'loadingLevel',
-    true,
-  );
+  navigate('?level=' + key + '&play=1' + net.suffix, levelTitle(key), 'loadingLevel', true);
 }
 // The host dealt the jellies out anew: this machine's keys and hints follow. Keys already
 // held survive when its own jellies stay the same (somebody else joined or is lagging).
@@ -1086,7 +1085,7 @@ function updateLobby() {
     pads = document.createElement('span');
   pads.textContent = tr('lobbyPads');
   // For four: whoever presses their movement keys gets a jelly.
-  if (lobbyKind() === 'lobby-4') {
+  if (JellyLevels.lobbyPlayers(levelKey()) === 4) {
     const join = document.createElement('span');
     for (const keys of KEYSET_KEYS.slice(0, 4)) {
       const kbd = document.createElement('kbd');
@@ -2105,21 +2104,11 @@ function navigate(url, title = '', stage = 'loadingLevel', ordered = false) {
 addEventListener('pageshow', (e) => {
   if (e.persisted && leaving) globalThis.location.reload();
 });
-function levelTitle(id) {
-  if (id === 'lobby' || id === 'lobby-4')
-    return JellyLevels.displayName(JellyLevels.lobbyLevel(id), JellyI18n?.language);
-  if (typeof id === 'string' && id.startsWith('extra-')) {
-    const extraNum = Number(id.slice(6));
-    return (
-      `E${String(extraNum).padStart(2, '0')}. ` +
-      JellyLevels.displayName(JellyLevels.extraLevel(extraNum), JellyI18n?.language)
-    );
-  }
-  return (
-    String(id).padStart(2, '0') +
-    '. ' +
-    JellyLevels.displayName(JellyLevels.standardLevel(Number(id)), JellyI18n?.language)
-  );
+// "07. Name" for a level of the campaign, "E27. Name" for an extra one, just the name else.
+function levelTitle(key) {
+  const number = JellyLevels.levelNumber(key),
+    name = JellyLevels.displayName(JellyLevels.level(key), JellyI18n?.language);
+  return number ? number + '. ' + name : name;
 }
 function gpuFailure(message) {
   document.querySelector('#loading-spinner').hidden = true;
@@ -2394,19 +2383,10 @@ function refreshLanguage() {
   updateRunSkulls();
   if (JellyI18n) document.querySelector('#play').textContent = tr(hasPlayed ? 'resume' : 'play');
   document.querySelectorAll('[data-level-name]').forEach((node) => {
-    const id = node.dataset.levelName;
-    if (typeof id === 'string' && id.startsWith('extra-')) {
-      const extraId = Number(id.slice(6));
-      node.textContent = JellyLevels.displayName(
-        JellyLevels.extraLevel(extraId),
-        JellyI18n?.language,
-      );
-    } else {
-      node.textContent = JellyLevels.displayName(
-        JellyLevels.standardLevel(Number(id)),
-        JellyI18n?.language,
-      );
-    }
+    node.textContent = JellyLevels.displayName(
+      JellyLevels.level(node.dataset.levelName),
+      JellyI18n?.language,
+    );
   });
   updateMenuCurrentLevel();
   updateLevelLocks();
@@ -2414,40 +2394,23 @@ function refreshLanguage() {
   if (won && JellyI18n) refreshWin();
   if (JellyI18n) updateLobby();
 }
-// The network lobby (levels/lobby.json): no finishes, no campaign progress.
+// The network lobbies (levels/lobby.json, levels/lobby-4.json): no campaign progress.
 function inLobby() {
-  return Boolean(lobbyKind());
+  return JellyLevels.lobbyPlayers(levelKey()) > 0;
 }
-// 'lobby' (for two), 'lobby-4' (for four) or ''.
-function lobbyKind() {
-  return /(?:^|[?&])level=(lobby(?:-4)?)(?:&|$)/.exec(globalThis.location?.search || '')?.[1] ?? '';
-}
-function currentStandardLevel() {
-  if (globalThis.location?.search?.includes('level=editor')) return 0;
-  if (inLobby()) return 0;
-  if (/(?:^|[?&])level=extra-\d+(?:&|$)/.test(globalThis.location?.search || '')) return 0;
-  const match = /(?:^|[?&])level=(\d+)(?:&|$)/.exec(globalThis.location?.search || '');
-  return match ? Number(match[1]) : 1;
-}
-function currentExtraLevel() {
-  const match = /(?:^|[?&])level=extra-(\d+)(?:&|$)/.exec(globalThis.location?.search || '');
-  return match ? Number(match[1]) : 0;
-}
+// The level this page plays, by its key (the file name without ".json"): the address's
+// ?level=, 'editor' for a map sent from the editor, the campaign's first when it names none.
 function levelKey() {
-  if (inLobby()) return lobbyKind();
-  const extraId = currentExtraLevel();
-  return extraId ? 'extra-' + extraId : String(currentStandardLevel());
+  const key = /(?:^|[?&])level=([\w-]+)(?:&|$)/.exec(globalThis.location?.search || '')?.[1];
+  if (key === 'editor') return key;
+  return key && JellyLevels.levelKind(key) ? key : JellyLevels.campaignKeys[0];
 }
 function currentLevelTitle() {
   if (menuOnly) return '';
-  const extraId = currentExtraLevel();
-  if (extraId) {
-    const name = JellyLevels.displayName(definition, JellyI18n?.language);
-    return `E${String(extraId).padStart(2, '0')}. ${name}`;
-  }
-  const id = currentStandardLevel(),
+  const key = levelKey(),
+    number = key === 'editor' ? '' : JellyLevels.levelNumber(key),
     name = JellyLevels.displayName(definition, JellyI18n?.language);
-  return id ? `${String(id).padStart(2, '0')}. ${name}` : name;
+  return number ? number + '. ' + name : name;
 }
 function updateMenuCurrentLevel() {
   const label = document.querySelector('#menu-current-level');
@@ -2455,10 +2418,13 @@ function updateMenuCurrentLevel() {
   label.hidden = menuOnly;
   label.textContent = menuOnly ? '' : currentLevelTitle();
 }
+// The editor opens on the map being played, any but a lobby: it is handed the file name.
 function openEditor() {
-  const id = menuOnly ? 0 : currentStandardLevel();
+  const key = menuOnly ? '' : levelKey(),
+    kind = JellyLevels.levelKind(key),
+    file = kind === 'campaign' || kind === 'extra' ? JellyLevels.levelFile(key) : null;
   try {
-    if (id) globalThis.sessionStorage?.setItem(JellyLevels.EDITOR_LEVEL_KEY, String(id));
+    if (file) globalThis.sessionStorage?.setItem(JellyLevels.EDITOR_LEVEL_KEY, file);
     else globalThis.sessionStorage?.removeItem(JellyLevels.EDITOR_LEVEL_KEY);
   } catch {}
   navigate('editor.html', '', 'loadingEditor');
@@ -2549,16 +2515,10 @@ function refreshWin() {
     row.append(statIcon('jelly', p.slot), statIcon('skull'), String(runDeaths[i]));
     deaths.append(row);
   });
-  const extraId = currentExtraLevel();
-  const id = currentStandardLevel();
+  const key = levelKey(),
+    next = key === 'editor' ? null : JellyLevels.nextLevel(key);
   document.querySelector('#win-title').textContent = tr(
-    extraId
-      ? extraId === JellyLevels.extraNames.length
-        ? 'demoComplete'
-        : 'levelComplete'
-      : id === JellyLevels.standardNames.length
-        ? 'demoComplete'
-        : 'levelComplete',
+    key !== 'editor' && !next ? 'demoComplete' : 'levelComplete',
   );
   document.querySelector('#win-level-name').textContent = currentLevelTitle();
   // Skulls appear one by one, then the lost ones crack from right to left.
@@ -2573,15 +2533,7 @@ function refreshWin() {
       gameAudio.playUI('skullCrack', 1, crackDelay, { allowOverlap: true });
   });
   document.querySelector('#win-next').textContent = tr(
-    extraId
-      ? extraId < JellyLevels.extraNames.length
-        ? 'nextLevel'
-        : 'levels'
-      : id && id < JellyLevels.standardNames.length
-        ? 'nextLevel'
-        : globalThis.location?.search?.includes('level=editor')
-          ? 'editor'
-          : 'levels',
+    next ? 'nextLevel' : key === 'editor' ? 'editor' : 'levels',
   );
 }
 function selectWinItem(index, focus = true) {
@@ -2619,9 +2571,8 @@ function handleWinKey(e) {
 }
 function updateLevelLocks() {
   document.querySelectorAll('[data-level]').forEach((button) => {
-    const isExtra = button.dataset.level.startsWith('extra-');
-    const levelId = isExtra ? button.dataset.level : Number(button.dataset.level);
-    const locked = !isExtra && JellyProgress && !JellyProgress.canPlay(levelId);
+    const levelId = button.dataset.level;
+    const locked = JellyProgress && !JellyProgress.canPlay(levelId);
     let stats = button.querySelector('.level-stats');
     if (!stats) {
       stats = document.createElement('span');
@@ -2866,21 +2817,10 @@ if (JellyI18n) {
   if (!menuOnly) createTouchSticks();
   updateRunSkulls();
   document.querySelector('#win-next').onclick = () => {
-    const extraId = currentExtraLevel();
-    if (extraId) {
-      if (extraId < JellyLevels.extraNames.length)
-        navigate('?level=extra-' + (extraId + 1) + '&play=1', levelTitle('extra-' + (extraId + 1)));
-      else {
-        setMenu(true);
-        showMenuScreen('levels');
-      }
-      return;
-    }
-    const id = currentStandardLevel();
-    if (id && id < JellyLevels.standardNames.length)
-      navigate('?level=' + (id + 1) + '&play=1', levelTitle(id + 1));
-    else if (globalThis.location?.search?.includes('level=editor'))
-      navigate('editor.html', '', 'loadingEditor');
+    const key = levelKey(),
+      next = key === 'editor' ? null : JellyLevels.nextLevel(key);
+    if (next) navigate('?level=' + next + '&play=1', levelTitle(next));
+    else if (key === 'editor') navigate('editor.html', '', 'loadingEditor');
     else {
       setMenu(true);
       showMenuScreen('levels');
@@ -2922,8 +2862,8 @@ if (JellyI18n) {
       levelTitle(lobby),
     );
   };
-  document.querySelector('#net-create').onclick = () => createRoom('lobby');
-  document.querySelector('#net-create-4').onclick = () => createRoom('lobby-4');
+  document.querySelector('#net-create').onclick = () => createRoom(JellyLevels.lobbyKey(2));
+  document.querySelector('#net-create-4').onclick = () => createRoom(JellyLevels.lobbyKey(4));
   document.querySelector('#copy-invite').onclick = copyInvite;
   document.querySelector('#net-join-form').onsubmit = (e) => {
     e.preventDefault();
@@ -2955,8 +2895,7 @@ if (JellyI18n) {
   document.querySelectorAll('[data-level]').forEach(
     (button) =>
       (button.onclick = () => {
-        const isExtra = button.dataset.level.startsWith('extra-');
-        if (isExtra || !JellyProgress || JellyProgress.canPlay(Number(button.dataset.level)))
+        if (!JellyProgress || JellyProgress.canPlay(button.dataset.level))
           navigate(
             '?level=' +
               button.dataset.level +

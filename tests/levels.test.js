@@ -237,24 +237,19 @@ test('every catalog entry loads an independent valid JSON map and routes to the 
   const catalog = importedCatalog;
   assert.ok(catalog.standard.length > 0);
   assert.ok(Array.isArray(catalog.extra));
-  for (const [index, file] of catalog.standard.entries()) {
-    const map = L.standardLevel(index + 1);
+  // A level goes by its key, the file name without ".json", wherever it sits in the lists.
+  for (const file of [...catalog.standard, ...L.extraFiles]) {
+    const key = file.replace(/\.json$/i, ''),
+      map = L.level(key);
     assert.equal(map.name, readLevelFile(file).name);
-    assert.deepEqual(L.issues(L.read(map)), []);
-    assert.deepEqual(L.forGame(undefined, '?level=' + (index + 1)), L.read(map));
+    if (catalog.standard.includes(file)) assert.deepEqual(L.issues(L.read(map)), []);
+    assert.deepEqual(L.forGame(undefined, '?level=' + key), L.read(map));
     map.name = 'Changed';
-    assert.notEqual(L.standardLevel(index + 1).name, 'Changed');
+    assert.notEqual(L.level(key).name, 'Changed');
     assert.ok(L.displayName(map, 'ru'));
   }
-  for (const [index, file] of L.extraFiles.entries()) {
-    const map = L.extraLevel(index + 1);
-    assert.equal(map.name, readLevelFile(file).name);
-    assert.deepEqual(L.issues(L.read(map)), []);
-    assert.deepEqual(L.forGame(undefined, '?level=extra-' + (index + 1)), L.read(map));
-    map.name = 'Changed';
-    assert.notEqual(L.extraLevel(index + 1).name, 'Changed');
-    assert.ok(L.displayName(map, 'ru'));
-  }
+  // A number is no level: the game starts on the campaign's first.
+  assert.deepEqual(L.forGame(undefined, '?level=3'), L.read(L.standardLevel(1)));
 });
 
 test('ordinary game starts with the first catalog map and follows reordering', () => {

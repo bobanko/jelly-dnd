@@ -155,55 +155,88 @@ function catalogExtraFiles() {
   );
 }
 const mapsByFile = new Map();
-function configureMaps(maps) {
-  const extraList = getExtraFiles();
-  for (const [id, map] of Object.entries(maps)) {
-    if (String(id).startsWith('extra-')) {
-      const index = Number(id.slice(6)) - 1;
-      const file = extraList[index];
-      if (file) mapsByFile.set(file, copy(map));
-    } else if (Number.isInteger(Number(id))) {
-      const file = campaign.standard[Number(id) - 1];
-      if (file) mapsByFile.set(file, copy(map));
-    } else if (lobbyFile(id)) {
-      mapsByFile.set(lobbyFile(id), copy(map));
-    } else {
-      mapsByFile.set(id, copy(map));
-    }
+// A level is known by its key: its file name without ".json" (01-first-steps, lobby-4…).
+// Addresses (?level=…), progress, network orders and the editor all go by it. The numbers the
+// menu shows (01., E27.) follow the catalog's order and are only ever shown.
+const keyOf = (file) => String(file).replace(/\.json$/i, '');
+function campaignKeys() {
+  return campaign.standard.map(keyOf);
+}
+function extraKeys() {
+  return getExtraFiles().map(keyOf);
+}
+// 'campaign', 'extra', 'lobby', or '' for a key the game does not know.
+function levelKind(key) {
+  if (campaignKeys().includes(key)) return 'campaign';
+  if (extraKeys().includes(key)) return 'extra';
+  return lobbyFile(key) ? 'lobby' : '';
+}
+function levelFile(key) {
+  return levelKind(key) ? (lobbyFile(key) ?? key + '.json') : null;
+}
+// The level `key` as loaded (configureMaps).
+function level(key) {
+  const file = levelFile(key);
+  if (!file) throw Error('Unknown level: ' + key);
+  const data = mapsByFile.get(file);
+  if (!data) throw Error('Level has not been loaded: ' + key);
+  return copy(data);
+}
+// What the menu shows before a level's name: "01" in the campaign, "E27" among the extras.
+function levelNumber(key) {
+  const campaignAt = campaignKeys().indexOf(key);
+  if (campaignAt >= 0) return String(campaignAt + 1).padStart(2, '0');
+  const extraAt = extraKeys().indexOf(key);
+  return extraAt >= 0 ? 'E' + String(extraAt + 1).padStart(2, '0') : '';
+}
+// The level after `key` in its own list (the campaign or the extras), or null at its end.
+function nextLevel(key) {
+  for (const list of [campaignKeys(), extraKeys()]) {
+    const at = list.indexOf(key);
+    if (at >= 0) return list[at + 1] ?? null;
   }
+  return null;
 }
-function standardLevel(id) {
-  const file = campaign.standard[id - 1];
-  if (!file) throw Error('Unknown standard level: ' + id);
-  const data = mapsByFile.get(file);
-  if (!data) throw Error('Level has not been loaded: ' + id);
-  return copy(data);
+// Loaded maps, by level key.
+function configureMaps(maps) {
+  for (const [key, map] of Object.entries(maps))
+    mapsByFile.set(levelFile(key) ?? keyOf(key) + '.json', copy(map));
 }
-function extraLevel(id) {
-  const extraList = getExtraFiles();
-  const file = extraList[id - 1];
-  if (!file) throw Error('Unknown extra level: ' + id);
-  const data = mapsByFile.get(file);
-  if (!data) throw Error('Level has not been loaded: extra-' + id);
-  return copy(data);
+// By position in the catalog's lists: for tools and tests, never to tell levels apart.
+function standardLevel(n) {
+  const key = campaignKeys()[n - 1];
+  if (!key) throw Error('Unknown standard level: ' + n);
+  return level(key);
 }
-// The network lobbies (see levels/catalog.js): level=lobby for two, level=lobby-4 for four.
-// Their finishes are colour pads; they count for no progress.
+function extraLevel(n) {
+  const key = extraKeys()[n - 1];
+  if (!key) throw Error('Unknown extra level: ' + n);
+  return level(key);
+}
+// The network lobbies (see levels/catalog.js): one for two, one for four. Their finishes are
+// colour pads; they count for no progress.
 function lobbyFile(key) {
-  return key === 'lobby' ? campaign.lobby : key === 'lobby-4' ? campaign.lobby4 : undefined;
+  if (campaign.lobby && key === keyOf(campaign.lobby)) return campaign.lobby;
+  if (campaign.lobby4 && key === keyOf(campaign.lobby4)) return campaign.lobby4;
+  return undefined;
 }
-function lobbyLevel(key = 'lobby') {
-  const data = lobbyFile(key) && mapsByFile.get(lobbyFile(key));
-  if (!data) throw Error('Lobby has not been loaded: ' + key);
-  return copy(data);
+// Players a lobby is for: 2 or 4, or 0 when `key` is no lobby.
+function lobbyPlayers(key) {
+  const file = lobbyFile(key);
+  return !file ? 0 : file === campaign.lobby4 ? 4 : 2;
+}
+function lobbyKey(players = 2) {
+  return keyOf(players === 4 ? campaign.lobby4 : campaign.lobby);
+}
+function lobbyLevel(key = lobbyKey()) {
+  if (!lobbyFile(key)) throw Error('Unknown lobby: ' + key);
+  return level(key);
 }
 // The extra levels for four (the catalog group with players: 4), as level keys.
 function fourPlayerLevels() {
-  const files = (Array.isArray(campaign.extra) ? campaign.extra : []).flatMap((entry) =>
-      entry?.players === 4 && Array.isArray(entry.levels) ? entry.levels : [],
-    ),
-    extra = getExtraFiles();
-  return files.map((file) => 'extra-' + (extra.indexOf(file) + 1));
+  return (Array.isArray(campaign.extra) ? campaign.extra : [])
+    .flatMap((entry) => (entry?.players === 4 && Array.isArray(entry.levels) ? entry.levels : []))
+    .map(keyOf);
 }
 function displayName(map, language = 'en') {
   return map.names?.[language] || map.name;
@@ -807,14 +840,11 @@ function instantiate(map, Physics, Soft) {
     goals: world.goals,
   };
 }
+// ?level=<key> opens that level (the first of the campaign when it names none the game
+// knows); ?level=editor, the map the editor last sent to play.
 function forGame(storage, search = '') {
-  const lobby = /(?:^|[?&])level=(lobby(?:-4)?)(?:&|$)/.exec(search);
-  if (lobby) return read(lobbyLevel(lobby[1]));
-  const extra = /(?:^|[?&])level=extra-(\d+)(?:&|$)/.exec(search);
-  if (extra) return read(extraLevel(Number(extra[1])));
-  const standard = /(?:^|[?&])level=(\d+)(?:&|$)/.exec(search);
-  if (standard) return read(standardLevel(Number(standard[1])));
-  if (!/(?:^|[?&])level=editor(?:&|$)/.test(search)) return read(standardLevel(1));
+  const key = /(?:^|[?&])level=([\w-]+)(?:&|$)/.exec(search)?.[1];
+  if (key !== 'editor') return read(level(levelKind(key) ? key : campaignKeys()[0]));
   const saved = storage?.getItem(PLAY_KEY);
   if (!saved) throw new Error('Тестовый уровень не найден. Откройте редактор и нажмите «Играть».');
   const map = read(saved),
@@ -841,11 +871,11 @@ const api = {
   wallFaces,
   torchFrame,
   droneOrigin,
-  get standardNames() {
-    return campaign.standard.map((_, i) => standardLevel(i + 1).name) || [];
+  get campaignKeys() {
+    return campaignKeys();
   },
-  get extraNames() {
-    return getExtraFiles().map((_, i) => extraLevel(i + 1).name) || [];
+  get extraKeys() {
+    return extraKeys();
   },
   get extraFiles() {
     return getExtraFiles();
@@ -857,6 +887,14 @@ const api = {
   extraLevel,
   lobbyLevel,
   lobbyFile,
+  lobbyPlayers,
+  lobbyKey,
+  level,
+  levelKind,
+  levelFile,
+  levelNumber,
+  nextLevel,
+  keyOf,
   configureUnlisted,
   fourPlayerLevels,
   displayName,
@@ -885,6 +923,14 @@ export {
   extraLevel,
   lobbyLevel,
   lobbyFile,
+  lobbyPlayers,
+  lobbyKey,
+  level,
+  levelKind,
+  levelFile,
+  levelNumber,
+  nextLevel,
+  keyOf,
   configureUnlisted,
   fourPlayerLevels,
   displayName,

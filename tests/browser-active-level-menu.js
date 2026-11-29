@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
       errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(() => localStorage.setItem('jelly-dnd.unlocked-level', '2'));
-    await page.goto('http://localhost:3000/?level=2&play=1');
+    await page.goto('http://localhost:3000/?level=02-helping-hands&play=1');
     await page.waitForFunction(
       () => typeof sceneRenderer !== 'undefined' && sceneRenderer.ready && !loadingActive,
     );
@@ -25,11 +25,14 @@ import assert from 'node:assert/strict';
     await page.locator('#show-levels').click();
     assert.equal(
       await page
-        .locator('[data-level="2"]')
+        .locator('[data-level="02-helping-hands"]')
         .evaluate((node) => node.classList.contains('selected')),
       true,
     );
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset.level), '2');
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.dataset.level),
+      '02-helping-hands',
+    );
     assert.deepEqual(errors, []);
     console.log('PASS paused menu level title and current level selection');
   } finally {

@@ -12,11 +12,10 @@ import { scriptedInputs } from '../src/net/input-script.js';
 const TICKS = 960,
   CHECK_EVERY = 30;
 const levels = [
-  ...catalog.standard.map((file, i) => [file, () => L.standardLevel(i + 1)]),
-  ...catalog.extra
-    .flatMap((entry) => entry.levels ?? [entry.file ?? entry])
-    .map((file, i) => [file, () => L.extraLevel(i + 1)]),
-];
+  ...catalog.standard,
+  ...catalog.extra.flatMap((entry) => entry.levels ?? [entry.file ?? entry]),
+  // Levels by key: the file name without ".json".
+].map((file) => [file, () => L.level(file.replace(/\.json$/i, ''))]);
 function run(map, seed, ticks = TICKS) {
   const r = L.instantiate(L.read(map()), Physics, Soft),
     inputs = scriptedInputs(seed, r.players.length),
@@ -47,7 +46,7 @@ for (const [index, [file, map]] of levels.entries())
   });
 
 test('the state hash sees a single changed bit', () => {
-  const r = L.instantiate(L.read(L.standardLevel(1)), Physics, Soft),
+  const r = L.instantiate(L.read(L.level('01-first-steps')), Physics, Soft),
     before = hashState(r.world, r.bodies);
   r.bodies[0].x *= 1 + Number.EPSILON;
   assert.notEqual(hashState(r.world, r.bodies), before);

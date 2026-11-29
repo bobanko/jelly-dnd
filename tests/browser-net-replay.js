@@ -10,7 +10,7 @@ const browser = await chromium.launch({
 });
 const context = await browser.newContext({ viewport: { width: 1100, height: 700 } });
 const host = await context.newPage();
-await host.goto('http://localhost:3000/?level=1&play=1&room=rp&host=1');
+await host.goto('http://localhost:3000/?level=01-first-steps&play=1&room=rp&host=1');
 await host.waitForFunction(() => sceneRenderer.ready && !loadingActive && net?.session.ready);
 const keys = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
 for (let t = 0, i = 0; t < SECONDS * 1000; t += 400, i++) {
@@ -21,7 +21,7 @@ for (let t = 0, i = 0; t < SECONDS * 1000; t += 400, i++) {
 }
 const ticks = await host.evaluate(() => net.session.tick);
 const guest = await context.newPage();
-await guest.goto('http://localhost:3000/?level=1&play=1&room=rp');
+await guest.goto('http://localhost:3000/?level=01-first-steps&play=1&room=rp');
 await guest.waitForFunction(() => sceneRenderer.ready && !loadingActive && net?.session.ready);
 const start = Date.now();
 await guest.waitForFunction(() => net.session.queued < 30 && net.session.tick > 100, null, {

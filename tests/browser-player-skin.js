@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from './browser-harness.js';
 
-const url = 'http://localhost:3000/?level=1&play=1';
+const url = 'http://localhost:3000/?level=01-first-steps&play=1';
 
 async function waitFrames(page, count = 4) {
   await page.evaluate(

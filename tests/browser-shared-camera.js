@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
       await textureGate;
       await route.continue();
     });
-    await page.goto('http://localhost:3000/?level=1&play=1');
+    await page.goto('http://localhost:3000/?level=01-first-steps&play=1');
     // Shaders finish while the gated textures hold the loading screen.
     await page.waitForFunction(
       () => document.querySelector('#loading-status').textContent === 'Loading textures…',
@@ -157,7 +157,7 @@ import assert from 'node:assert/strict';
     await unsupported.addInitScript(() =>
       Object.defineProperty(navigator, 'gpu', { get: () => undefined }),
     );
-    await unsupported.goto('http://localhost:3000/?level=1&play=1');
+    await unsupported.goto('http://localhost:3000/?level=01-first-steps&play=1');
     await unsupported.locator('#loading-retry').waitFor({ state: 'visible' });
     assert.equal(await unsupported.locator('#level-intro').isVisible(), true);
     await unsupported.close();

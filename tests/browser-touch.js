@@ -32,7 +32,7 @@ import fs from 'node:fs';
     });
     const hud = await desktop.newPage();
     watch(hud);
-    await hud.goto('http://localhost:3000/?level=1&play=1');
+    await hud.goto('http://localhost:3000/?level=01-first-steps&play=1');
     await ready(hud);
     const measure = () =>
       hud.evaluate(() => {
@@ -68,7 +68,7 @@ import fs from 'node:fs';
     });
     const page = await context.newPage();
     watch(page);
-    await page.goto('http://localhost:3000/?level=1&play=1');
+    await page.goto('http://localhost:3000/?level=01-first-steps&play=1');
     await ready(page);
     const cdp = await context.newCDPSession(page);
     // Pointer moves reach the page once a frame: give each one a frame to land.

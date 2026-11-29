@@ -100,11 +100,11 @@ import fs from 'node:fs';
       await page.keyboard.up(key);
     };
 
-    const host = await open(`?level=1&play=1&room=${room}&host=1`);
+    const host = await open(`?level=01-first-steps&play=1&room=${room}&host=1`);
     await playing(host);
     // The guest asks for another level and is sent to the host's.
-    const guest = await open(`?level=extra-1&play=1&room=${room}&ping=60`);
-    await guest.waitForURL(new RegExp(`level=1&play=1&room=${room}&ping=60`));
+    const guest = await open(`?level=ds-28-reimagined&play=1&room=${room}&ping=60`);
+    await guest.waitForURL(new RegExp(`level=01-first-steps&play=1&room=${room}&ping=60`));
     await playing(guest);
     await guest.waitForFunction(() => net.session.owners.join() === '0,1' && net.session.me === 1);
     assert.deepEqual((await state(host)).owners, [0, 1]);
@@ -199,9 +199,9 @@ import fs from 'node:fs';
     assert.equal(b.epoch, 1);
 
     // The host picks the next level; the guest follows and keeps its jelly.
-    await host.evaluate(() => navigate('?level=extra-1&play=1', ''));
-    await host.waitForURL(new RegExp(`level=extra-1&play=1&room=${room}&host=1`));
-    await guest.waitForURL(new RegExp(`level=extra-1&play=1&room=${room}&ping=60`));
+    await host.evaluate(() => navigate('?level=ds-28-reimagined&play=1', ''));
+    await host.waitForURL(new RegExp(`level=ds-28-reimagined&play=1&room=${room}&host=1`));
+    await guest.waitForURL(new RegExp(`level=ds-28-reimagined&play=1&room=${room}&ping=60`));
     await playing(host);
     await playing(guest);
     await guest.waitForFunction(() => net.session.me === 1);

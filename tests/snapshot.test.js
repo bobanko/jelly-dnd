@@ -9,24 +9,14 @@ import { captureState, restoreState } from '../src/net/snapshot.js';
 import { hashState } from '../src/net/state-hash.js';
 import { scriptedInputs } from '../src/net/input-script.js';
 
-const load = (key) =>
-    L.instantiate(
-      L.read(
-        key === 'lobby' || key === 'lobby-4'
-          ? L.lobbyLevel(key)
-          : String(key).startsWith('extra-')
-            ? L.extraLevel(Number(key.slice(6)))
-            : L.standardLevel(key),
-      ),
-      Physics,
-      Soft,
-    ),
+// Levels by key: the file name without ".json".
+const load = (key) => L.instantiate(L.read(L.level(key)), Physics, Soft),
   // The campaign, the lobby and the first level for four.
   keys = [
-    ...catalog.standard.map((_, i) => i + 1),
+    ...catalog.standard.map((file) => file.replace(/\.json$/i, '')),
     ...(catalog.lobby ? ['lobby'] : []),
     ...(catalog.lobby4 ? ['lobby-4'] : []),
-    'extra-' + (L.extraFiles.indexOf('collateral-damage.json') + 1),
+    'collateral-damage',
   ];
 
 // A machine that restores the picture of another one's world, sent as JSON, steps on exactly
@@ -54,8 +44,8 @@ for (const key of keys)
   });
 
 test('numbers JSON cannot carry survive the picture', () => {
-  const a = load(1),
-    b = load(1);
+  const a = load('01-first-steps'),
+    b = load('01-first-steps');
   Object.assign(a.players[0], { odd: [-0, NaN, Infinity, -Infinity], gone: undefined });
   b.players[0].extra = 1;
   restoreState(b.world, b.bodies, JSON.parse(JSON.stringify(captureState(a.world, a.bodies))));

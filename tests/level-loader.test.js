@@ -100,7 +100,12 @@ const extraGroups = (Array.isArray(catalog.extra) ? catalog.extra : [])
           : [],
   )
   .filter((files) => files.length);
-const extraCount = extraGroups.flat().length;
+const extraCount = extraGroups.flat().length,
+  // Levels go by their key: the file name without ".json".
+  keyOf = (file) => file.replace(/\.json$/i, ''),
+  first = keyOf(catalog.standard[0]),
+  second = keyOf(catalog.standard[1]),
+  firstExtra = keyOf(extraGroups[0][0]);
 
 test('module loader publishes validated campaign maps before launching the menu', async () => {
   const result = await boot();
@@ -111,19 +116,25 @@ test('module loader publishes validated campaign maps before launching the menu'
     Object.keys(result.maps).length,
     catalog.standard.length + extraCount + (catalog.lobby ? 1 : 0) + (catalog.lobby4 ? 1 : 0),
   );
-  assert.equal(result.maps[1].name, Levels.standardLevel(1).name);
+  assert.equal(result.maps[first].name, Levels.level(first).name);
   assert.equal(
     result.elements['#menu-levels .level-list'].children.length,
     // A header for the campaign and one per group of extra levels.
     catalog.standard.length + extraCount + 1 + extraGroups.length,
   );
-  assert.equal(result.progress.canPlay(1), true);
-  assert.equal(result.progress.canPlay(2), false);
-  assert.equal(result.progress.canPlay('extra-1'), true);
+  assert.equal(result.progress.canPlay(first), true);
+  assert.equal(result.progress.canPlay(second), false);
+  assert.equal(result.progress.canPlay(firstExtra), true);
+  // The menu's buttons carry keys; the numbers are only shown.
+  const buttons = result.elements['#menu-levels .level-list'].children.filter(
+    ($el) => $el.dataset.level,
+  );
+  assert.equal(buttons[0].dataset.level, first);
+  assert.equal(buttons[0].children[0].children[0], '01.');
 });
 
 test('module loader loads extra levels without progression locks', async () => {
-  const result = await boot({ search: '?level=extra-1&play=1' });
+  const result = await boot({ search: '?level=' + firstExtra + '&play=1' });
   assert.equal(result.redirected, undefined);
   assert.deepEqual(result.entries, ['game.js']);
   assert.equal(result.menuOnly, false);
@@ -131,8 +142,8 @@ test('module loader loads extra levels without progression locks', async () => {
 });
 
 test('module loader redirects locked levels and still starts without local storage', async () => {
-  const result = await boot({ search: '?level=2&play=1', deniedStorage: true });
-  assert.equal(result.redirected, '?level=1');
+  const result = await boot({ search: '?level=' + second + '&play=1', deniedStorage: true });
+  assert.equal(result.redirected, '?level=' + first);
   assert.deepEqual(result.entries, ['game.js']);
   assert.equal(result.menuOnly, false);
   assert.match(result.elements['#level-intro-title'].textContent, /^01\. /);
@@ -153,9 +164,9 @@ test('editor startup loads maps without creating player progression', async () =
   const result = await boot({ entry: 'editor.js' });
   assert.deepEqual(result.entries, ['editor.js']);
   assert.equal(result.progress, null);
-  assert.equal(result.maps[1].name, Levels.standardLevel(1).name);
-  const model = new result.editorModel.Model(result.maps[1]);
-  assert.deepEqual(model.map, Levels.read(result.maps[1]));
+  assert.equal(result.maps[first].name, Levels.level(first).name);
+  const model = new result.editorModel.Model(result.maps[first]);
+  assert.deepEqual(model.map, Levels.read(result.maps[first]));
 });
 
 test('editor loading failure exposes an accessible alert and keeps the editor from starting', async () => {
@@ -186,11 +197,17 @@ test('maps the catalog does not name come last, marked when the level check find
   const list = result.elements['#menu-levels .level-list'].children,
     header = list.findIndex(($el) => $el.children?.[0]?.dataset?.t === 'unlistedLevels');
   assert.equal(list.length - header - 1, unlisted.length, 'the last group, all of them');
-  const key = 'extra-' + (Levels.extraFiles.indexOf('zz-draft.json') + 1),
+  const key = 'zz-draft',
     $draft = list.find(($el) => $el.dataset.level === key);
   assert.ok(result.maps[key], 'a map with problems still loads');
   assert.ok($draft.children[0].children.some(($el) => $el.className === 'level-problem'));
   // Without the list (a host that has none) the menu simply lacks the group.
   await boot();
   assert.deepEqual(Levels.unlistedFiles, []);
+});
+
+test('an unknown level key is an error, not some other level', async () => {
+  const result = await boot({ search: '?level=nowhere&play=1' });
+  assert.deepEqual(result.entries, []);
+  assert.match(result.elements['#loading-status'].textContent, /Unknown level: nowhere/);
 });

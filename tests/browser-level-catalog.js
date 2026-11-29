@@ -16,7 +16,10 @@ import assert from 'node:assert/strict';
     const catalog = structuredClone({ ...importedCatalog });
     catalog.standard.reverse();
     const first = catalog.standard[0],
-      map = JSON.parse(fs.readFileSync('levels/' + first));
+      map = JSON.parse(fs.readFileSync('levels/' + first)),
+      // Levels go by key, the file name without ".json"; numbers are only shown.
+      firstKey = first.replace(/\.json$/i, ''),
+      secondKey = catalog.standard[1].replace(/\.json$/i, '');
     map.name = 'Only in map';
     map.names = { ru: 'RU map title' };
     await page.route('**/levels/catalog.js', (route) =>
@@ -39,15 +42,21 @@ import assert from 'node:assert/strict';
     // The title screen runs a menu scene; the campaign maps themselves are loaded.
     assert.equal(await page.evaluate(() => JellyLevels.standardLevel(1).name), 'Only in map');
     await page.locator('#show-levels').click();
-    assert.equal(await page.locator('[data-level-name="1"]').textContent(), 'Only in map');
-    assert.equal(await page.locator('[data-level="1"]').isEnabled(), true);
-    assert.equal(await page.locator('[data-level="2"]').isDisabled(), true);
+    assert.equal(
+      await page.locator(`[data-level-name="${firstKey}"]`).textContent(),
+      'Only in map',
+    );
+    assert.equal(await page.locator(`[data-level="${firstKey}"]`).isEnabled(), true);
+    assert.equal(await page.locator(`[data-level="${secondKey}"]`).isDisabled(), true);
     await page.keyboard.press('q');
     await page.locator('[data-language=ru]').click();
     await page.locator('#show-levels').click();
-    assert.equal(await page.locator('[data-level-name="1"]').textContent(), 'RU map title');
-    await page.locator('[data-level="1"]').click();
-    await page.waitForURL('**/?level=1&play=1');
+    assert.equal(
+      await page.locator(`[data-level-name="${firstKey}"]`).textContent(),
+      'RU map title',
+    );
+    await page.locator(`[data-level="${firstKey}"]`).click();
+    await page.waitForURL('**/?level=' + firstKey + '&play=1');
     await ready();
     assert.equal(await page.locator('#level-intro-title').textContent(), '01. RU map title');
     await page.evaluate(() => {
@@ -67,7 +76,7 @@ import assert from 'node:assert/strict';
     await page.locator('#win').waitFor({ state: 'visible' }); // filled on the next frame
     assert.equal(await page.locator('#win-level-name').textContent(), '01. RU map title');
     await page.locator('#win-next').click();
-    await page.waitForURL('**/?level=2&play=1');
+    await page.waitForURL('**/?level=' + secondKey + '&play=1');
     await ready();
     assert.equal(
       await page.evaluate(() => definition.name),

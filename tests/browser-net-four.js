@@ -38,6 +38,8 @@ import fs from 'node:fs';
     const driver = (page, key) => page.evaluate((key) => movementKeys[key]?.[0] ?? -1, key);
 
     const host = await open('?relay=local');
+    // The menu works once the game has started (after the loader has read every map).
+    await host.waitForFunction(() => typeof sceneRenderer !== 'undefined');
     await host.locator('#show-online').click();
     assert.equal(await host.locator('#net-create-4').innerText(), 'GAME FOR FOUR');
     await host.locator('#net-create-4').click();

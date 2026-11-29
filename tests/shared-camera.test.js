@@ -41,7 +41,7 @@ test('shared camera widens for separated heroes and fits the full roster at ever
 });
 test('first-level camera keeps the roster framed throughout a complete orbit', () => {
   const L = Levels,
-    level = L.standardLevel(1),
+    level = L.level('01-first-steps'),
     players = level.spawns.filter(Boolean).map((p) => ({ ...p, state: 'alive' }));
   for (const mode of ['perspective', 'ortho'])
     for (const [w, h] of [
@@ -190,7 +190,7 @@ test('long formations use the available screen width instead of fitting an empty
 });
 
 test('first-level overview fits masonry with balanced vertical margins throughout an orbit', () => {
-  const level = Levels.standardLevel(1),
+  const level = Levels.level('01-first-steps'),
     players = [p(4.5, 5.5), p(8.5, 8.5)];
   for (const mode of ['ortho', 'perspective'])
     for (const [w, h] of [
@@ -228,7 +228,7 @@ test('first-level overview fits masonry with balanced vertical margins throughou
 });
 
 test('camera visibly follows the party while nearby first-level geometry stays unchanged', () => {
-  const level = Levels.standardLevel(1),
+  const level = Levels.level('01-first-steps'),
     players = level.spawns.filter(Boolean);
   for (const mode of ['ortho', 'perspective'])
     for (const axis of ['x', 'z'])

@@ -111,11 +111,13 @@ import fs from 'node:fs';
     // The host picks a level from the pause menu; both end up on it, a jelly each.
     await host.keyboard.press('Escape');
     await host.locator('#show-levels').click();
-    await host.locator('[data-level="1"]').click();
-    await host.waitForURL(new RegExp(`\\?level=1&play=1&room=${code}&host=1&relay=local$`));
+    await host.locator('[data-level="01-first-steps"]').click();
+    await host.waitForURL(
+      new RegExp(`\\?level=01-first-steps&play=1&room=${code}&host=1&relay=local$`),
+    );
     await host.waitForFunction(() => sceneRenderer.ready && !loadingActive && net?.session.ready);
     await guest.waitForFunction(
-      () => location.search.includes('level=1&') && net?.session.ready,
+      () => location.search.includes('level=01-first-steps&') && net?.session.ready,
       null,
       poll,
     );
@@ -137,9 +139,11 @@ import fs from 'node:fs';
     assert.equal(await visible(host, '#room-card'), true);
     const guestPage = await guest.evaluate(() => performance.timeOrigin);
     await host.locator('#show-levels').click();
-    await host.locator('[data-level="2"]').click();
+    await host.locator('[data-level="02-helping-hands"]').click();
     // The guest loads the host's new level, whatever its own progress.
-    await guest.waitForURL(new RegExp(`\\?level=2&play=1&room=${code}&relay=local$`));
+    await guest.waitForURL(
+      new RegExp(`\\?level=02-helping-hands&play=1&room=${code}&relay=local$`),
+    );
     await guest.waitForFunction(
       (before) => performance.timeOrigin !== before && net?.session.ready,
       guestPage,

@@ -86,7 +86,7 @@ const staticRoot = path.resolve(
     );
     await frame.waitForFunction(() => !loadingActive);
     await frame.locator('#play').click();
-    await frame.locator('[data-level="1"]').click();
+    await frame.locator('[data-level="01-first-steps"]').click();
     await frame.waitForFunction(
       () => typeof sceneRenderer !== 'undefined' && sceneRenderer.ready && !loadingActive,
     );

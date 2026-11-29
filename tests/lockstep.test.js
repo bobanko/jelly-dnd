@@ -11,18 +11,15 @@ import { captureState, restoreState } from '../src/net/snapshot.js';
 import { scriptedInputs } from '../src/net/input-script.js';
 
 const FRAME = 1000 / 60,
-  FOUR_PLAYERS = 'extra-' + (L.extraFiles.indexOf('collateral-damage.json') + 1);
-// A level by its key: a campaign number or 'extra-N'.
-const levelMap = (key) =>
-  L.read(
-    key === 'lobby-4'
-      ? L.lobbyLevel(key)
-      : String(key).startsWith('extra-')
-        ? L.extraLevel(Number(String(key).slice(6)))
-        : L.standardLevel(key),
-  );
+  FOUR_PLAYERS = 'collateral-damage';
+// A level by its key, the file name without ".json".
+const levelMap = (key) => L.read(L.level(key));
 // One computer: a session and its own copy of the world, driven the way game.js drives it.
-function machine(network, id, { host = false, latency = 0, level = 1, seed = 1 } = {}) {
+function machine(
+  network,
+  id,
+  { host = false, latency = 0, level = '01-first-steps', seed = 1 } = {},
+) {
   const runtime = L.instantiate(levelMap(level), Physics, Soft),
     link = network.join(id, { host, latency }),
     session = new Session({
@@ -294,10 +291,10 @@ test('a guest can ask for a restart; everybody sees who asked, nothing restarts'
 
 test('a client on another level is told which level to load', () => {
   const network = new MemoryNetwork(),
-    host = machine(network, 'h', { host: true, level: 2 }),
-    client = machine(network, 'a', { level: 1 });
+    host = machine(network, 'h', { host: true, level: '02-helping-hands' }),
+    client = machine(network, 'a', { level: '01-first-steps' });
   run(network, [host, client], 60);
-  assert.equal(client.session.goto, '2');
+  assert.equal(client.session.goto, '02-helping-hands');
   assert.equal(client.session.ready, false);
   assert.equal(client.simulated, 0);
 });

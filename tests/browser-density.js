@@ -19,7 +19,7 @@ try {
       }),
       errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto('http://localhost:3000/?level=1&play=1');
+    await page.goto('http://localhost:3000/?level=01-first-steps&play=1');
     await page.waitForFunction(() => sceneRenderer.ready && !loadingActive);
     const scale = Number(
       await page.evaluate(() =>
