@@ -164,6 +164,15 @@ export class Session {
     else return;
     this.assign();
   }
+  // Host: the colours the lobby ended with, as [colour, player] pairs. Each goes to the machine
+  // driving that jelly, in place of all earlier picks (a jelly the host covers keeps none).
+  pickColours(pairs) {
+    if (!this.host) return;
+    this.claims = {};
+    for (const [slot, player] of pairs)
+      if (!this.covered.has(player) && this.peers[this.owners[player]])
+        this.claims[slot] = this.peers[this.owners[player]].id;
+  }
   // What this machine's players hold now: one { x, z } per player; other machines' are ignored.
   setIntent(inputs) {
     if (this.host) {

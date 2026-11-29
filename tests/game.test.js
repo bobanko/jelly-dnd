@@ -1349,3 +1349,30 @@ test('the closest manual zoom frames a lone jelly alike on small and long levels
   assert.ok(long.zoom > 1.8, 'a long level may zoom in further');
   assert.ok(Math.abs(long.scale / small.scale - 1) < 0.05, JSON.stringify({ small, long }));
 });
+
+test('lobby: a jelly takes the colour of a free pad; all on their pads start the campaign', async () => {
+  const g = await game({ search: '?level=lobby&play=1' });
+  assert.deepEqual(g.run('players.map((p)=>p.slot)'), [0, 1]);
+  assert.equal(g.run('goals.length'), 5, 'a pad for every colour');
+  const onto = (i, slot) =>
+    g.run(`{
+      const p=players[${i}], pad=goals.find((goal)=>goal.slot===${slot});
+      soft.translate(p, pad.x-p.x, 0, pad.z-p.z, true);
+      for (let t=0;t<12;t++) stepWorld(players.map(()=>({x:0,z:0})));
+    }`);
+  // Blue walks onto the red pad and turns red.
+  onto(1, 2);
+  assert.deepEqual(g.run('players.map((p)=>p.slot)'), [0, 2]);
+  // A colour somebody wears is not up for grabs: green stays green on the red jelly's old spot.
+  g.run('soft.translate(players[1], 0, 0, -2, true)');
+  onto(0, 2);
+  assert.deepEqual(g.run('players.map((p)=>p.slot)'), [0, 2]);
+  // Both on pads of their own colours for a second: off to the campaign, no win screen.
+  onto(0, 0);
+  onto(1, 2);
+  g.run('for (let t=0;t<140;t++) stepWorld(players.map(()=>({x:0,z:0})))');
+  assert.equal(g.run('won'), true);
+  assert.match(g.run('location.href'), /^\?level=1&play=1$/);
+  g.run('updateUI()');
+  assert.equal(g.run("document.querySelector('#win').hidden"), true);
+});

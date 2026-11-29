@@ -1,7 +1,7 @@
 // Campaign order. Map files remain JSON.
 const catalog = {
   version: 1,
-  // The network lobby: a small room where everybody gathers and picks a colour.
+  // The network lobby: a small room where everybody gathers and walks onto a colour pad.
   lobby: 'lobby.json',
   standard: [
     '01-first-steps.json',

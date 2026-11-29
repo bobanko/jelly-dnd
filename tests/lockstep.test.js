@@ -397,3 +397,30 @@ test('a pick of a colour the level lacks does not leave its machine without a je
   });
   assert.deepEqual(session.owners, [0, 1]);
 });
+
+test('the colours the lobby ended with go with their machines to the next level', () => {
+  const network = new MemoryNetwork(),
+    host = machine(network, 'host', { host: true }),
+    guest = machine(network, 'guest', { latency: 20 });
+  run(network, [host, guest], 30);
+  assert.deepEqual(host.session.owners, [0, 1]);
+  // In the lobby the host's jelly turned red (2) and the guest's purple (3).
+  host.session.pickColours([
+    [2, 0],
+    [3, 1],
+  ]);
+  guest.session.pickColours([[0, 1]]); // only the host decides
+  assert.deepEqual(host.session.claims, { 2: 'host', 3: 'guest' });
+  // A level of purple and red: each machine gets the colour it walked onto.
+  const next = new Session({
+    host: true,
+    id: 'host',
+    transport: { send() {} },
+    playerCount: 2,
+    slots: [3, 2],
+    peers: host.session.peerIds,
+    claims: host.session.claims,
+    now: network.now,
+  });
+  assert.deepEqual(next.owners, [1, 0]);
+});

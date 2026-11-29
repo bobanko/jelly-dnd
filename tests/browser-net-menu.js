@@ -58,7 +58,7 @@ import fs from 'node:fs';
     await early.screenshot({ path: 'artifacts/net-menu-waiting.png' });
     await early.close();
 
-    // The host creates a room and lands in the lobby, driving every colour for now.
+    // The host creates a room and lands in the lobby, driving both jellies for now.
     const host = await open();
     await host.locator('#show-online').click();
     assert.equal(await visible(host, '#menu-online'), true);
@@ -70,7 +70,7 @@ import fs from 'node:fs';
     const code = await host.evaluate(() => net.room);
     assert.equal(await visible(host, '#lobby'), true);
     assert.equal(await host.locator('#lobby-room').innerText(), code);
-    assert.equal(await host.evaluate(() => net.session.owners.join()), '0,0,0,0');
+    assert.equal(await host.evaluate(() => net.session.owners.join()), '0,0');
     // The pause menu carries the room's code and its invite link.
     await host.keyboard.press('Escape');
     assert.equal(await host.locator('#room-code').innerText(), code);
@@ -90,38 +90,21 @@ import fs from 'node:fs';
     assert.equal(await visible(guest, '#net-join-error'), true);
     await guest.locator('#net-code').fill(' ' + code.toLowerCase());
     await guest.keyboard.press('Enter');
-    // It follows the host into the lobby; the colours are dealt round-robin.
+    // It follows the host into the lobby and gets a jelly of its own.
     await guest.waitForURL(new RegExp(`\\?level=lobby&play=1&room=${code}&relay=local$`));
     await guest.waitForFunction(
-      () => net?.session.ready && net.session.owners.join() === '0,1,0,1',
+      () => net?.session.ready && net.session.owners.join() === '0,1',
       null,
       poll,
     );
-    // Picking colours: the guest takes violet, the host green; the rest are dealt anew.
-    await guest.locator('#lobby-slots [data-slot="3"] [data-lobby="take"]').click();
+    // The panel only says who drives which jelly and what to do: colours are chosen by
+    // walking onto the pads (tested in game.test.js), with no buttons to press.
+    await guest.waitForFunction(() => document.querySelectorAll('#lobby-slots li').length === 2);
+    assert.equal(await guest.locator('#lobby-slots .mine .lobby-owner').innerText(), 'You');
+    assert.equal(await guest.locator('#lobby button, #lobby input').count(), 0);
+    assert.match(await guest.locator('#lobby-next').innerText(), /Step onto the pad/);
     await host.bringToFront();
-    await host.waitForFunction(() => net.session.claimedBy(3) === 1, null, poll);
-    await host.locator('#lobby-slots [data-slot="0"] [data-lobby="take"]').click();
-    await guest.waitForFunction(() => net.session.owners.join() === '0,0,1,1', null, poll);
-    assert.equal(
-      await guest.locator('#lobby-slots [data-slot="0"] .lobby-owner').textContent(),
-      'Hostpicked',
-    );
-    assert.equal(await guest.locator('#lobby-slots [data-slot="0"] button').count(), 0);
-    // Two jellies on the host's keyboard: blue takes WASD, green moves to the arrows.
-    const keysOf = (page, slot) =>
-      page.evaluate((slot) => {
-        const player = players.findIndex((p) => p.slot === slot);
-        return Object.entries(movementKeys)
-          .filter(([, [owner]]) => owner === player)
-          .map(([key]) => key)
-          .sort()
-          .join();
-      }, slot);
-    assert.match(await keysOf(host, 0), /KeyW/);
-    await host.locator('#lobby-slots [data-slot="1"] label:has(input[value="0"])').click();
-    assert.match(await keysOf(host, 1), /KeyW/);
-    assert.match(await keysOf(host, 0), /ArrowUp/);
+    assert.match(await host.locator('#lobby-next').innerText(), /Esc/);
     await host.screenshot({ path: 'artifacts/net-lobby-host.png' });
     await guest.screenshot({ path: 'artifacts/net-lobby-guest.png' });
 

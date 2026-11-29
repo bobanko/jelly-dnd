@@ -179,7 +179,8 @@ const keySets = {
 let controlOwners, movementKeys;
 // Hotseat seats: seat 0 is WASD, 1 the arrows, 2 IJKL, 3 TFGH, 4 the numpad (two jellies share
 // them as WASD+TFGH and arrows+IJKL+numpad). This machine's jellies take seats in the order
-// of their colours here, picked in the lobby; others keep the roster order after them.
+// of their colours here, as they were walked onto the lobby's pads; others keep the roster
+// order after them.
 const SEAT_KEY = 'jelly-dnd.controls.seats';
 function readSeats() {
   try {
@@ -189,23 +190,16 @@ function readSeats() {
     return [];
   }
 }
-// Puts colour `slot` on `seat` among this machine's jellies, swapping with whoever sat there.
-function chooseSeat(slot, seat) {
-  const order = localJellies().map((i) => players[i].slot ?? i),
-    from = order.indexOf(slot);
-  if (from < 0 || seat < 0 || seat >= order.length || from === seat) return;
-  [order[from], order[seat]] = [order[seat], order[from]];
+// Remembers the colours of this machine's jellies in seat order (`local`, as localJellies
+// gives them), ahead of colours remembered from before.
+function rememberSeats(local) {
+  const order = local.map((i) => players[i].slot ?? i);
   try {
     globalThis.localStorage?.setItem(
       SEAT_KEY,
       JSON.stringify([...order, ...readSeats().filter((s) => !order.includes(s))]),
     );
   } catch {}
-  heldKeys.clear();
-  downKeys.clear();
-  assignControls();
-  touchSticks?.refresh();
-  if (JellyI18n) createPlayerHints();
 }
 // Jellies the host drives for a machine that is away come after its own: its own keep their keys.
 function localJellies() {
@@ -301,9 +295,10 @@ function gong() {
 }
 function updateUI() {
   document.querySelector('#moves').textContent = String(moves).padStart(2, '0');
-  document.querySelector('#win').hidden = !won;
-  document.body?.classList.toggle('level-won', won);
-  if (won && !winShown && JellyI18n) {
+  // Finishing the lobby starts the game (startFromLobby): no win screen.
+  document.querySelector('#win').hidden = !won || inLobby();
+  document.body?.classList.toggle('level-won', won && !inLobby());
+  if (won && !winShown && JellyI18n && !inLobby()) {
     refreshWin();
     selectWinItem(1);
   }
@@ -772,6 +767,7 @@ function stepWorld(input) {
     else if (event.type === 'shieldBreak') woodHit(true);
     else if (event.type === 'archerDeath') tone(180);
   }
+  if (inLobby()) recolorOnPads();
   gameAudio.setRuneLevel(
     goals.reduce((charge, goal, index) => {
       const slot = goal.slot ?? index,
@@ -807,8 +803,50 @@ function stepWorld(input) {
       JellyProgress.complete(current, runSeconds, skullsLeft());
       updateLevelLocks();
     }
+    if (inLobby()) startFromLobby();
   }
   level.finishProgress = finishHold / WIN_HOLD_SECONDS;
+}
+// The lobby's pads are finishes of every colour. A jelly standing on the pad of a colour nobody
+// wears takes that colour; the keys that moved it keep moving it, and keep that colour on the
+// levels to come. Part of the simulation (every machine recolours on the same tick).
+let lobbyShown = '';
+function recolorOnPads() {
+  let changed = false;
+  for (const p of players) {
+    const pad = goals.find((goal) => world.goalActive(goal, p));
+    if (!pad || players.some((other) => other.slot === pad.slot)) continue;
+    const local = localJellies();
+    p.slot = pad.slot;
+    rememberSeats(local);
+    changed = true;
+  }
+  if (changed) {
+    touchSticks?.refresh();
+    if (JellyI18n) createPlayerHints();
+  }
+  const shown = players.map((p) => p.slot + (onOwnPad(p) ? '+' : '')).join();
+  if (shown !== lobbyShown) {
+    lobbyShown = shown;
+    updateLobby();
+  }
+}
+function onOwnPad(p) {
+  return world.goalActive(
+    goals.find((goal) => goal.slot === p.slot),
+    p,
+  );
+}
+// Everybody has stood on a colour of their own for a second (the lobby's finish): the host
+// sends them all to its furthest open level of the campaign, each keeping their colour.
+function startFromLobby() {
+  if (net && !net.session.host) return;
+  if (net) {
+    net.session.pickColours(players.map((p, i) => [p.slot, i]));
+    net.remember();
+  }
+  const id = Math.max(1, JellyProgress?.unlocked || 1);
+  navigate('?level=' + id + '&play=1', levelTitle(id));
 }
 // While a network level is being played, its ticks advance the shared effects and torches.
 const netTicking = () => Boolean(net) && net.session.ready && !won && !level.assembly;
@@ -904,6 +942,10 @@ function restoreNet({ world: picture, game }) {
   updateRunSkulls();
   updateGameCamera(0, true);
   updateUI();
+  // Jellies may wear other colours by now (the lobby's pads): hints and sticks follow.
+  touchSticks?.refresh();
+  if (JellyI18n) createPlayerHints();
+  updateLobby();
 }
 // Something the host ordered every machine to do on this tick.
 function applyNetCommand(command) {
@@ -944,38 +986,28 @@ function openNetLevel(key) {
 // The host dealt the jellies out anew: this machine's keys and hints follow. Keys already
 // held survive when its own jellies stay the same (somebody else joined or is lagging).
 let netLocalPlayers = '';
-// Lobby panel: one row per colour with who drives it, a take/release button for picking it,
-// and for this machine's jellies (when it drives several) which keys move which.
-const SEAT_KEYS = [
-  ['W', 'A', 'S', 'D'],
-  ['↑', '←', '↓', '→'],
-  ['I', 'J', 'K', 'L'],
-  ['T', 'F', 'G', 'H'],
-  ['8', '4', '5', '6'],
-];
-const SEAT_NAMES = ['WASD', 'lobbyArrows', 'IJKL', 'TFGH', 'Numpad'];
+// Lobby panel: the room code, a row per jelly (its colour, who drives it, a tick while it stands
+// on its colour's pad) and what to do. Choosing happens in the room itself (recolorOnPads).
 function updateLobby() {
   const panel = document.querySelector('#lobby');
   panel.hidden = !inLobby() || !JellyI18n;
   if (panel.hidden) return;
   const session = net?.session,
     me = session ? session.me : 0,
-    local = localJellies(),
     list = document.querySelector('#lobby-slots');
   document.querySelector('#lobby-room').textContent = net?.room ?? '—';
   list.replaceChildren(
     ...players.map((p, i) => {
-      const slot = p.slot ?? i,
-        owner = session ? session.owners[i] : 0,
-        picked = session ? session.claimedBy(slot) : -1,
-        mine = !session || owner === me,
+      const owner = session ? session.owners[i] : 0,
+        ready = onOwnPad(p),
         row = document.createElement('li'),
-        who = document.createElement('span');
-      row.className = 'lobby-slot' + (mine ? ' mine' : '');
-      row.dataset.slot = String(slot);
-      const icon = statIcon('jelly', slot);
+        who = document.createElement('span'),
+        mark = document.createElement('span');
+      row.className = 'lobby-slot' + (owner === me ? ' mine' : '') + (ready ? ' ready' : '');
+      row.dataset.slot = String(p.slot);
+      const icon = statIcon('jelly', p.slot);
       icon.setAttribute('role', 'img');
-      icon.setAttribute('aria-label', JellyLevels.characters[slot]?.name ?? String(slot));
+      icon.setAttribute('aria-label', JellyLevels.characters[p.slot]?.name ?? String(p.slot));
       icon.removeAttribute('aria-hidden');
       who.className = 'lobby-owner';
       who.textContent =
@@ -986,74 +1018,27 @@ function updateLobby() {
             : owner === 0
               ? tr('lobbyHost')
               : tr('lobbyPlayer') + ' ' + (owner + 1);
-      if (picked >= 0) {
-        const mark = document.createElement('small');
-        mark.textContent = tr('lobbyPicked');
-        who.append(mark);
-      }
-      row.append(icon, who);
-      if (session) {
-        // A colour somebody else picked is theirs while they are here (the host covers the
-        // jellies of a machine that is away); any other can be taken.
-        const action =
-          picked === me ? 'release' : picked < 0 || session.covering(i) ? 'take' : null;
-        if (action) {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.dataset.lobby = action;
-          button.textContent = tr(action === 'take' ? 'lobbyTake' : 'lobbyRelease');
-          button.onclick = () => {
-            session.claim(slot, action === 'take');
-            button.blur();
-          };
-          row.append(button);
-        } else row.append(document.createElement('span'));
-      } else row.append(document.createElement('span'));
-      // Several jellies here: pick which keys each one takes.
-      const seat = local.indexOf(i);
-      if (seat >= 0 && local.length > 1) {
-        const seats = document.createElement('fieldset'),
-          legend = document.createElement('legend');
-        seats.className = 'lobby-seats';
-        legend.textContent = tr('lobbyMove');
-        seats.append(legend);
-        for (let k = 0; k < Math.min(local.length, SEAT_KEYS.length); k++) {
-          const label = document.createElement('label'),
-            input = document.createElement('input');
-          input.type = 'radio';
-          input.name = 'lobby-seat-' + slot;
-          input.value = String(k);
-          input.checked = k === seat;
-          input.setAttribute(
-            'aria-label',
-            SEAT_NAMES[k].startsWith('lobby') ? tr(SEAT_NAMES[k]) : SEAT_NAMES[k],
-          );
-          // Focus leaves the panel, so the new keys move the jelly straight away.
-          input.onchange = () => {
-            chooseSeat(slot, k);
-            updateLobby();
-            document.activeElement?.blur?.();
-          };
-          label.append(input);
-          for (const key of SEAT_KEYS[k]) {
-            const kbd = document.createElement('kbd');
-            kbd.textContent = key;
-            label.append(kbd);
-          }
-          seats.append(label);
-        }
-        row.append(seats);
-      }
+      mark.className = 'lobby-ready';
+      mark.textContent = ready ? '✓' : '';
+      if (ready) mark.setAttribute('aria-label', tr('lobbyReady'));
+      row.append(icon, who, mark);
       return row;
     }),
   );
-  // The host moves everybody on from the pause menu's level list; a guest waits.
-  const next = document.querySelector('#lobby-next');
+  // Everybody on a pad starts the game; the host may also pick a level from the pause menu.
+  const next = document.querySelector('#lobby-next'),
+    pads = document.createElement('span');
+  pads.textContent = tr('lobbyPads');
   if (!session || session.host) {
     const key = document.createElement('kbd');
     key.textContent = 'Esc';
-    next.replaceChildren(key, ' ' + tr('helpMenu') + ' → ' + tr('lobbyHostNext'));
-  } else next.textContent = tr('lobbyGuestNext');
+    next.replaceChildren(
+      pads,
+      document.createElement('br'),
+      key,
+      ' ' + tr('helpMenu') + ' → ' + tr('lobbyHostNext'),
+    );
+  } else next.replaceChildren(pads);
 }
 function netRosterChanged() {
   net.remember();

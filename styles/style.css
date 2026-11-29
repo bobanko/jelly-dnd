@@ -2736,7 +2736,7 @@ body:has(#win:not([hidden])) #run-skulls {
   touch-action: none;
 }
 
-/* Network lobby: who drives which jelly, colour picks and hotseat keys (see updateLobby). */
+/* Network lobby: who drives which jelly and who stands on a pad (see updateLobby). */
 #lobby {
   position: fixed;
   right: 3%;
@@ -2798,57 +2798,17 @@ body:has(#win:not([hidden])) #run-skulls {
 .lobby-owner {
   font-size: 14px;
 }
-.lobby-owner small {
-  margin-left: 6px;
-  color: #b48c4e;
-  font-size: 11px;
+.lobby-ready {
+  color: #9fdc7c;
+  font-size: 16px;
 }
-.lobby-slot button {
-  padding: 4px 10px;
-  font-size: 12px;
+.lobby-slot.ready {
+  box-shadow: inset 0 0 0 1px #9fdc7c55;
 }
-.lobby-seats {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  font-size: 12px;
-  color: #a99a7f;
-}
-.lobby-seats legend {
-  float: left;
-  margin-right: 4px;
-  padding: 0;
-}
-.lobby-seats label {
-  display: flex;
-  gap: 2px;
-  padding: 3px 5px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  cursor: pointer;
-}
-.lobby-seats label:has(input:checked) {
-  border-color: #c8a66b;
-  background: #d4b16b1f;
-}
-.lobby-seats input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.lobby-seats label:has(input:focus-visible) {
-  outline: 2px solid #c8a66b;
-}
-.lobby-seats kbd {
-  min-width: 18px;
-  padding: 1px 4px;
-  font-size: 11px;
-  text-align: center;
+.lobby-slot.mine.ready {
+  box-shadow:
+    inset 2px 0 #c8a66b,
+    inset 0 0 0 1px #9fdc7c55;
 }
 .lobby-next {
   margin: 12px 0 0;
