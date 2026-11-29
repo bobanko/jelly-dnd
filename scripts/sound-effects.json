@@ -90,7 +90,7 @@
     "prompt_influence": 0.7
   },
   "ui-move": {
-    "text": "One minimal neutral UI navigation tick. A very short soft broadband micro-click with a rounded attack and immediate decay, dry, centred and almost imperceptible, suitable for rapid repeated menu movement. Abstract interface feedback with no recognisable material or tonal character. No air puff, whoosh, bell, chime, glass, sparkle, pitch, ringing, coin, keyboard, mechanical switch, sharp transient, voice, music or reverb.",
+    "text": "Exactly one minimal neutral UI navigation tick: one isolated soft broadband micro-click with a rounded attack and a single immediate monotonic decay. The waveform contains one transient only, with no echo, bounce, flam, double-click, follow-up tick, repeated pulse or layered second impact. Dry, centred, very short and unobtrusive, suitable for rapid menu movement. Abstract interface feedback with no recognisable material or tonal character. No air puff, whoosh, bell, chime, glass, sparkle, pitch, ringing, coin, keyboard, mechanical switch, sharp transient, voice, music or reverb.",
     "duration_seconds": 0.5,
     "loop": false,
     "prompt_influence": 0.65

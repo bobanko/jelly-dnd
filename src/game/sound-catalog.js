@@ -15,7 +15,7 @@ const sample = (id, file, volume, category, title, description, loop = false) =>
 export const soundCatalog = [
   sample(
     'uiMove',
-    'ui-move-2026-10-31T12-49-27-313Z.mp3',
+    'ui-move-single-click.wav',
     0.1,
     'interface',
     'Навигация по меню',
