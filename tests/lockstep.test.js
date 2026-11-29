@@ -11,10 +11,17 @@ import { captureState, restoreState } from '../src/net/snapshot.js';
 import { scriptedInputs } from '../src/net/input-script.js';
 
 const FRAME = 1000 / 60,
-  FOUR_PLAYERS = 10; // Collateral Damage
+  FOUR_PLAYERS = 'extra-' + (L.extraFiles.indexOf('collateral-damage.json') + 1);
+// A level by its key: a campaign number or 'extra-N'.
+const levelMap = (key) =>
+  L.read(
+    String(key).startsWith('extra-')
+      ? L.extraLevel(Number(String(key).slice(6)))
+      : L.standardLevel(key),
+  );
 // One computer: a session and its own copy of the world, driven the way game.js drives it.
 function machine(network, id, { host = false, latency = 0, level = 1, seed = 1 } = {}) {
-  const runtime = L.instantiate(L.read(L.standardLevel(level)), Physics, Soft),
+  const runtime = L.instantiate(levelMap(level), Physics, Soft),
     link = network.join(id, { host, latency }),
     session = new Session({
       host,
@@ -52,7 +59,7 @@ function machine(network, id, { host = false, latency = 0, level = 1, seed = 1 }
         if (item.command.type === 'ask')
           m.asks.push({ peer: item.command.peer, what: item.command.what });
         if (item.command.type === 'restart')
-          m.runtime = L.instantiate(L.read(L.standardLevel(level)), Physics, Soft);
+          m.runtime = L.instantiate(levelMap(level), Physics, Soft);
         continue;
       }
       m.runtime.world.step(m.runtime.bodies, item.inputs);

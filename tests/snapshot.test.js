@@ -10,8 +10,23 @@ import { hashState } from '../src/net/state-hash.js';
 import { scriptedInputs } from '../src/net/input-script.js';
 
 const load = (key) =>
-    L.instantiate(L.read(key === 'lobby' ? L.lobbyLevel() : L.standardLevel(key)), Physics, Soft),
-  keys = [...catalog.standard.map((_, i) => i + 1), ...(catalog.lobby ? ['lobby'] : [])];
+    L.instantiate(
+      L.read(
+        key === 'lobby'
+          ? L.lobbyLevel()
+          : String(key).startsWith('extra-')
+            ? L.extraLevel(Number(key.slice(6)))
+            : L.standardLevel(key),
+      ),
+      Physics,
+      Soft,
+    ),
+  // The campaign, the lobby and the first level for four.
+  keys = [
+    ...catalog.standard.map((_, i) => i + 1),
+    ...(catalog.lobby ? ['lobby'] : []),
+    'extra-' + (L.extraFiles.indexOf('collateral-damage.json') + 1),
+  ];
 
 // A machine that restores the picture of another one's world, sent as JSON, steps on exactly
 // like it: the same full-state hash on every later tick.

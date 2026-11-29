@@ -100,7 +100,8 @@ test('module loader publishes validated campaign maps before launching the menu'
   assert.equal(result.maps[1].name, Levels.standardLevel(1).name);
   assert.equal(
     result.elements['#menu-levels .level-list'].children.length,
-    catalog.standard.length + extraCount + extraGroups.length,
+    // A header for the campaign and one per group of extra levels.
+    catalog.standard.length + extraCount + 1 + extraGroups.length,
   );
   assert.equal(result.progress.canPlay(1), true);
   assert.equal(result.progress.canPlay(2), false);

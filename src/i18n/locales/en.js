@@ -67,6 +67,8 @@ export default {
   netPlayerCovered: 'Player away: the host drives this jelly',
   levels: 'Levels',
   extraLevels: 'Extra',
+  campaignForTwo: 'Campaign for two',
+  levelsForFour: 'For four',
   editor: 'Level editor',
   back: 'Back',
   select: 'Select',

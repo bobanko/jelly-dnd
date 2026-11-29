@@ -67,6 +67,8 @@ export default {
   lobbyReady: 'на площадке',
   levels: 'Уровни',
   extraLevels: 'Экстра',
+  campaignForTwo: 'Кампания на двоих',
+  levelsForFour: 'На четверых',
   editor: 'Редактор',
   back: 'Назад',
   select: 'Выбрать',

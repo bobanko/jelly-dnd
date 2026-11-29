@@ -984,6 +984,11 @@ footer {
   letter-spacing: 0.15em;
   user-select: none;
 }
+.level-category-header:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
 #levels-back,
 #online-back {
   margin-top: 12px;

@@ -50,6 +50,18 @@ export async function loadLevels({
     const $list = document.querySelector('#menu-levels .level-list');
     if (!$list) return;
     $list.querySelectorAll('[data-level], .level-category-header').forEach(($el) => $el.remove());
+    const header = (key, subcat = '') => {
+      const $header = document.createElement('div');
+      $header.className = 'level-category-header';
+      const $headerTitle = document.createElement('span');
+      $headerTitle.dataset.t = key;
+      $headerTitle.textContent = t(key);
+      $header.append($headerTitle);
+      if (subcat) $header.append(` (${subcat})`);
+      $list.append($header);
+    };
+    // The campaign is for two; levels for four come in a list of their own (players: 4).
+    header('campaignForTwo');
     catalog.standard.forEach((file, index) => {
       const $button = document.createElement('button');
       $button.dataset.level = String(index + 1);
@@ -72,16 +84,7 @@ export async function loadLevels({
         typeof entry === 'string' ? [entry] : (entry.levels ?? (entry.file ? [entry.file] : []));
       if (!files.length) return;
 
-      const $header = document.createElement('div');
-      $header.className = 'level-category-header';
-      const $headerTitle = document.createElement('span');
-      $headerTitle.dataset.t = 'extraLevels';
-      $headerTitle.textContent = t('extraLevels');
-      $header.append($headerTitle);
-      if (subcat) {
-        $header.append(` (${subcat})`);
-      }
-      $list.append($header);
+      header(entry?.players === 4 ? 'levelsForFour' : 'extraLevels', subcat);
 
       files.forEach((file) => {
         extraCounter += 1;
