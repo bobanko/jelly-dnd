@@ -5,7 +5,7 @@ import { OAK_WOOD, OAK_FRAME, bridgeOakPlank } from './geometry/wood.js';
 import { phaseTints, BUTTON_HOLE } from './geometry/mechanisms.js';
 import { phaseBlock, phaseGroundGlow, goalRune } from './geometry/runes.js';
 import { torchDecor, scatterDecor } from './geometry/decor.js';
-import { LAVA_SIDES, lavaBasin, lavaPool } from './geometry/lava.js';
+import { LAVA_SIDES, lavaBasin, lavaCorners, lavaPool, lavaLights } from './geometry/lava.js';
 import { occluderCells } from './see-through.js';
 import { assemblyDropOffset } from './assembly.js';
 // The finish plates' rune colours, per hero slot (see props.js goals).
@@ -152,15 +152,26 @@ export const sceneMethods = {
             ? [0.2 + n * 0.03, 0.172 + n * 0.026, 0.142 + n * 0.022]
             : [0.265 + n * 0.04, 0.225 + n * 0.035, 0.18 + n * 0.03];
       if (b.lava) {
-        // A sunken stone basin; its lava surface and glowing lining go into the decor buffer.
-        const sides = LAVA_SIDES.map(([dx, dz]) =>
-          solid([b.x + dx, b.y, b.z + dz])
-            ? 'wall'
-            : lavaKeys.has([b.x + dx, b.y, b.z + dz].join(','))
-              ? 'lava'
-              : 'curb',
-        );
+        // A sunken stone basin; its lava surface goes into the decor buffer.
+        const key = (x, y, z) => [x, y, z].join(','),
+          tile = (x, z) => level.floor.has([x, z].join(',')),
+          sides = LAVA_SIDES.map(([dx, dz]) => {
+            const x = b.x + dx,
+              z = b.z + dz;
+            if (solid([x, b.y, z]) || (b.y === 0 && tile(x, z))) return { kind: 'wall' };
+            if (lavaKeys.has(key(x, b.y, z))) return { kind: 'lava' };
+            // Floor tiles hang 0.72 below their top (see the floor loop below).
+            if (solid([x, b.y + 1, z])) return { kind: 'under', cover: b.y };
+            if (b.y === -1 && tile(x, z)) return { kind: 'under', cover: -0.72 };
+            return { kind: 'curb' };
+          }),
+          open = (dx, dz) =>
+            !lavaKeys.has(key(b.x + dx, b.y, b.z + dz)) &&
+            !solid([b.x + dx, b.y, b.z + dz]) &&
+            !solid([b.x + dx, b.y + 1, b.z + dz]) &&
+            !(b.y <= 0 && b.y >= -1 && tile(b.x + dx, b.z + dz));
         lavaBasin(mesh, b, sides, color, occlusion(b));
+        lavaCorners(mesh, b, sides, open);
         recordBlock(assembly, mesh, from, [b.x, b.y - 0.5, b.z], [b.x, b.y, b.z]);
         lavaPools.push({ b, sides });
         continue;
@@ -248,6 +259,7 @@ export const sceneMethods = {
     }
     // Masonry comes first and uses the stone pipeline; decor follows in the same buffer.
     const decor = [];
+    this.lavaLights = lavaLights(lavaPools.map(({ b }) => b));
     for (const { b, sides } of lavaPools) {
       const from = decor.length;
       lavaPool(decor, b, sides);

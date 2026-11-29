@@ -17,7 +17,10 @@ export const PORTAL_LIMIT = Levels.limits.portals,
   // Control keys around idle jellies: a count, then two vec4s per key (see floorKeyVS).
   KEYS_OFFSET = FOG_OFFSET + 4,
   KEY_LIMIT = 20,
-  SCENE_FLOATS = KEYS_OFFSET + 4 + KEY_LIMIT * 8;
+  // Glow over lava pools: a count, then two vec4s per patch (see lavaLights in lava.js).
+  LAVA_LIGHTS_OFFSET = KEYS_OFFSET + 4 + KEY_LIMIT * 8,
+  LAVA_LIGHT_LIMIT = 16,
+  SCENE_FLOATS = LAVA_LIGHTS_OFFSET + 4 + LAVA_LIGHT_LIMIT * 8;
 // Labels in the floor key atlas, 8 per row; arrows share the first one and are turned.
 export const KEY_GLYPHS = [
   '↑',

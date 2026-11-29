@@ -16,6 +16,7 @@ import {
   KEYS_OFFSET,
   KEY_LIMIT,
   KEY_GLYPHS,
+  LAVA_LIGHTS_OFFSET,
   DUST_MOTES,
 } from './layout.js';
 import { dot, normalize, viewMatrix, cameraFrame } from './math.js';
@@ -1044,6 +1045,13 @@ class Renderer {
       ),
     );
     this.updateReveal(level, players, frame, dt, uniforms);
+    // Lava glow rises with the pools as the level assembles.
+    const lava = this.lavaLights || [],
+      lavaFade = level.assembly ? (level.assembly.progress ?? 1) ** 2 : 1;
+    uniforms[LAVA_LIGHTS_OFFSET] = lavaFade > 0 ? lava.length : 0;
+    lava.forEach(([x0, z0, x1, z1, y, strength], i) =>
+      uniforms.set([x0, z0, x1, z1, y, strength * lavaFade], LAVA_LIGHTS_OFFSET + 4 + i * 8),
+    );
     (level.world.torches || [])
       .slice(0, 8)
       .forEach((p, i) =>
