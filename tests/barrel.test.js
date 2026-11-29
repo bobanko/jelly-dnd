@@ -219,3 +219,36 @@ test('a pushed crate goes through a portal too', () => {
   r.step([{ x: 1, z: 0 }], 200);
   assert.ok(Math.hypot(crate.x - 4, crate.z - 6) < 0.6, 'at the exit: ' + crate.x + ',' + crate.z);
 });
+
+// Pushed off a ledge onto a crate or barrel standing below, a body lands on top of it instead of
+// sinking into it (it collides with nothing while it pivots over the edge). On a low step whose
+// height the body below about makes up, it slides across onto it without tipping.
+for (const height of [1, 2])
+  for (const [name, upper, lower] of [
+    ['a barrel, head first, onto a barrel', barrel({ barrel: 'x' }), barrel({})],
+    ['a crate onto a barrel', { kind: 'crate', large: true }, barrel({})],
+    ['a barrel, head first, onto a crate', barrel({ barrel: 'x' }), { kind: 'crate', large: true }],
+    ['a crate onto a crate', { kind: 'crate', large: true }, { kind: 'crate', large: true }],
+  ])
+    test(`${name} pushed off a ledge ${height} high lands on top`, () => {
+      const g = scene([
+        { x: 2.6, z: 4, y: height },
+        { ...upper, x: 3.47, z: 4, y: height },
+        { ...lower, x: 5, z: 4, y: 0 },
+      ]);
+      for (let x = 0; x <= 4; x++)
+        for (const z of [2, 3, 4, 5, 6]) g.world.heights.set(`${x},${z}`, height);
+      let deepest = Infinity;
+      for (let n = 0; n < 900; n++) {
+        g.step(n < 200 ? [{ x: 1, z: 0 }] : []);
+        const [, u, l] = g.bodies;
+        if (Math.abs(u.x - l.x) < 0.6 && Math.abs(u.z - l.z) < 0.6)
+          deepest = Math.min(deepest, u.y - l.y);
+      }
+      const [, u, l] = g.bodies;
+      assert.ok(deepest > 0.85, 'never sinks into the body below: ' + deepest);
+      assert.ok(Math.abs(u.y - 0.94) < 0.05, 'resting on its top: ' + u.y);
+      assert.ok(Math.abs(u.x - l.x) < 0.2 && Math.abs(u.z - l.z) < 0.1, 'right above it');
+      assert.equal(u.state, 'alive');
+      assert.ok(Math.abs(l.x - 5) < 0.05 && Math.abs(l.y) < 0.05, 'the lower one stays put');
+    });

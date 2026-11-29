@@ -1210,7 +1210,7 @@ class System {
   // Large crates and barrels: a body pushed over an edge (for a barrel lying down, only head
   // first) pivots over it once its centre has passed it. Also runs the landing rock. Returns
   // true while the body is tipping.
-  tipStep(world, p, b, center, grounded, dt) {
+  tipStep(world, p, b, center, grounded, dt, players = []) {
     if (b.tipping) return true;
     // A tip state left over from an undone move has nothing driving it any more.
     if (p.tipBase) p.tipBase = null;
@@ -1225,16 +1225,24 @@ class System {
     const d = cardinal(dx, dz),
       axis = barrelAxis(p),
       headFirst = !p.barrel || p.upright || Math.abs(d.x * axis[0] + d.z * axis[2]) > 0.5,
-      below = world.heightAt(center[0], center[2], (p.y || 0) + 0.2, p);
+      // A body about level with the edge (a crate on the floor below a low step) carries it on:
+      // no drop there, so nothing to tip over.
+      below = this.topBelow(
+        p,
+        center,
+        (p.y || 0) + 0.2,
+        players,
+        world.heightAt(center[0], center[2], (p.y || 0) + 0.2, p),
+      );
     if (!headFirst || (below !== null && below >= (p.y || 0) - 0.3)) return false;
     b.settle = null;
-    this.startTip(world, p, b, center, d, Math.abs(dx * d.x + dz * d.z) / dt);
+    this.startTip(world, p, b, center, d, Math.abs(dx * d.x + dz * d.z) / dt, players);
     return true;
   }
   barrelStep(world, p, b, center, vcom, grounded, dt, players) {
     const dx = center[0] - b.previousCenter[0],
       dz = center[2] - b.previousCenter[2];
-    if (this.tipStep(world, p, b, center, grounded, dt)) return;
+    if (this.tipStep(world, p, b, center, grounded, dt, players)) return;
     if (!p.upright) {
       // Spin about the barrel's own axis, as a wheel rolling without slipping.
       const axis = barrelAxis(p);
@@ -1331,7 +1339,7 @@ class System {
   // and flies a ballistic arc, still turning at a steady rate, timed so that it lands lying
   // flat on the centre of the next cell. With no floor down there it just pivots a full
   // quarter turn and drops. `speed` is how fast it was pushed over.
-  startTip(world, p, b, center, d, speed) {
+  startTip(world, p, b, center, d, speed, players = []) {
     const k = d.x ? 0 : 2,
       sign = d.x || d.z,
       pivot = center.slice();
@@ -1339,7 +1347,10 @@ class System {
     pivot[1] = (p.y || 0) + 0.035;
     const landing = center.slice();
     landing[k] = pivot[k] + sign * 0.5;
-    const floor = world.heightAt(landing[0], landing[2], (p.y || 0) - 0.3, p);
+    const ground = world.heightAt(landing[0], landing[2], (p.y || 0) - 0.3, p),
+      // Bodies collide with nothing while it tips: whatever stands on the landing spot, below
+      // the edge, is its floor, so it lands on top of a crate or barrel down there, not in it.
+      floor = this.topBelow(p, landing, (p.y || 0) + 0.3, players, ground);
     landing[1] = floor === null ? null : floor + b.lift;
     b.tipping = {
       pivot,
@@ -1351,6 +1362,21 @@ class System {
       center: center.slice(),
     };
     Object.assign(p, { tipBase: slideOrientation(p), tipAxis: b.tipping.axis, tipAngle: 0 });
+  }
+  // The highest roof among other bodies whose footprint takes in `spot`, up to `ceiling`, or
+  // `floor` when none rises above it.
+  topBelow(p, spot, ceiling, players, floor) {
+    let top = floor;
+    const reach = this.get(p).extent;
+    for (const q of players) {
+      if (q === p || q.state === 'dead') continue;
+      const other = this.get(q),
+        width = reach + other.extent - 0.1;
+      if (Math.abs(q.x - spot[0]) > width || Math.abs(q.z - spot[2]) > width) continue;
+      const roof = Math.max(...other.positions.map((n) => n[1]));
+      if (roof <= ceiling && (top === null || roof > top)) top = roof;
+    }
+    return top;
   }
   advanceTip(p, b, dt) {
     const t = b.tipping,
@@ -1853,7 +1879,7 @@ class System {
         b.core[k] = Math.max(center[k] - 0.12, Math.min(center[k] + 0.12, b.core[k]));
       }
       if (p.barrel) this.barrelStep(world, p, b, center, vcom, crateGrounded, dt, players);
-      else if (b.slides) this.tipStep(world, p, b, center, crateGrounded, dt);
+      else if (b.slides) this.tipStep(world, p, b, center, crateGrounded, dt, players);
       const driving = b.driven;
       const ground = world.heightAt(p.x, p.z, p.y + 0.2, p);
       const grounded = b.rigid
