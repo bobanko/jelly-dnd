@@ -594,12 +594,37 @@ export const shared = `
    }
   }
   if(o.material>28.5&&o.material<29.5){
-   // Emissive lava: dark cooled plates, reddish towards their rims, bright cracks between them.
-   let cells=lavaCells(o.world.xz*2.6);let pulse=.82+.18*sin(scene.options.z*1.6+cells.x*7.);
-   let crack=1.-smoothstep(.02,.11,cells.y);let rim=1.-smoothstep(.0,.3,cells.y);
-   let crust=mix(vec3f(.2,.032,.008),vec3f(.028,.009,.005),smoothstep(.05,.5,cells.x));
-   result=crust+vec3f(.9,.2,.03)*rim*rim*.55*pulse+vec3f(3.4,1.45,.28)*crack*pulse;
+   // Emissive lava: rounded, lumpy plates of cooled crust (dark in the middle, red towards
+   // the rim) floating on bright orange melt that runs yellow-hot in the seams between them.
+   let q=o.world.xz;let t=scene.options.z;
+   // A wobbly warp bends the straight cell borders into winding channels.
+   let warp=vec2f(sin(q.y*2.3+t*.21)+sin(q.y*6.1+q.x*3.7)*.9,sin(q.x*2.1-t*.17)+sin(q.x*5.7-q.y*4.3)*.9)*.11;
+   let big=lavaCells(q*2.4+warp);let small=lavaCells(q*6.1+warp*2.+vec2f(4.7,1.3));
+   // edge: distance inside a plate (negative out in the melt), from its lumpy disc and the seam.
+   let lumps=(small.x-.35)*.25;
+   let edge=min(.53-big.x-lumps,(big.y-.1)*.6+lumps*.3);
+   let plate=smoothstep(-.015,.025,edge);
+   let heat=max(smoothstep(.05,.2,-edge),1.-smoothstep(.0,.04,big.y));
+   let pulse=.86+.14*sin(t*1.6+big.x*7.+q.x*1.3);
+   // Melt stays near the tone curve's knee so it reads saturated orange and yellow, not white.
+   let crust=mix(vec3f(.3,.045,.01),vec3f(.05,.012,.006),smoothstep(.0,.24,edge))+vec3f(.5,.1,.01)*(1.-smoothstep(.0,.05,edge))*pulse;
+   let molten=mix(vec3f(.95,.2,.02),vec3f(1.25,.62,.06),heat)*pulse;
+   result=mix(molten,crust,plate);
    return vec4f(result,1.);
+  }
+  if(o.material>33.5&&o.material<34.5){
+   // Basin walls above the lava: small staggered bricks lit orange from below, hottest at the
+   // surface, with glowing mortar. uv is (along the wall, height above the melt).
+   let row=floor(uv.y/.075);let along=uv.x/.19+row*.5;
+   let cell=vec2f(fract(along)*.19,fract(uv.y/.075)*.075);
+   let edge=min(min(cell.x,.19-cell.x),min(cell.y,.075-cell.y));
+   let mortar=1.-smoothstep(.004,.012,edge);
+   let texel=textureSampleGrad(stoneAtlas,materialSampler,uv*.6,dx*.6,dy*.6).rgb;
+   let grain=clamp(dot(texel,vec3f(.25,.6,.15))*3.6,.55,1.2);
+   let brick=o.color*(.8+.4*hash(vec3f(floor(along),row,3.)))*grain*(1.-mortar*.75);
+   let heat=exp(-uv.y*10.)*(.85+.15*sin(scene.options.z*1.6+uv.x*5.));
+   result=brick*(light+vec3f(3.2,1.,.2)*heat)+vec3f(1.4,.4,.05)*mortar*heat+vec3f(3.,1.3,.25)*(1.-smoothstep(0.,.025,uv.y));
+   return vec4f(voidFog(o.world,result+marks),1.);
   }
   let glow=vec3f(2.4,2.35,2.2)*(.8+.2*max(0.,dot(n,v)));
   return vec4f(voidFog(o.world,mix(glow,result+marks,smoothstep(.45,1.,appear))),1.);

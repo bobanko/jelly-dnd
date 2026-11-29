@@ -5,6 +5,7 @@ import { OAK_WOOD, OAK_FRAME, bridgeOakPlank } from './geometry/wood.js';
 import { phaseTints, BUTTON_HOLE } from './geometry/mechanisms.js';
 import { phaseBlock, phaseGroundGlow, goalRune } from './geometry/runes.js';
 import { torchDecor, scatterDecor } from './geometry/decor.js';
+import { LAVA_SIDES, lavaBasin, lavaPool } from './geometry/lava.js';
 import { occluderCells } from './see-through.js';
 import { assemblyDropOffset } from './assembly.js';
 // The finish plates' rune colours, per hero slot (see props.js goals).
@@ -69,7 +70,8 @@ export const sceneMethods = {
       ),
       opening = (x, y, z) => (buttonTops.has([x, y, z].join(',')) ? BUTTON_HOLE : 0);
     let blockIndex = 0;
-    const lavaPools = [];
+    const lavaPools = [],
+      lavaKeys = new Set(blocks.filter((b) => b.lava).map((b) => [b.x, b.y, b.z].join(',')));
     const blockAssemblyIndices = new Map(),
       blockCenters = new Map(),
       recordBlock = (target, source, from, center, cell = center) => {
@@ -143,23 +145,26 @@ export const sceneMethods = {
         recordBlock(phaseAssembly, phaseMesh, from, [b.x, b.y - 0.5, b.z], [b.x, b.y, b.z]);
         continue;
       }
-      if (b.lava) {
-        // A sunken stone basin; its lava surface goes into the decor buffer (solidFS).
-        const from = mesh.length;
-        box(mesh, [b.x, b.y - 0.57, b.z], [0.97, 0.86, 0.97], [0.17, 0.12, 0.1], 0.04, 0, 2, {
-          crisp: true,
-          shade: occlusion(b),
-        });
-        recordBlock(assembly, mesh, from, [b.x, b.y - 0.5, b.z], [b.x, b.y, b.z]);
-        lavaPools.push(b);
-        continue;
-      }
       const from = mesh.length;
       const n = ((((b.x * 73 + b.y * 31 + b.z * 137) % 19) + 19) % 19) / 19,
         color =
           b.y > 0
             ? [0.2 + n * 0.03, 0.172 + n * 0.026, 0.142 + n * 0.022]
             : [0.265 + n * 0.04, 0.225 + n * 0.035, 0.18 + n * 0.03];
+      if (b.lava) {
+        // A sunken stone basin; its lava surface and glowing lining go into the decor buffer.
+        const sides = LAVA_SIDES.map(([dx, dz]) =>
+          solid([b.x + dx, b.y, b.z + dz])
+            ? 'wall'
+            : lavaKeys.has([b.x + dx, b.y, b.z + dz].join(','))
+              ? 'lava'
+              : 'curb',
+        );
+        lavaBasin(mesh, b, sides, color, occlusion(b));
+        recordBlock(assembly, mesh, from, [b.x, b.y - 0.5, b.z], [b.x, b.y, b.z]);
+        lavaPools.push({ b, sides });
+        continue;
+      }
       box(mesh, [b.x, b.y - 0.5, b.z], [0.97, 1, 0.97], color, 0.06, 0, 2, {
         crisp: true,
         shade: occlusion(b),
@@ -243,9 +248,9 @@ export const sceneMethods = {
     }
     // Masonry comes first and uses the stone pipeline; decor follows in the same buffer.
     const decor = [];
-    for (const b of lavaPools) {
+    for (const { b, sides } of lavaPools) {
       const from = decor.length;
-      box(decor, [b.x, b.y - 0.15, b.z], [1, 0.04, 1], [1, 0.4, 0.1], 0.002, 29, 1);
+      lavaPool(decor, b, sides);
       recordDecor(decor, from, b);
     }
     for (const p of level.world.grates || []) {
