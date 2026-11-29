@@ -43,8 +43,8 @@ const catalog = {
         'double-shift.json',
       ],
     },
-    // Levels for four: a list of their own, apart from the campaign for two. Kept last, so the
-    // numbers of the extra levels before them (extra-1, extra-2…) stay as they were.
+    // Levels for four: a list of their own, apart from the campaign for two. Kept after the
+    // others, so the numbers of the extra levels before them (extra-1, extra-2…) stay as they were.
     {
       players: 4,
       levels: [
@@ -54,6 +54,22 @@ const catalog = {
         'ds-hz-1-custom-hard.json',
         'ds-10-semidone.json',
         'ds-3-broken.json',
+      ],
+    },
+    // Everything else in levels/ that was nowhere in the game: drafts and tests, any number of
+    // players. Last, so no other numbers move. Not here: soko2-2.json (fails the level check:
+    // no amber finish) and бочки-тест.json (the loader takes Latin file names only).
+    {
+      subcat: 'остальные',
+      levels: [
+        '05-sunken-sanctum.json',
+        'beholder-guardians.json',
+        'death-27.json',
+        'draft-1.json',
+        'ds-04.json',
+        'ds-39-wipx.json',
+        'grid-test.json',
+        'test-dungeon.json',
       ],
     },
   ],
