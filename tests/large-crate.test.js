@@ -201,3 +201,29 @@ test('a large crate pushed into a one-cell hole drops into it', () => {
   assert.ok(Math.abs(p.y) < 0.05, 'at its bottom: ' + p.y);
   assert.equal(p.state, 'alive');
 });
+
+// A crate or barrel filling a one-cell trench stands 0.06 below the floor around it. Another
+// one pushed across that bridge climbs the far rim instead of stopping against it.
+for (const [name, upper, bridge] of [
+  ['a crate', {}, {}],
+  ['a barrel, head first', { barrel: 'x' }, {}],
+  ['a crate, over a barrel', {}, { barrel: 'z' }],
+])
+  test(`${name} pushed across a crate bridge gets onto the far side`, () => {
+    const m = L.blank();
+    m.size = 14;
+    for (let x = 0; x < 14; x++)
+      for (let z = 0; z < 7; z++) if (x !== 5 || z !== 3) m.blocks.push({ x, y: 0, z });
+    m.blocks.push({ x: 5, y: -1, z: 3 });
+    m.crates.push({ x: 5, y: -1, z: 3, large: true, ...bridge });
+    m.crates.push({ x: 3, y: 0, z: 3, large: true, ...upper });
+    m.spawns[0] = { x: 2, y: 0, z: 3 };
+    m.goals[0] = { x: 13, y: 0, z: 6 };
+    const r = L.instantiate(L.read(m), P, Soft),
+      [under, pushed] = r.crates;
+    for (let i = 0; i < 900; i++) r.world.step(r.bodies, [{ x: 1, z: 0 }]);
+    assert.ok(pushed.x > 7, 'across the trench: ' + pushed.x);
+    assert.ok(Math.abs(pushed.y) < 0.05, 'on the far floor: ' + pushed.y);
+    assert.equal(pushed.state, 'alive');
+    assert.ok(Math.abs(under.x - 5) < 0.05 && Math.abs(under.y + 1) < 0.05, 'the bridge stays');
+  });

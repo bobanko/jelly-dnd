@@ -210,7 +210,11 @@ for (let z = 0; z <= RES; z++) for (let x = 0; x <= RES; x++) SLIDE_BASE.push(in
 // A respawning crate reappears this far above its spawn and falls into place.
 const CRATE_RESPAWN_DROP = 0.9;
 const SLIP_STEP = 0.008,
-  SLIDE_INSET = 0.06;
+  SLIDE_INSET = 0.06,
+  // A step this low up is a step, not a wall, for a sliding crate: a crate or barrel filling a
+  // one-cell trench stands 0.06 below the floor around it, and one pushed across that bridge
+  // must get onto the far side.
+  SLIDE_STEP_UP = 0.1;
 // Barrels are large crates lying on their side (p.barrel names the axis, 'x' or 'z'). A push
 // across the axis sets one rolling along that cardinal direction without floor friction: it
 // speeds up to ROLL_PEAK, then eases down towards ROLL_CRUISE, until something blocks it. It
@@ -1154,6 +1158,19 @@ class System {
           // those are pushed aside, or a corner would be pressed into the seam and catch.
           if ((o.kind === 'block' || o.kind === 'grate') && old[1] < o.minY + 0.005) {
             node[1] = o.minY - 0.015;
+            continue;
+          }
+          // A sliding crate running into a low step from the side (the far rim of a trench it
+          // crosses on a crate filling it) climbs onto it instead of stopping. A node coming
+          // down from above is pushed aside as before, so a crate still drops into a pit.
+          if (
+            b.slides &&
+            p.state === 'alive' &&
+            o.kind === 'block' &&
+            old[1] < o.maxY &&
+            o.maxY - node[1] < SLIDE_STEP_UP
+          ) {
+            node[1] = o.maxY + 0.035;
             continue;
           }
           if (ex < ez) node[0] += Math.sign(dx || 1) * ex;
