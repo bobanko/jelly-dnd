@@ -1,4 +1,4 @@
-// The online menu: creating a room in the lobby, the invite link, joining by a typed code, the
+// The online menu: creating a room for two in the lobby, the invite link, joining by a typed code, the
 // guest's wait for its host, picking colours and hotseat keys, and the pause menu of a game.
 // Needs the dev server (pnpm start) and Chrome with WebGPU. Runs between two pages of one
 // browser (&relay=local), without the relay.

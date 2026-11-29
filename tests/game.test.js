@@ -1376,3 +1376,31 @@ test('lobby: a jelly takes the colour of a free pad; all on their pads start the
   g.run('updateUI()');
   assert.equal(g.run("document.querySelector('#win').hidden"), true);
 });
+
+test('lobby for four: idle jellies give up colours, and only the joined must stand on pads', async () => {
+  const g = await game({ search: '?level=lobby-4&play=1' });
+  assert.equal(g.run('players.length'), 4);
+  // Only the first jelly has somebody: it walks onto blue, worn by a jelly nobody drives.
+  g.run('netOwners=[0,-1,-1,-1]');
+  const onto = (i, slot) =>
+    g.run(`{
+      const p=players[${i}], pad=goals.find((goal)=>goal.slot===${slot});
+      soft.translate(p, pad.x-p.x, 0, pad.z-p.z, true);
+      for (let t=0;t<12;t++) stepWorld(players.map(()=>({x:0,z:0})));
+    }`);
+  onto(0, 1);
+  assert.deepEqual(g.run('players.map((p)=>p.slot)'), [1, 0, 2, 3], 'the idle jelly turns green');
+  // Alone on a pad is not enough to start.
+  g.run('for (let t=0;t<140;t++) stepWorld(players.map(()=>({x:0,z:0})))');
+  assert.equal(g.run('won'), false);
+  // A second player joins with the jelly now green and stands on green: off to the first level
+  // for four, while the two jellies nobody drives wait aside.
+  g.run('netOwners=[0,1,-1,-1]');
+  onto(1, 0);
+  g.run('for (let t=0;t<140;t++) stepWorld(players.map(()=>({x:0,z:0})))');
+  assert.equal(g.run('won'), true);
+  assert.equal(
+    g.run('location.href'),
+    '?level=' + g.run('JellyLevels.fourPlayerLevels()[0]') + '&play=1',
+  );
+});

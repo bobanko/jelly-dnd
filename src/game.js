@@ -48,6 +48,9 @@ let netLagMarks = [],
   netAskMarks = [],
   netAsks = [], // per machine: what it asks the host for and the game time it shows until
   netIdle = true, // nobody held a movement key on the last network tick
+  // Machine driving each jelly (-1: nobody), as of the last order applied in the tick stream,
+  // so every machine agrees on it tick for tick. null off line: all of them are driven.
+  netOwners = null,
   netReplaying = false;
 let playerHints = [],
   spawnGlyphs = [],
@@ -214,13 +217,23 @@ function localJellies() {
     .sort((a, b) => rank(a) - rank(b));
 }
 function assignControls() {
-  const local = localJellies();
-  controlOwners =
-    local.length === 1
-      ? [0, 0, 0, 0, 0].map(() => local[0])
-      : local.length === 2
-        ? [0, 1, 1, 0, 1].map((k) => local[k])
-        : [0, 1, 2, 3, 4].map((i) => local[i] ?? -1);
+  const local = localJellies(),
+    keysOf = (i) => (net ? (net.session.keysets[i] ?? -1) : -1),
+    fixed = local.filter((i) => keysOf(i) >= 0);
+  if (fixed.length) {
+    // Keys chosen by pressing them (the lobby for four, and the levels after it): each such
+    // jelly keeps its own set; any other jelly here takes the sets nobody holds.
+    const rest = local.filter((i) => keysOf(i) < 0);
+    controlOwners = [-1, -1, -1, -1, -1];
+    for (const i of fixed) controlOwners[keysOf(i)] = i;
+    controlOwners = controlOwners.map((owner) => (owner < 0 && rest.length ? rest.shift() : owner));
+  } else
+    controlOwners =
+      local.length === 1
+        ? [0, 0, 0, 0, 0].map(() => local[0])
+        : local.length === 2
+          ? [0, 1, 1, 0, 1].map((k) => local[k])
+          : [0, 1, 2, 3, 4].map((i) => local[i] ?? -1);
   movementKeys = Object.fromEntries(
     Object.entries(keySets)
       .map(([key, [set, x, z]]) => [key, [controlOwners[set], x, z]])
@@ -775,9 +788,11 @@ function stepWorld(input) {
       return Math.max(charge, world.goalCharge(goal, player));
     }, 0),
   );
+  // The lobby is done when everybody who drives a jelly (two at least) stands on their pad.
+  const finishing = inLobby() ? players.filter((_, i) => drivenInLobby(i)) : players;
   const allFinished =
-    players.length > 0 &&
-    players.every(
+    finishing.length >= (inLobby() ? 2 : 1) &&
+    finishing.every(
       (p) =>
         world.goalActive(
           goals.find((g) => g.slot === p.slot),
@@ -813,14 +828,19 @@ function stepWorld(input) {
 let lobbyShown = '';
 function recolorOnPads() {
   let changed = false;
-  for (const p of players) {
+  players.forEach((p, i) => {
+    if (!drivenInLobby(i)) return; // a jelly nobody drives chooses nothing
     const pad = goals.find((goal) => world.goalActive(goal, p));
-    if (!pad || players.some((other) => other.slot === pad.slot)) continue;
+    if (!pad || pad.slot === p.slot) return;
+    const wearer = players.findIndex((other) => other.slot === pad.slot);
+    if (wearer >= 0 && drivenInLobby(wearer)) return; // somebody's colour
     const local = localJellies();
+    // A jelly nobody drives that wears it takes the colour given up: one of each colour.
+    if (wearer >= 0) players[wearer].slot = p.slot;
     p.slot = pad.slot;
     rememberSeats(local);
     changed = true;
-  }
+  });
   if (changed) {
     touchSticks?.refresh();
     if (JellyI18n) createPlayerHints();
@@ -831,6 +851,11 @@ function recolorOnPads() {
     updateLobby();
   }
 }
+// In the lobby for four, jellies nobody has joined with stand aside: they neither choose
+// colours nor hold up the start.
+function drivenInLobby(i) {
+  return !netOwners || netOwners[i] >= 0;
+}
 function onOwnPad(p) {
   return world.goalActive(
     goals.find((goal) => goal.slot === p.slot),
@@ -839,11 +864,17 @@ function onOwnPad(p) {
 }
 // Everybody has stood on a colour of their own for a second (the lobby's finish): the host
 // sends them all to its furthest open level of the campaign, each keeping their colour.
+// Four players go to the first level for four the host has not finished yet.
 function startFromLobby() {
   if (net && !net.session.host) return;
   if (net) {
-    net.session.pickColours(players.map((p, i) => [p.slot, i]));
+    net.session.pickColours(players.flatMap((p, i) => (drivenInLobby(i) ? [[p.slot, i]] : [])));
     net.remember();
+  }
+  if (lobbyKind() === 'lobby-4') {
+    const four = JellyLevels.fourPlayerLevels(),
+      target = four.find((key) => JellyProgress?.bestTime?.(key) == null) ?? four[0];
+    if (target) return navigate('?level=' + target + '&play=1', levelTitle(target));
   }
   const id = Math.max(1, JellyProgress?.unlocked || 1);
   navigate('?level=' + id + '&play=1', levelTitle(id));
@@ -875,8 +906,10 @@ function simulateNet(dt) {
     const chunk = Math.min(steps, 8),
       items = session.advance(chunk);
     for (const item of items) {
-      if (item.state) restoreNet(item.state);
-      else if (item.command) applyNetCommand(item.command);
+      if (item.welcome) {
+        if (item.state) restoreNet(item.state);
+        else netOwners = [...item.owners];
+      } else if (item.command) applyNetCommand(item.command);
       else if (!won) {
         if (level.assembly) {
           stopLevelAssemblySound();
@@ -915,6 +948,7 @@ function captureNet() {
       won,
       netIdle,
       moves,
+      owners: netOwners,
       torches: torchStates.map((torch) => ({ ...torch })),
     },
   };
@@ -923,6 +957,7 @@ function restoreNet({ world: picture, game }) {
   restoreState(world, bodies, picture, { effects });
   effects.reducedMotion = reducedMotion; // this machine's own setting, not the host's
   ({ runSeconds, finishHold, won, netIdle, moves } = game);
+  netOwners = game.owners ?? null;
   runDeaths.splice(0, runDeaths.length, ...game.runDeaths);
   torchStates = game.torches;
   torchGongCountdown = null;
@@ -954,6 +989,8 @@ function applyNetCommand(command) {
     if (NET_ASKS[command.what])
       netAsks[command.peer] = { what: command.what, until: runSeconds + NET_ASK_SECONDS };
     tone(520);
+  } else if (command.type === 'owners') {
+    netOwners = [...command.owners];
   } else if (command.type === 'forget') {
     // A machine joined from a picture, with no moves to undo: nobody keeps older ones.
     history = [];
@@ -988,6 +1025,14 @@ function openNetLevel(key) {
 let netLocalPlayers = '';
 // Lobby panel: the room code, a row per jelly (its colour, who drives it, a tick while it stands
 // on its colour's pad) and what to do. Choosing happens in the room itself (recolorOnPads).
+// The keys of every set, in seat order: WASD, arrows, IJKL, TFGH, numpad.
+const KEYSET_KEYS = [
+  ['W', 'A', 'S', 'D'],
+  ['↑', '←', '↓', '→'],
+  ['I', 'J', 'K', 'L'],
+  ['T', 'F', 'G', 'H'],
+  ['8', '4', '5', '6'],
+];
 function updateLobby() {
   const panel = document.querySelector('#lobby');
   panel.hidden = !inLobby() || !JellyI18n;
@@ -1021,6 +1066,17 @@ function updateLobby() {
       mark.className = 'lobby-ready';
       mark.textContent = ready ? '✓' : '';
       if (ready) mark.setAttribute('aria-label', tr('lobbyReady'));
+      const keyset = session?.keysets[i] ?? -1;
+      if (keyset >= 0) {
+        const keys = document.createElement('span');
+        keys.className = 'lobby-keys';
+        for (const key of KEYSET_KEYS[keyset] ?? []) {
+          const kbd = document.createElement('kbd');
+          kbd.textContent = key;
+          keys.append(kbd);
+        }
+        who.append(keys);
+      }
       row.append(icon, who, mark);
       return row;
     }),
@@ -1029,6 +1085,17 @@ function updateLobby() {
   const next = document.querySelector('#lobby-next'),
     pads = document.createElement('span');
   pads.textContent = tr('lobbyPads');
+  // For four: whoever presses their movement keys gets a jelly.
+  if (lobbyKind() === 'lobby-4') {
+    const join = document.createElement('span');
+    for (const keys of KEYSET_KEYS.slice(0, 4)) {
+      const kbd = document.createElement('kbd');
+      kbd.textContent = keys.join('');
+      join.append(kbd, ' ');
+    }
+    join.append(tr('lobbyJoin'));
+    pads.prepend(join, document.createElement('br'));
+  }
   if (!session || session.host) {
     const key = document.createElement('kbd');
     key.textContent = 'Esc';
@@ -1040,10 +1107,12 @@ function updateLobby() {
     );
   } else next.replaceChildren(pads);
 }
+const localRoster = () =>
+  players.map((_, i) => net.session.owns(i) + ':' + (net.session.keysets[i] ?? -1)).join();
 function netRosterChanged() {
   net.remember();
   updateLobby();
-  const local = players.map((_, i) => net.session.owns(i)).join();
+  const local = localRoster();
   if (local === netLocalPlayers) return;
   netLocalPlayers = local;
   heldKeys.clear();
@@ -1053,7 +1122,7 @@ function netRosterChanged() {
   if (JellyI18n) createPlayerHints();
 }
 if (net) {
-  netLocalPlayers = players.map((_, i) => net.session.owns(i)).join();
+  netLocalPlayers = localRoster();
   net.session.onroster = netRosterChanged;
   net.session.capture = captureNet;
 }
@@ -1121,7 +1190,8 @@ addEventListener('keydown', (e) => {
     setMenu(!menuOpen);
     return;
   }
-  if (movementKeys[k]) {
+  // In the lobby for four a free set of movement keys joins (see pressMoveKey).
+  if (movementKeys[k] || (net?.session.joining && keySets[k])) {
     e.preventDefault();
     setTouchMode(false);
     if (!e.repeat) pressMoveKey(k);
@@ -1141,7 +1211,11 @@ addEventListener('keyup', (e) => {
 });
 // A movement key goes down: from the keyboard or a touch stick.
 function pressMoveKey(k) {
-  if (!movementKeys[k]) return;
+  if (!movementKeys[k]) {
+    // The lobby for four: a set of keys that drives nothing here asks for a jelly of its own.
+    if (net?.session.joining && keySets[k] && !won) net.session.join(keySets[k][0]);
+    return;
+  }
   downKeys.add(k);
   if (won || heldKeys.has(k) || !JellyPhysics.alive(players[movementKeys[k][0]])) return;
   stopLevelAssemblySound();
@@ -2032,7 +2106,8 @@ addEventListener('pageshow', (e) => {
   if (e.persisted && leaving) globalThis.location.reload();
 });
 function levelTitle(id) {
-  if (id === 'lobby') return JellyLevels.displayName(JellyLevels.lobbyLevel(), JellyI18n?.language);
+  if (id === 'lobby' || id === 'lobby-4')
+    return JellyLevels.displayName(JellyLevels.lobbyLevel(id), JellyI18n?.language);
   if (typeof id === 'string' && id.startsWith('extra-')) {
     const extraNum = Number(id.slice(6));
     return (
@@ -2341,7 +2416,11 @@ function refreshLanguage() {
 }
 // The network lobby (levels/lobby.json): no finishes, no campaign progress.
 function inLobby() {
-  return /(?:^|[?&])level=lobby(?:&|$)/.test(globalThis.location?.search || '');
+  return Boolean(lobbyKind());
+}
+// 'lobby' (for two), 'lobby-4' (for four) or ''.
+function lobbyKind() {
+  return /(?:^|[?&])level=(lobby(?:-4)?)(?:&|$)/.exec(globalThis.location?.search || '')?.[1] ?? '';
 }
 function currentStandardLevel() {
   if (globalThis.location?.search?.includes('level=editor')) return 0;
@@ -2355,7 +2434,7 @@ function currentExtraLevel() {
   return match ? Number(match[1]) : 0;
 }
 function levelKey() {
-  if (inLobby()) return 'lobby';
+  if (inLobby()) return lobbyKind();
   const extraId = currentExtraLevel();
   return extraId ? 'extra-' + extraId : String(currentStandardLevel());
 }
@@ -2823,7 +2902,8 @@ if (JellyI18n) {
   // Online game: create a room (then pick its first level) or join one by its code.
   document.querySelector('#show-online').onclick = () => showMenuScreen('online');
   document.querySelector('#online-back').onclick = menuBack;
-  document.querySelector('#net-create').onclick = () => {
+  // A room for two or for four: everybody gathers in its lobby first.
+  const createRoom = (lobby) => {
     // The same code for the whole tab: a link already sent stays good.
     try {
       hostingRoom = sessionStorage.getItem('jelly-dnd.net.hostRoom');
@@ -2832,15 +2912,18 @@ if (JellyI18n) {
     } catch {
       hostingRoom ??= newRoomCode();
     }
-    // Everybody gathers in the lobby first; the host picks the level from there.
     navigate(
-      '?level=lobby&play=1&room=' +
+      '?level=' +
+        lobby +
+        '&play=1&room=' +
         hostingRoom +
         '&host=1' +
         (/(?:^|[?&])(relay=\w+)/.exec(location.search)?.[1].replace(/^/, '&') ?? ''),
-      levelTitle('lobby'),
+      levelTitle(lobby),
     );
   };
+  document.querySelector('#net-create').onclick = () => createRoom('lobby');
+  document.querySelector('#net-create-4').onclick = () => createRoom('lobby-4');
   document.querySelector('#copy-invite').onclick = copyInvite;
   document.querySelector('#net-join-form').onsubmit = (e) => {
     e.preventDefault();

@@ -2803,6 +2803,15 @@ body:has(#win:not([hidden])) #run-skulls {
 .lobby-owner {
   font-size: 14px;
 }
+.lobby-keys {
+  margin-left: 8px;
+}
+.lobby-keys kbd {
+  min-width: 16px;
+  padding: 0 3px;
+  font-size: 10px;
+  text-align: center;
+}
 .lobby-ready {
   color: #9fdc7c;
   font-size: 16px;

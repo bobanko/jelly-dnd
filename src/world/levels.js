@@ -151,8 +151,8 @@ function configureMaps(maps) {
     } else if (Number.isInteger(Number(id))) {
       const file = campaign.standard[Number(id) - 1];
       if (file) mapsByFile.set(file, copy(map));
-    } else if (id === 'lobby' && campaign.lobby) {
-      mapsByFile.set(campaign.lobby, copy(map));
+    } else if (lobbyFile(id)) {
+      mapsByFile.set(lobbyFile(id), copy(map));
     } else {
       mapsByFile.set(id, copy(map));
     }
@@ -173,11 +173,23 @@ function extraLevel(id) {
   if (!data) throw Error('Level has not been loaded: extra-' + id);
   return copy(data);
 }
-// The network lobby (see levels/catalog.js): a room without finishes, opened as level=lobby.
-function lobbyLevel() {
-  const data = campaign.lobby && mapsByFile.get(campaign.lobby);
-  if (!data) throw Error('Lobby has not been loaded');
+// The network lobbies (see levels/catalog.js): level=lobby for two, level=lobby-4 for four.
+// Their finishes are colour pads; they count for no progress.
+function lobbyFile(key) {
+  return key === 'lobby' ? campaign.lobby : key === 'lobby-4' ? campaign.lobby4 : undefined;
+}
+function lobbyLevel(key = 'lobby') {
+  const data = lobbyFile(key) && mapsByFile.get(lobbyFile(key));
+  if (!data) throw Error('Lobby has not been loaded: ' + key);
   return copy(data);
+}
+// The extra levels for four (the catalog group with players: 4), as level keys.
+function fourPlayerLevels() {
+  const files = (Array.isArray(campaign.extra) ? campaign.extra : []).flatMap((entry) =>
+      entry?.players === 4 && Array.isArray(entry.levels) ? entry.levels : [],
+    ),
+    extra = getExtraFiles();
+  return files.map((file) => 'extra-' + (extra.indexOf(file) + 1));
 }
 function displayName(map, language = 'en') {
   return map.names?.[language] || map.name;
@@ -782,7 +794,8 @@ function instantiate(map, Physics, Soft) {
   };
 }
 function forGame(storage, search = '') {
-  if (/(?:^|[?&])level=lobby(?:&|$)/.test(search)) return read(lobbyLevel());
+  const lobby = /(?:^|[?&])level=(lobby(?:-4)?)(?:&|$)/.exec(search);
+  if (lobby) return read(lobbyLevel(lobby[1]));
   const extra = /(?:^|[?&])level=extra-(\d+)(?:&|$)/.exec(search);
   if (extra) return read(extraLevel(Number(extra[1])));
   const standard = /(?:^|[?&])level=(\d+)(?:&|$)/.exec(search);
@@ -826,6 +839,8 @@ const api = {
   standardLevel,
   extraLevel,
   lobbyLevel,
+  lobbyFile,
+  fourPlayerLevels,
   displayName,
 };
 export default api;
@@ -851,6 +866,8 @@ export {
   standardLevel,
   extraLevel,
   lobbyLevel,
+  lobbyFile,
+  fourPlayerLevels,
   displayName,
   configureMaps,
 };

@@ -15,9 +15,11 @@ const FRAME = 1000 / 60,
 // A level by its key: a campaign number or 'extra-N'.
 const levelMap = (key) =>
   L.read(
-    String(key).startsWith('extra-')
-      ? L.extraLevel(Number(String(key).slice(6)))
-      : L.standardLevel(key),
+    key === 'lobby-4'
+      ? L.lobbyLevel(key)
+      : String(key).startsWith('extra-')
+        ? L.extraLevel(Number(String(key).slice(6)))
+        : L.standardLevel(key),
   );
 // One computer: a session and its own copy of the world, driven the way game.js drives it.
 function machine(network, id, { host = false, latency = 0, level = 1, seed = 1 } = {}) {
@@ -29,6 +31,7 @@ function machine(network, id, { host = false, latency = 0, level = 1, seed = 1 }
       transport: link.transport,
       playerCount: runtime.players.length,
       level: String(level),
+      pressToJoin: level === 'lobby-4',
       now: network.now,
     });
   const keys = scriptedInputs(seed, runtime.players.length),
@@ -49,7 +52,8 @@ function machine(network, id, { host = false, latency = 0, level = 1, seed = 1 }
     session.poll();
     session.setIntent(keys(++m.frames));
     for (const item of session.advance(host ? 2 : pace(2, session.queued))) {
-      if (item.state) {
+      if (item.welcome) {
+        if (!item.state) continue;
         restoreState(m.runtime.world, m.runtime.bodies, structuredClone(item.state));
         m.restored++;
         continue;
@@ -430,4 +434,69 @@ test('the colours the lobby ended with go with their machines to the next level'
     now: network.now,
   });
   assert.deepEqual(next.owners, [1, 0]);
+});
+
+test('the lobby for four: each set of keys pressed gets a jelly of its own', () => {
+  const network = new MemoryNetwork(),
+    host = machine(network, 'host', { host: true, level: 'lobby-4' }),
+    guest = machine(network, 'guest', { latency: 20, level: 'lobby-4' }),
+    third = machine(network, 'third', { latency: 30, level: 'lobby-4' });
+  run(network, [host, guest, third], 30);
+  assert.deepEqual(host.session.owners, [-1, -1, -1, -1], 'nobody has pressed anything');
+  // The host on WASD; two people at the guest, on WASD and the arrows; the third on IJKL.
+  host.session.join(0);
+  guest.session.join(0);
+  guest.session.join(1);
+  guest.session.join(1); // pressed again: still one jelly
+  run(network, [host, guest, third], 30);
+  third.session.join(2);
+  third.session.join(3); // a fifth set of keys: no jelly left for it
+  run(network, [host, guest, third], 30);
+  for (const m of [host, guest, third]) {
+    assert.deepEqual(m.session.owners, [0, 1, 1, 2]);
+    assert.deepEqual(m.session.keysets, [0, 0, 1, 2]);
+  }
+  assert.ok(guest.session.owns(1) && guest.session.owns(2));
+  assertInSync(host, guest, 1);
+  // The guest leaves: its jellies are free for whoever presses next, not driven by the host.
+  guest.link.online = false;
+  run(network, [host, third], 240);
+  assert.deepEqual(third.session.owners, [0, -1, -1, 2]);
+  assert.equal(host.session.covered.size, 0);
+  // The colours they ended with go to the next level, each on its own keys.
+  host.session.pickColours([
+    [2, 0],
+    [3, 3],
+  ]);
+  assert.deepEqual(host.session.claimKeys, { 2: 0, 3: 2 });
+  const next = new Session({
+    host: true,
+    id: 'host',
+    transport: { send() {} },
+    playerCount: 4,
+    slots: [0, 1, 2, 3],
+    peers: host.session.peerIds,
+    claims: host.session.claims,
+    claimKeys: host.session.claimKeys,
+    now: network.now,
+  });
+  assert.deepEqual(next.owners.slice(2), [0, 2]);
+  assert.deepEqual(next.keysets.slice(2), [0, 2]);
+});
+
+test('a pick this level lacks gets a colour nobody picked, on the keys it was picked with', () => {
+  const session = new Session({
+    host: true,
+    id: 'host',
+    transport: { send() {} },
+    playerCount: 3,
+    slots: [0, 1, 2],
+    peers: ['host', 'guest'],
+    claims: { 0: 'host', 1: 'guest', 4: 'guest' },
+    claimKeys: { 0: 0, 1: 0, 4: 1 },
+    now: () => 0,
+  });
+  // Amber (4) is not here: the guest's arrows take red, the colour nobody picked.
+  assert.deepEqual(session.owners, [0, 1, 1]);
+  assert.deepEqual(session.keysets, [0, 0, 1]);
 });

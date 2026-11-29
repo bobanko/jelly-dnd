@@ -25,20 +25,40 @@ const sign = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);
 export class Session {
   // peers: machine ids in joining order, remembered by the host across level loads.
   // slots: the colour slot of every player. claims (host): colour slot -> machine id, the
-  // colours players picked in the lobby; they hold across level loads.
-  constructor({ host, id, transport, playerCount, level = '', peers = [], slots, claims, now }) {
+  // colours players picked in the lobby; they hold across level loads. claimKeys: colour slot
+  // -> the set of keys it was picked with on that machine (0 WASD, 1 arrows, 2 IJKL, 3 TFGH,
+  // 4 numpad), when the lobby knew it.
+  // pressToJoin (the lobby for four): nobody gets a jelly until a set of keys on their machine
+  // asks for one (join); each such set gets a jelly of its own.
+  constructor({
+    host,
+    id,
+    transport,
+    playerCount,
+    level = '',
+    peers = [],
+    slots,
+    claims,
+    claimKeys,
+    pressToJoin = false,
+    now,
+  }) {
     this.host = host;
     this.id = id;
     this.transport = transport;
     this.playerCount = playerCount;
     this.slots = slots ?? Array.from({ length: playerCount }, (_, i) => i);
     this.claims = { ...claims };
+    this.claimKeys = { ...claimKeys };
     this.claimed = {}; // colour slot -> machine index, as the host last dealt
+    this.joining = pressToJoin;
+    this.held = new Map(); // host, pressToJoin: player -> { id, keyset } that asked for it
     this.level = level;
     this.now = now ?? (() => performance.now());
     this.tick = 0; // ticks handed to the game since the level (re)started
     this.epoch = 0; // restarts so far
-    this.owners = []; // machine index for every player
+    this.owners = []; // machine index for every player (-1: nobody drives it)
+    this.keysets = []; // which keys of its machine drive every player (-1: any free set)
     this.me = host ? 0 : -1;
     this.lagging = new Set(); // machine indexes the host has not heard from
     this.covered = new Set(); // players the host drives while their own machine is away
@@ -107,39 +127,87 @@ export class Session {
     return this.covered.has(player);
   }
 
-  // A claimed colour goes to the machine that picked it. The rest are dealt round-robin, in
-  // joining order, to machines that picked none of this level's colours (to everybody when all
-  // of them did). Picks of colours this level lacks are kept for later levels.
+  // A claimed colour goes to the machine that picked it, on the keys it was picked with. Then
+  // the machines whose picks this level lacks get the colours nobody here picked, again on the
+  // keys they picked with; whatever is left is dealt round-robin, in joining order, to machines
+  // that picked none of this level's colours (to everybody when all of them did). Picks of
+  // colours this level lacks are kept for later levels.
+  // pressToJoin: a jelly belongs to the set of keys that asked for it, for as long as its
+  // machine is here; the others are nobody's.
   // The jellies of a machine that has been away a while go to the host, so the level never
   // waits for them; they go back as soon as that machine is heard from again.
   assign() {
-    const indexOf = (id) => this.peers.findIndex((peer) => peer.id === id);
+    const indexOf = (id) => this.peers.findIndex((peer) => peer.id === id),
+      before = this.owners,
+      keysBefore = this.keysets,
+      keysets = [];
     this.claimed = {};
-    for (const slot of this.slots)
-      if (indexOf(this.claims[slot]) >= 0) this.claimed[slot] = indexOf(this.claims[slot]);
-    const picking = new Set(Object.values(this.claimed)),
-      free = this.peers.map((_, index) => index).filter((index) => !picking.has(index)),
-      pool = free.length ? free : this.peers.map((_, index) => index);
-    let dealt = 0;
-    const before = this.owners;
+    let owners;
+    if (this.joining) {
+      // A machine away for a while gives its jellies back: whoever is still here may take them.
+      for (const [player, seat] of this.held)
+        if (indexOf(seat.id) < 0 || this.away.has(indexOf(seat.id))) this.held.delete(player);
+      owners = this.slots.map((_, player) => {
+        const seat = this.held.get(player);
+        keysets[player] = seat ? seat.keyset : -1;
+        return seat ? indexOf(seat.id) : -1;
+      });
+    } else {
+      for (const slot of this.slots)
+        if (indexOf(this.claims[slot]) >= 0) this.claimed[slot] = indexOf(this.claims[slot]);
+      const picking = new Set(Object.values(this.claimed)),
+        free = this.peers.map((_, index) => index).filter((index) => !picking.has(index)),
+        pool = free.length ? free : this.peers.map((_, index) => index),
+        waiting = Object.entries(this.claims)
+          .filter(([slot, id]) => !this.slots.includes(Number(slot)) && indexOf(id) >= 0)
+          .map(([slot, id]) => ({ index: indexOf(id), keyset: this.claimKeys[slot] ?? -1 }));
+      let dealt = 0;
+      owners = this.slots.map((slot, player) => {
+        if (this.claimed[slot] !== undefined) {
+          keysets[player] = this.claimKeys[slot] ?? -1;
+          return this.claimed[slot];
+        }
+        const seat = waiting.shift();
+        keysets[player] = seat ? seat.keyset : -1;
+        return seat ? seat.index : pool[dealt++ % pool.length];
+      });
+    }
     this.covered = new Set();
-    this.owners = this.slots.map((slot, player) => {
-      const owner = this.claimed[slot] ?? pool[dealt++ % pool.length];
-      if (!this.away.has(owner)) return owner;
+    this.owners = owners.map((owner, player) => {
+      if (owner < 0 || !this.away.has(owner)) return owner;
       this.covered.add(player);
+      keysets[player] = -1;
       return 0;
     });
+    this.keysets = keysets;
     // A jelly that changes hands starts from standing still, not from what the last one held.
     this.owners.forEach((owner, player) => {
-      if (before[player] !== owner) this.current[player] = idle();
+      if (before[player] !== owner || keysBefore[player] !== keysets[player])
+        this.current[player] = idle();
     });
     this.pending.push({
       type: 'owners',
       owners: this.owners,
+      keysets: this.keysets,
       claims: this.claimed,
       covered: [...this.covered],
     });
     this.onroster?.();
+  }
+  // pressToJoin: a set of keys on this machine (as in claimKeys) asks for a jelly of its own.
+  join(keyset) {
+    if (!this.joining) return;
+    if (this.host) return this.joinFor(0, keyset);
+    if (this.ready) this.transport.send({ type: 'join', keyset });
+  }
+  joinFor(index, keyset) {
+    const id = this.peers[index]?.id;
+    if (!this.joining || !id || !Number.isInteger(keyset) || keyset < 0 || keyset > 7) return;
+    if ([...this.held.values()].some((seat) => seat.id === id && seat.keyset === keyset)) return;
+    const player = this.slots.findIndex((_, p) => !this.held.has(p));
+    if (player < 0) return;
+    this.held.set(player, { id, keyset });
+    this.assign();
   }
   // The machine that picked colour `slot`, or -1.
   claimedBy(slot) {
@@ -165,13 +233,17 @@ export class Session {
     this.assign();
   }
   // Host: the colours the lobby ended with, as [colour, player] pairs. Each goes to the machine
-  // driving that jelly, in place of all earlier picks (a jelly the host covers keeps none).
+  // driving that jelly, with its set of keys, in place of all earlier picks (a jelly the host
+  // covers or nobody drives keeps none).
   pickColours(pairs) {
     if (!this.host) return;
     this.claims = {};
-    for (const [slot, player] of pairs)
-      if (!this.covered.has(player) && this.peers[this.owners[player]])
-        this.claims[slot] = this.peers[this.owners[player]].id;
+    this.claimKeys = {};
+    for (const [slot, player] of pairs) {
+      if (this.covered.has(player) || !this.peers[this.owners[player]]) continue;
+      this.claims[slot] = this.peers[this.owners[player]].id;
+      if (this.keysets[player] >= 0) this.claimKeys[slot] = this.keysets[player];
+    }
   }
   // What this machine's players hold now: one { x, z } per player; other machines' are ignored.
   setIntent(inputs) {
@@ -242,16 +314,16 @@ export class Session {
     if (!this.pending.length && now - this.lastSent >= KEEPALIVE_EVERY) this.broadcast(0);
   }
   // What to do next, in order: { command } entries, { tick, inputs } entries to simulate and,
-  // on a client that has just been welcomed, a { state } entry to restore first.
+  // on a client that has just been welcomed, a { welcome, state, owners } entry first.
   // The host creates `steps` ticks; a client hands out at most `steps` received ones.
   advance(steps) {
     if (this.host) return steps > 0 || this.pending.length ? this.broadcast(steps) : [];
     const items = [];
     while (this.queue.length) {
       const bundle = this.queue[0];
-      if (bundle.state) {
-        items.push({ state: bundle.state });
-        bundle.state = null;
+      if (bundle.welcome) {
+        items.push({ welcome: true, state: bundle.state, owners: bundle.owners });
+        bundle.welcome = false;
       }
       if (bundle.c) {
         for (const command of bundle.c) this.apply(command, items);
@@ -299,6 +371,7 @@ export class Session {
       // The host dealt them itself (assign) and may have dealt again since this order.
       if (this.host) return items.push({ command });
       this.owners = command.owners;
+      this.keysets = command.keysets ?? [];
       this.claimed = command.claims ?? {};
       this.covered = new Set(command.covered);
       this.sent = ''; // tell the host afresh what this machine's players hold
@@ -349,13 +422,16 @@ export class Session {
       this.run = message.run;
       this.me = message.me;
       this.owners = message.owners;
+      this.keysets = message.keysets ?? [];
       this.claimed = message.claims ?? {};
       this.covered = new Set(message.covered);
       this.lagging = new Set(message.lagging);
       this.epoch = message.epoch;
       this.tick = message.tick;
       this.next = message.next;
-      this.queue = message.state ? [{ n: 0, state: message.state }] : [];
+      // The game learns where it starts: the host's picture or, on a level nobody has played
+      // yet, only who drives which jelly.
+      this.queue = [{ n: 0, welcome: true, state: message.state ?? null, owners: message.owners }];
       this.fresh = false;
       this.mine.clear();
       this.theirs.clear();
@@ -406,6 +482,7 @@ export class Session {
           run: this.run,
           me: index,
           owners: this.owners,
+          keysets: this.keysets,
           claims: this.claimed,
           covered: [...this.covered],
           lagging: [...this.lagging],
@@ -429,6 +506,7 @@ export class Session {
       for (const [player, x, z] of message.i)
         if (this.owners[player] === index) this.current[player] = { x: sign(x), z: sign(z) };
     } else if (message.type === 'claim') this.claimFor(index, Number(message.slot), message.take);
+    else if (message.type === 'join') this.joinFor(index, Number(message.keyset));
     else if (message.type === 'ack')
       this.transport.send({ type: 'pong', sent: message.sent }, from);
     else if (message.type === 'ask') {

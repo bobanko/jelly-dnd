@@ -12,8 +12,8 @@ import { scriptedInputs } from '../src/net/input-script.js';
 const load = (key) =>
     L.instantiate(
       L.read(
-        key === 'lobby'
-          ? L.lobbyLevel()
+        key === 'lobby' || key === 'lobby-4'
+          ? L.lobbyLevel(key)
           : String(key).startsWith('extra-')
             ? L.extraLevel(Number(key.slice(6)))
             : L.standardLevel(key),
@@ -25,6 +25,7 @@ const load = (key) =>
   keys = [
     ...catalog.standard.map((_, i) => i + 1),
     ...(catalog.lobby ? ['lobby'] : []),
+    ...(catalog.lobby4 ? ['lobby-4'] : []),
     'extra-' + (L.extraFiles.indexOf('collateral-damage.json') + 1),
   ];
 

@@ -23,6 +23,7 @@
     "test:determinism:browser": "node --import ./tests/setup.js tests/browser-determinism.js",
     "test:net:browser": "node tests/browser-net.js",
     "test:net:menu:browser": "node tests/browser-net-menu.js",
+    "test:net:four:browser": "node tests/browser-net-four.js",
     "test:touch:browser": "node tests/browser-touch.js",
     "profile:net-replay": "node tests/browser-net-replay.js",
     "test:color-blocks:browser": "node tests/browser-color-blocks.js",

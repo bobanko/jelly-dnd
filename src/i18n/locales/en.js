@@ -33,7 +33,8 @@ export default {
   replay: 'Play again',
   online: 'Online game',
   netIntro: 'Play together from different computers. Several players can share one keyboard.',
-  netCreate: 'Create game',
+  netCreate: 'Game for two',
+  netCreate4: 'Game for four',
   netJoinLabel: 'Join with a code',
   netJoin: 'Join',
   netCodePlaceholder: 'Code or link',
@@ -51,6 +52,7 @@ export default {
   lobbyPlayer: 'Player',
   lobbyFree: 'Free',
   lobbyHostNext: 'Levels',
+  lobbyJoin: 'Join',
   lobbyPads:
     'Step onto the pad of the colour you want to play. Once everybody does, the game starts.',
   lobbyReady: 'on the pad',

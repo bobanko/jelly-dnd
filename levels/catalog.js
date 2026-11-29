@@ -1,8 +1,10 @@
 // Campaign order. Map files remain JSON.
 const catalog = {
   version: 1,
-  // The network lobby: a small room where everybody gathers and walks onto a colour pad.
+  // The network lobbies: small rooms where everybody gathers and walks onto a colour pad.
+  // One for two (a jelly per machine) and one for four (a jelly per set of keys pressed).
   lobby: 'lobby.json',
+  lobby4: 'lobby-4.json',
   // The campaign, for two players.
   standard: [
     '01-first-steps.json',
@@ -56,4 +58,4 @@ const catalog = {
     },
   ],
 };
-export const { version, lobby, standard, extra } = catalog;
+export const { version, lobby, lobby4, standard, extra } = catalog;

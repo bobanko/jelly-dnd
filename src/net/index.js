@@ -57,13 +57,16 @@ export function createNet(search, playerCount, level, slots) {
     // Kept for the tab's lifetime, so a reloaded page returns as the same machine.
     id = stored('jelly-dnd.net.id', () => Math.random().toString(36).slice(2, 10)),
     peersKey = 'jelly-dnd.net.peers.' + room,
-    claimsKey = 'jelly-dnd.net.claims.' + room;
+    claimsKey = 'jelly-dnd.net.claims.' + room,
+    claimKeysKey = 'jelly-dnd.net.claimKeys.' + room;
   let peers = [],
-    claims = {};
+    claims = {},
+    claimKeys = {};
   try {
     if (host) {
       peers = JSON.parse(sessionStorage.getItem(peersKey) || '[]');
       claims = JSON.parse(sessionStorage.getItem(claimsKey) || '{}');
+      claimKeys = JSON.parse(sessionStorage.getItem(claimKeysKey) || '{}');
     }
   } catch {}
   const choice = param(search, 'relay'),
@@ -80,7 +83,19 @@ export function createNet(search, playerCount, level, slots) {
       param(search, 'direct') === '0' ? signal : rtcTransport(signal, { id, host }),
       ping,
     ),
-    session = new Session({ host, id, transport, playerCount, level, peers, slots, claims });
+    session = new Session({
+      host,
+      id,
+      transport,
+      playerCount,
+      level,
+      peers,
+      slots,
+      claims,
+      claimKeys,
+      // The lobby for four: each set of keys that is pressed gets a jelly of its own.
+      pressToJoin: level === 'lobby-4',
+    });
   return {
     session,
     transport,
@@ -106,6 +121,7 @@ export function createNet(search, playerCount, level, slots) {
         if (host) {
           sessionStorage.setItem(peersKey, JSON.stringify(session.peerIds));
           sessionStorage.setItem(claimsKey, JSON.stringify(session.claims));
+          sessionStorage.setItem(claimKeysKey, JSON.stringify(session.claimKeys));
         }
       } catch {}
     },

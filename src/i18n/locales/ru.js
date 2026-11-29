@@ -34,7 +34,8 @@ export default {
   online: 'Сетевая игра',
   netIntro:
     'Играйте вместе с разных компьютеров. За одной клавиатурой может быть несколько игроков.',
-  netCreate: 'Создать игру',
+  netCreate: 'Игра на двоих',
+  netCreate4: 'Игра на четверых',
   netJoinLabel: 'Подключиться по коду',
   netJoin: 'Войти',
   netCodePlaceholder: 'Код или ссылка',
@@ -63,6 +64,7 @@ export default {
   lobbyPlayer: 'Игрок',
   lobbyFree: 'Свободно',
   lobbyHostNext: 'Уровни',
+  lobbyJoin: 'Войти',
   lobbyPads: 'Встаньте на площадку цвета, которым хотите играть. Когда встанут все, игра начнётся.',
   lobbyReady: 'на площадке',
   levels: 'Уровни',

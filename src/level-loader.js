@@ -140,7 +140,7 @@ export async function loadLevels({
       const levelParam = params.get('level');
       const extraMatch = /^extra-(\d+)$/.exec(levelParam || '');
       const isExtra = !!extraMatch,
-        isLobby = levelParam === 'lobby';
+        isLobby = levelParam === 'lobby' || levelParam === 'lobby-4';
       const extraSelected = extraMatch ? Number(extraMatch[1]) : 0;
       let selected = Number(levelParam) || 1;
       // A guest in a network room follows the host, whatever its own progress.
@@ -158,7 +158,7 @@ export async function loadLevels({
         history.replaceState(null, '', '?level=1');
       }
       if (isLobby) {
-        if (!catalog.lobby) throw Error('Unknown level: lobby');
+        if (!Levels.lobbyFile(levelParam)) throw Error('Unknown level: ' + levelParam);
       } else if (isExtra) {
         if (!extraFiles[extraSelected - 1]) throw Error('Unknown level: extra-' + extraSelected);
       } else {
@@ -180,16 +180,17 @@ export async function loadLevels({
           if (errors.length) throw Error(file + ': ' + errors.join('\n'));
           maps['extra-' + (index + 1)] = map;
         }),
-        // The lobby has no finishes on purpose: it only needs to parse.
-        catalog.lobby &&
-          (async () => {
-            if (!/^[a-z0-9-]+\.json$/i.test(catalog.lobby)) throw Error('Invalid level file');
-            maps.lobby = Levels.read(await readJSON('levels/' + catalog.lobby));
-          })(),
+        // The lobbies (for two and for four) only need to parse.
+        ...['lobby', 'lobby-4'].map(async (key) => {
+          const file = Levels.lobbyFile(key);
+          if (!file) return;
+          if (!/^[a-z0-9-]+\.json$/i.test(file)) throw Error('Invalid level file');
+          maps[key] = Levels.read(await readJSON('levels/' + file));
+        }),
       ]);
       configureMaps(maps);
       if ($overlay && !menuOnly) {
-        if (isLobby) $title.textContent = Levels.displayName(maps.lobby, i18n?.language);
+        if (isLobby) $title.textContent = Levels.displayName(maps[levelParam], i18n?.language);
         else if (isExtra) {
           $title.textContent =
             `E${String(extraSelected).padStart(2, '0')}. ` +
