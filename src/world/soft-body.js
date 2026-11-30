@@ -263,8 +263,7 @@ const FACE_SETTLE_RATE = 9,
 // π − acos(1/3), written out: the simulation keeps to bit-reproducible maths.
 const D4_TUMBLE_ANGLE = 1.9106332362490184;
 const TUMBLE_TIME = 0.24,
-  TUMBLE_REST = 0.04,
-  TUMBLE_MODES = ['step', 'key', 'edge'];
+  TUMBLE_REST = 0.04;
 const BARREL_RADIUS = 0.49,
   ROLL_START = 0.4,
   ROLL_PEAK = 3.6,
@@ -1468,17 +1467,13 @@ class System {
     };
     Object.assign(p, { tipBase: slideOrientation(p), tipAxis: b.tipping.axis, tipAngle: 0 });
   }
-  // Test roll modes (world.rollMode, local games only): a jelly turns a die face by tumbling
-  // a quarter turn over its leading bottom edge onto the next cell.
-  //   'step'  every step is a tumble while a direction is held;
-  //   'key'   a step with the roll key held (input.roll) tumbles, otherwise it walks;
-  //   'edge'  walking towards a ledge tumbles it over the edge.
-  // A tumble only starts from standing on the floor, and not into a wall, a step up or another
-  // body: then the jelly walks (and pushes) as usual.
+  // Test rolling (world.rollByKey, local games only): a step with the roll key held
+  // (input.roll) tumbles a jelly over its leading bottom edge, turning a die face; otherwise
+  // it walks. A tumble only starts from standing on the floor, and not into a wall, a step up
+  // or another body: then the jelly walks (and pushes) as usual.
   wantsTumble(world, p, b, input, magnitude, carried, players) {
-    const mode = world.rollMode;
     b.tumbleRest = Math.max(0, (b.tumbleRest || 0) - this.contactStep);
-    if (!TUMBLE_MODES.includes(mode) || b.rigid || !magnitude || carried || b.tumbleRest > 0)
+    if (!world.rollByKey || !input.roll || b.rigid || !magnitude || carried || b.tumbleRest > 0)
       return false;
     if (p.state !== 'alive' || p.launchTimer > 0 || Math.abs(p.vy || 0) > 0.5) return false;
     if (!world.supported(p)) return false;
@@ -1486,11 +1481,7 @@ class System {
       center = b.summarize(),
       y = p.y || 0,
       from = [Math.round(center[0]), Math.round(center[2])],
-      to = [from[0] + d.x, from[1] + d.z],
-      ground = world.heightAt(to[0], to[1], y + 0.1, p),
-      ledge = ground === null || ground < y - 0.3;
-    if (mode === 'key' && !input.roll) return false;
-    if (mode === 'edge' && !ledge) return false;
+      to = [from[0] + d.x, from[1] + d.z];
     // Nothing standing in the way: a block or wall across the path, or a step up.
     if ((world.heightAt(to[0], to[1], y + 0.8, p) ?? -Infinity) > y + 0.1) return false;
     const mid = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2],

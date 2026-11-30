@@ -566,8 +566,8 @@ function snapshot() {
     soft: soft.snapshot(bodies),
   };
 }
-// The test roll mode and whether a Shift key is down (see the roll-mode radios below).
-let rollMode = 'off',
+// Test rolling with Shift (see the roll-shift setting below) and whether a Shift key is down.
+let rollByKey = false,
   rollKeyHeld = false;
 function inputs() {
   const result = players.map(() => ({ x: 0, z: 0 }));
@@ -666,8 +666,8 @@ function simulate(dt, elapsed = dt) {
 }
 // One simulation tick and everything the game derives from it: sounds, effects, the win.
 function stepWorld(input) {
-  // The test roll modes stay out of network play, whose inputs carry no roll key.
-  world.rollMode = net ? 'off' : rollMode;
+  // Test rolling stays out of network play, whose inputs carry no roll key.
+  world.rollByKey = !net && rollByKey;
   const events = world.step(bodies, input);
   updateEffortEffects(JellyPhysics.STEP, input);
   for (const { name } of jellyCollisionSounds.update(players)) gameAudio.play(name);
@@ -2248,23 +2248,18 @@ for (const radio of document.querySelectorAll('[name=player1-skin-material]'))
   radio.addEventListener('change', (e) =>
     sceneRenderer.setPlayerSkin?.({ material: e.target.value }),
   );
-// Test roll modes (see Soft.wantsTumble), local games only: kept between visits.
-const ROLL_MODE_KEY = 'jelly-dnd.roll-mode',
-  ROLL_MODES = ['off', 'step', 'key', 'edge'];
+// Test rolling with Shift (see Soft.wantsTumble), local games only: kept between visits.
+const ROLL_KEY = 'jelly-dnd.roll-shift';
 try {
-  const saved = globalThis.localStorage?.getItem(ROLL_MODE_KEY);
-  if (ROLL_MODES.includes(saved)) rollMode = saved;
+  rollByKey = globalThis.localStorage?.getItem(ROLL_KEY) === 'on';
 } catch {}
-for (const radio of document.querySelectorAll('[name=roll-mode]')) {
-  radio.checked = radio.value === rollMode;
-  radio.addEventListener('change', (e) => {
-    if (!ROLL_MODES.includes(e.target.value)) return;
-    rollMode = e.target.value;
-    try {
-      globalThis.localStorage?.setItem(ROLL_MODE_KEY, rollMode);
-    } catch {}
-  });
-}
+document.querySelector('#roll-shift').checked = rollByKey;
+document.querySelector('#roll-shift').addEventListener('change', (e) => {
+  rollByKey = e.target.checked;
+  try {
+    globalThis.localStorage?.setItem(ROLL_KEY, rollByKey ? 'on' : 'off');
+  } catch {}
+});
 for (const radio of document.querySelectorAll('[name=player1-skin-shape]'))
   radio.addEventListener('change', (e) => {
     sceneRenderer.setPlayerSkin?.({ shape: e.target.value });

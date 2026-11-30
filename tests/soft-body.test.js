@@ -312,7 +312,7 @@ test('a d4 walked about lies flat on a face, leads with a face and tumbles over 
   assert.ok(flat());
   assert.equal(players[0].state, 'alive');
   // A tumble tips it flat over an edge on to another face, without a hop.
-  world.rollMode = 'key';
+  world.rollByKey = true;
   const before = faceYs().indexOf(Math.min(...faceYs())),
     start = body.summarize()[0];
   let lowest = Infinity;
