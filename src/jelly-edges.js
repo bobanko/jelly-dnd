@@ -311,7 +311,7 @@ async function start() {
     restBuffer = buffer(64 * 16, STORAGE | COPY_DST),
     bindBuffer = buffer(1350 * 48, STORAGE | COPY_DST),
     indexBuffer = buffer(6 * 14 * 14 * 6 * 4, INDEX | COPY_DST),
-    deformed = buffer(6750 * 48, STORAGE | VERTEX);
+    deformed = buffer(6750 * 64, STORAGE | VERTEX);
   d.queue.writeBuffer(restBuffer, 0, new Float32Array(soft.rest.flatMap((p) => [...p, 0])));
   d.queue.writeBuffer(filmBuffer, 0, new Float32Array([0, 0, 1, 0]));
   const sampler = d.createSampler({ magFilter: 'linear', minFilter: 'linear' }),
