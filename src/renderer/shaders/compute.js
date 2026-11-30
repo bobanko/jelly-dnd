@@ -18,14 +18,23 @@ export const compute = `
   if(abs(d)<=1e-10){return mat3x3f(vec3f(1,0,0),vec3f(0,1,0),vec3f(0,0,1));}
   return transpose(c)*(1./d);
  }
+ // Cubic Bernstein weights of the four lattice layers along one axis, and their slopes.
+ fn bernstein(t:f32)->vec4f{let s=1.-t;return vec4f(s*s*s,3.*t*s*s,3.*t*t*s,t*t*t);}
+ fn bernsteinSlope(t:f32)->vec4f{let s=1.-t;return vec4f(-3.*s*s,3.*s*s-6.*t*s,6.*t*s-3.*t*t,3.*t*t);}
+ // The cube's skin follows its 4×4×4 lattice as a Bézier volume (free-form deformation):
+ // smooth everywhere, where trilinear cells would crease the skin along their borders once
+ // the lattice is strained. Bernstein weights reproduce the evenly spaced rest lattice and any
+ // rigid motion of it exactly, and keep the skin inside the lattice's hull.
  fn deformPoint(instance:u32, param:vec3f, rest:vec3f, normal:vec3f)->Vertex{
-  let grid=clamp((param+vec3f(.38))/.76*3.,vec3f(0.),vec3f(2.99999));let cell=vec3u(floor(grid));let f=fract(grid);
+  let t=clamp((param+vec3f(.38))/.76,vec3f(0.),vec3f(1.));
+  let wx=bernstein(t.x);let wy=bernstein(t.y);let wz=bernstein(t.z);
+  let sx=bernsteinSlope(t.x)/.76;let sy=bernsteinSlope(t.y)/.76;let sz=bernsteinSlope(t.z)/.76;
   var displacement=vec3f(0);var dx=vec3f(0);var dy=vec3f(0);var dz=vec3f(0);
-  for(var z=0u;z<2u;z++){for(var y=0u;y<2u;y++){for(var x=0u;x<2u;x++){
-   let k=cell+vec3u(x,y,z);let index=k.x+4u*(k.y+4u*k.z);
-   let w=select(vec3f(1.)-f,f,vec3u(x,y,z)==vec3u(1));let sign=vec3f(vec3u(x,y,z))*2.-vec3f(1.);
+  for(var z=0u;z<4u;z++){for(var y=0u;y<4u;y++){for(var x=0u;x<4u;x++){
+   let index=x+4u*(y+4u*z);
    let delta=nodes[index+instance*64u].xyz-restNodes[index].xyz;
-   displacement+=delta*w.x*w.y*w.z;dx+=delta*sign.x*w.y*w.z*(3./.76);dy+=delta*w.x*sign.y*w.z*(3./.76);dz+=delta*w.x*w.y*sign.z*(3./.76);
+   displacement+=delta*(wx[x]*wy[y]*wz[z]);
+   dx+=delta*(sx[x]*wy[y]*wz[z]);dy+=delta*(wx[x]*sy[y]*wz[z]);dz+=delta*(wx[x]*wy[y]*sz[z]);
   }}}
   // Cofactor(F) transforms normals correctly under non-rigid deformation.
   let a=vec3f(1,0,0)+dx;let b=vec3f(0,1,0)+dy;let c=vec3f(0,0,1)+dz;
