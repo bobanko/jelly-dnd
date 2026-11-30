@@ -138,10 +138,7 @@ test('cube carries scaled 1..6 pips; d20 and d4 carry numeral faces and lego has
   assert.ok(Math.abs(smallCube.faces[0].pipRadius / cube.faces[0].pipRadius - 0.7) < 1e-6);
   assert.ok(Math.abs(largeCube.faces[0].pipRadius / cube.faces[0].pipRadius - 1.35) < 1e-6);
 
-  for (const [shape, count] of [
-    ['d20', 20],
-    ['d4', 4],
-  ]) {
+  for (const [shape, count] of [['d20', 20]]) {
     const geometry = createSkinGeometry(shape);
     assert.equal(geometry.pipCount, 0);
     assert.deepEqual(
@@ -161,6 +158,31 @@ test('cube carries scaled 1..6 pips; d20 and d4 carry numeral faces and lego has
         assert.equal(face.value + opposite.value, count + 1);
       }
     }
+  }
+
+  // The d4 reads like a classic one: every face carries the numbers of its three corners,
+  // each in its own corner region with its glyph centred towards that corner.
+  const d4 = createSkinGeometry('d4');
+  assert.equal(d4.pipCount, 0);
+  const corners = new Map();
+  for (const face of d4.faces) {
+    assert.equal(new Set(face.values).size, 3);
+    for (const [n, value] of face.values.entries()) {
+      const key = pointKey(face.corners[n].map((v, axis) => v - face.normal[axis] * 0.085));
+      if (corners.has(key)) assert.equal(corners.get(key), value);
+      corners.set(key, value);
+    }
+  }
+  assert.deepEqual([...corners.values()].sort(), [1, 2, 3, 4]);
+  const numerals = [...triangles(d4)].filter(([vertex]) => vertex[9] >= 10);
+  assert.equal(numerals.length, 4 * 3 * 2);
+  for (const face of d4.faces) {
+    const onFace = numerals.filter(([vertex]) => dot(normal(vertex), face.normal) > 0.999999);
+    assert.equal(onFace.length, 6);
+    assert.deepEqual(
+      [...new Set(onFace.map(([vertex]) => vertex[9] - 9))].sort(),
+      face.values.slice().sort(),
+    );
   }
 
   const lego = createSkinGeometry('lego');

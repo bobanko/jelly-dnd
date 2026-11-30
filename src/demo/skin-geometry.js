@@ -122,6 +122,37 @@ function triangularFace(corners, value) {
   return { corners, normal, center, value, pipCount: 0, pipCenters: [], uvs };
 }
 
+// A D4 face split into three corner regions, each carrying its corner's number near the
+// corner and upright towards it, as on a classic tetrahedral die.
+const D4_NUMERAL_AT = 0.48,
+  D4_NUMERAL_HALF = 0.27;
+function cornerNumerals(mesh, corners, normal, values) {
+  const center = corners[0].map(
+    (_, axis) => (corners[0][axis] + corners[1][axis] + corners[2][axis]) / 3,
+  );
+  const mid = (a, b) => a.map((v, axis) => (v + b[axis]) / 2);
+  corners.forEach((corner, n) => {
+    const toCorner = difference(corner, center),
+      reach = Math.hypot(...toCorner),
+      up = normalize(toCorner),
+      right = normalize(cross(up, normal)),
+      glyph = center.map((v, axis) => v + toCorner[axis] * D4_NUMERAL_AT),
+      half = reach * D4_NUMERAL_HALF,
+      material = NUMERAL_BASE + values[n] - 1,
+      uv = (point) => {
+        const rel = difference(point, glyph);
+        return [0.5 + dot(rel, right) / (2 * half), 0.5 - dot(rel, up) / (2 * half)];
+      },
+      next = mid(corner, corners[(n + 1) % 3]),
+      previous = mid(corners[(n + 2) % 3], corner);
+    for (const [a, b, c] of [
+      [corner, next, center],
+      [corner, center, previous],
+    ])
+      for (const point of [a, b, c]) vertex(mesh, point, normal, material, ...uv(point));
+  });
+}
+
 function addPips(mesh, { normal, pipRadius, pipCenters }) {
   if (!pipCenters?.length) return;
   const right = normalize(cross(Math.abs(normal[1]) > 0.9 ? [0, 0, 1] : UP, normal));
@@ -200,21 +231,27 @@ function tetrahedron(mesh) {
     [1, 3, 2],
     [2, 3, 0],
   ];
-  const values = [1, 2, 4, 3];
+  // Classic D4 numbering: a number per corner, read at the top. The apex shows 4 at rest.
+  const values = [1, 2, 3, 4];
 
-  const faces = indices.map(([i, j, k], faceIndex) => {
-    let corners = [points[i], points[j], points[k]];
-    if (dot(triangleNormal(corners), difference(corners[0], centroid)) < 0) {
-      corners = [corners[0], corners[2], corners[1]];
+  const faces = indices.map(([i, j, k]) => {
+    let order = [i, j, k];
+    if (dot(triangleNormal(order.map((n) => points[n])), difference(points[i], centroid)) < 0) {
+      order = [i, k, j];
     }
-    const base = triangularFace(corners, values[faceIndex]);
-    const outerCorners = corners.map((p) => p.map((v, axis) => v + base.normal[axis] * bevel));
-    const face = { ...base, corners: outerCorners, vertexIndices: new Set([i, j, k]) };
-    const material = NUMERAL_BASE + face.value - 1;
-    outerCorners.forEach((point, cornerIndex) =>
-      vertex(mesh, point, face.normal, material, ...face.uvs[cornerIndex]),
-    );
-    return face;
+    const corners = order.map((n) => points[n]);
+    const normal = triangleNormal(corners);
+    const outerCorners = corners.map((p) => p.map((v, axis) => v + normal[axis] * bevel));
+    const cornerValues = order.map((n) => values[n]);
+    cornerNumerals(mesh, outerCorners, normal, cornerValues);
+    return {
+      corners: outerCorners,
+      normal,
+      values: cornerValues,
+      pipCount: 0,
+      pipCenters: [],
+      vertexIndices: new Set(order),
+    };
   });
 
   const capPoint = (origin, n) => origin.map((v, axis) => v + n[axis] * bevel);
