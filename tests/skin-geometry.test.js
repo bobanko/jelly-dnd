@@ -227,9 +227,9 @@ test('the cube has smooth rounded bevels and the current game numbering', () => 
   );
 });
 
-test('the LEGO die has two separate outer brick bodies and four raised stud caps', () => {
+test('the LEGO die is four crosswise bricks with four stud caps and four sockets', () => {
   const geometry = createSkinGeometry('lego');
-  assert.equal(geometry.componentCount, 2);
+  assert.equal(geometry.componentCount, 4);
   assert.equal(geometry.studCount, 4);
   const body = [...triangles(geometry)].filter(([vertex]) => vertex[9] === 0);
   const outer = body
@@ -251,4 +251,20 @@ test('the LEGO die has two separate outer brick bodies and four raised stud caps
     new Set(caps.map(([center]) => pointKey([center[0], center[2]]))),
     new Set(['-200000,-200000', '-200000,200000', '200000,-200000', '200000,200000']),
   );
+  // Underneath, a socket for a stud of the same piece under each one: a ceiling facing down
+  // inside the brick, ringed by a wall facing the socket's axis.
+  const bottom = geometry.bounds.min[1],
+    ceilings = body.filter((triangle) =>
+      triangle.every((vertex) => Math.abs(vertex[1] - bottom - 0.09) < 1e-6 && vertex[4] < -0.999),
+    );
+  assert.deepEqual(
+    new Set(ceilings.map(([center]) => pointKey([center[0], center[2]]))),
+    new Set(['-200000,-200000', '-200000,200000', '200000,-200000', '200000,200000']),
+  );
+  // Each layer's two bricks lie crosswise to the other layer's.
+  const lowerSeam = outer.filter(
+      ([x, y, z]) => y < middle && Math.abs(z) < 0.01 && Math.abs(x) > 0.37,
+    ),
+    upperSeam = outer.filter(([x, y, z]) => y > middle && y < brickTop && Math.abs(x) < 0.01);
+  assert.ok(lowerSeam.length > 0 && upperSeam.length > 0);
 });
