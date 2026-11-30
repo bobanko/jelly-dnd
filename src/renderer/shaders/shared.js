@@ -21,6 +21,7 @@ export const shared = `
  @group(0) @binding(8) var keyAtlas:texture_2d<f32>;
  @group(0) @binding(9) var<storage,read> customVertices:array<CustomVertex>;
  @group(0) @binding(10) var numeralAtlas:texture_2d<f32>;
+ @group(0) @binding(11) var crateAtlas:texture_2d<f32>;
  @group(0) @binding(6) var materialSampler:sampler;
  ${runeGlyphShader}
  fn assemblyPosition(p:vec3f,block:vec4f)->vec3f{
@@ -603,6 +604,8 @@ export const shared = `
   }
   // Barrel atlas (assets/materials/barrel-atlas.png): 30 is oak, 31 is the iron hoop band.
   if(o.material>29.5&&o.material<31.5){color=textureSampleGrad(barrelTexture,materialSampler,uv,dx,dy).rgb*o.color;}
+  // Iron-bound crate atlas (assets/materials/crate-atlas.png): 34 is its oak, 35 its iron.
+  if(o.material>33.5&&o.material<35.5){color=textureSampleGrad(crateAtlas,materialSampler,uv,dx,dy).rgb*o.color;}
   if(o.material>11.5&&o.material<12.5){let age=.5+.5*sin(o.world.x*11.+sin(o.world.y*7.))*sin(o.world.z*13.+o.world.y*5.);color=mix(color,vec3f(.065,.125,.095),smoothstep(.67,.95,age)*.32);}
   if(o.material>13.5&&o.material<14.5){let stone=textureSampleGrad(stoneAtlas,materialSampler,uv,dx,dy).rgb;color*=clamp(dot(stone,vec3f(.25,.6,.15))*3.5,.3,1.35);}
   var beltGlow=vec3f(0.);
@@ -633,6 +636,7 @@ export const shared = `
   if(torchEmber){result=color*(1.4+sin(scene.options.z*4.)*.08)*emberStrength;}
   if(o.material>11.5&&o.material<12.5){result+=vec3f(.56,.4,.21)*pow(max(0.,dot(n,h)),45.);}
   if(o.material>30.5&&o.material<31.5){result+=vec3f(.5,.36,.3)*pow(max(0.,dot(n,h)),40.);}
+  if(o.material>34.5&&o.material<35.5){result+=environment(reflect(-v,n))*.06+vec3f(.55,.5,.45)*pow(max(0.,dot(n,h)),38.)*lit.sun;}
   if(o.material>13.5&&o.material<14.5){result+=color*.12+vec3f(.18)*pow(max(0.,dot(n,h)),80.);}
   if(spikeMetal){
    let reflected=environment(reflect(-v,n));let gloss=pow(max(0.,dot(n,h)),mix(32.,85.,metalWear));

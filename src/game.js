@@ -2251,6 +2251,29 @@ for (const radio of document.querySelectorAll('[name=player1-skin-material]'))
   radio.addEventListener('change', (e) =>
     sceneRenderer.setPlayerSkin?.({ material: e.target.value }),
   );
+// Developer panel: alternative looks of models (see MODEL_STYLES in renderer/props.js), one
+// radio group per model, kept between visits so a combination can be judged over reloads.
+const MODEL_STYLE_KEY = 'jelly-dnd.model-styles';
+let modelStyles = {};
+try {
+  modelStyles = JSON.parse(globalThis.localStorage?.getItem(MODEL_STYLE_KEY) || '{}') || {};
+} catch {}
+for (const group of document.querySelectorAll('[data-model-style]')) {
+  const model = group.dataset?.modelStyle,
+    radios = [...(group.querySelectorAll?.('input[type=radio]') || [])];
+  if (!model || !radios.length) continue;
+  if (radios.some((radio) => radio.value === modelStyles[model]))
+    for (const radio of radios) radio.checked = radio.value === modelStyles[model];
+  sceneRenderer.setModelStyle?.(model, radios.find((radio) => radio.checked)?.value);
+  for (const radio of radios)
+    radio.addEventListener('change', (e) => {
+      modelStyles[model] = e.target.value;
+      sceneRenderer.setModelStyle?.(model, e.target.value);
+      try {
+        globalThis.localStorage?.setItem(MODEL_STYLE_KEY, JSON.stringify(modelStyles));
+      } catch {}
+    });
+}
 // Test rolling with Shift (see Soft.wantsTumble), local games only: kept between visits.
 const ROLL_KEY = 'jelly-dnd.roll-shift';
 try {

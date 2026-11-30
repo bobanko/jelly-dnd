@@ -1,7 +1,12 @@
 import { groupBeamColor } from '../world/beholders.js';
 import Levels from '../world/levels.js';
 import { box, lowSphere, sphere, rod } from './mesh.js';
-import { barrelGeometry, crateGeometry, largeCrateGeometry } from './geometry/wood.js';
+import {
+  barrelGeometry,
+  crateGeometry,
+  ironCrateGeometry,
+  largeCrateGeometry,
+} from './geometry/wood.js';
 import { bodyLift, slideOrientation } from '../world/soft-body.js';
 import {
   assemblyCrateArrival,
@@ -57,6 +62,13 @@ export const PROP_FLOATS = 20;
 // A crate or barrel materialising: total time, and how much of it is the white fade-in.
 export const APPEAR_TIME = 0.9;
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+// Interchangeable looks of a model, for trying them side by side from the developer panel:
+// model → style → geometry builder. The first style is the default.
+export const MODEL_STYLES = {
+  crate: { iron: ironCrateGeometry, classic: crateGeometry },
+};
+export const modelStyle = (styles, model) =>
+  styles?.[model] in MODEL_STYLES[model] ? styles[model] : Object.keys(MODEL_STYLES[model])[0];
 
 export const propsMethods = {
   buildProps(level, players) {
@@ -104,7 +116,7 @@ export const propsMethods = {
           ? barrelGeometry()
           : level.crates[i].large
             ? largeCrateGeometry()
-            : crateGeometry(),
+            : MODEL_STYLES.crate[modelStyle(this.modelStyles, 'crate')](),
       );
     for (let i = 0; i < (level.world.drones || []).length; i++) {
       const geometry = droneGeometry(beamColors[level.world.drones[i].color]);
@@ -278,6 +290,9 @@ export const propsMethods = {
   },
   props(level, players, angle, time, dt = 1 / 60) {
     const key = [
+      Object.keys(MODEL_STYLES)
+        .map((model) => modelStyle(this.modelStyles, model))
+        .join('.'),
       players.length,
       (level.crates || []).map((p) => (p.barrel ? 'B' : p.large ? 'L' : 'c')).join(''),
       level.world.lifts.length,

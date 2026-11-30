@@ -51,6 +51,7 @@ const MATERIALS = [
   { name: 'textureStone', file: 'dungeon-stone-atlas.png' },
   { name: 'textureWood', file: 'crate-oak.png' },
   { name: 'textureBarrel', file: 'barrel-atlas.png' },
+  { name: 'textureCrate', file: 'crate-atlas.png' },
 ];
 const smoothstep = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -192,6 +193,7 @@ class Renderer {
         { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: {} },
         { binding: 9, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
         { binding: 10, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+        { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: {} },
       ],
     });
     this.skinLayout = d.createBindGroupLayout({
@@ -686,7 +688,7 @@ class Renderer {
       minFilter: 'linear',
     });
     report();
-    [this.stoneTexture, this.woodTexture, this.barrelTexture] = await materials;
+    [this.stoneTexture, this.woodTexture, this.barrelTexture, this.crateTexture] = await materials;
     this.materialSampler = d.createSampler({
       magFilter: 'linear',
       minFilter: 'linear',
@@ -703,6 +705,7 @@ class Renderer {
       { binding: 6, resource: this.materialSampler },
       { binding: 7, resource: this.barrelTexture.createView() },
       { binding: 10, resource: this.numeralAtlas },
+      { binding: 11, resource: this.crateTexture.createView() },
     ];
     this.sceneBaseEntries = [
       { binding: 0, resource: { buffer: this.uniform } },
@@ -1592,6 +1595,10 @@ class Renderer {
     finish.end();
     d.queue.submit([encoder.finish()]);
     this.frames++;
+  }
+  // Developer panel: picks one of MODEL_STYLES[model]; props rebuild on the next frame.
+  setModelStyle(model, style) {
+    this.modelStyles = { ...this.modelStyles, [model]: style };
   }
   setPlayerSkin({ material, shape } = {}) {
     if (material) this.playerSkin.material = SKIN_MATERIALS.includes(material) ? material : 'jelly';

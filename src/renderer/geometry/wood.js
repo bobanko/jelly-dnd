@@ -234,6 +234,160 @@ export function largeCrateGeometry() {
     }
   return mesh;
 }
+// Iron-bound crate, textured from assets/materials/crate-atlas.png: four painted faces in a
+// 2×2 atlas, each warped onto the same layout (rails CRATE_RAIL wide, corner plates
+// CRATE_PLATE wide, as fractions of the face). The boards, raised rails and braces take a
+// planar projection of their face's painting, so the painted rails land on the 3D rails.
+// The corners are solid iron blocks wrapping three faces, with a rivet on each.
+export const CRATE_RAIL = 0.16,
+  CRATE_PLATE = 0.22;
+// Material ids: 34 is the painted oak of the atlas, 35 its iron (lit as metal).
+const CRATE_WOOD = 34,
+  CRATE_IRON = 35;
+// Which atlas cell each face shows, and whether it is turned a quarter (planks run across).
+// Order: −x, +x, −y, +y, −z, +z. The X-braced cell 0 is on top and bottom.
+const CRATE_FACES = {
+  '0,-1': [2, 0],
+  '0,1': [1, 0],
+  '1,-1': [0, 1],
+  '1,1': [0, 0],
+  '2,-1': [1, 1],
+  '2,1': [3, 1],
+};
+export function ironCrateGeometry() {
+  const mesh = [],
+    half = 0.42,
+    rail = 2 * half * CRATE_RAIL,
+    railTop = half,
+    boardTop = half - 0.032,
+    // A touch warmer and lighter than the painting, which is lit for a dark backdrop.
+    white = [1.16, 1.07, 0.98],
+    iron = [0.92, 0.92, 0.95];
+  // Inner core: closes the gaps between the faces' rails at the crate's edges.
+  box(mesh, [0, 0, 0], [0.74, 0.74, 0.74], [0.19, 0.095, 0.032], 0.012, 11, 2);
+  // Every vertex from `from` takes its face's painting by planar projection of face-local x, y.
+  const project = (from, cell, turn) => {
+    for (let k = from; k < mesh.length; k += 12) {
+      let s = (mesh[k] / half + 1) / 2,
+        t = (1 - mesh[k + 1] / half) / 2;
+      if (turn) [s, t] = [t, 1 - s];
+      s = Math.max(0.002, Math.min(0.998, s));
+      t = Math.max(0.002, Math.min(0.998, t));
+      mesh[k + 10] = ((cell % 2) + s) / 2;
+      mesh[k + 11] = (Math.floor(cell / 2) + t) / 2;
+    }
+  };
+  for (let axis = 0; axis < 3; axis++)
+    for (const sign of [-1, 1]) {
+      const from = mesh.length,
+        [cell, turn] = CRATE_FACES[axis + ',' + sign];
+      // Boards: one slab under the rails; the painting draws its planks and seams.
+      box(
+        mesh,
+        [0, 0, (boardTop + half - 0.08) / 2],
+        [2 * half - 0.01, 2 * half - 0.01, boardTop - half + 0.08],
+        white,
+        0.006,
+        CRATE_WOOD,
+        2,
+        { crisp: true },
+      );
+      // Rails: those along the planks run the full face, the cross rails sit between them.
+      // Each stops a hair inside the crate's edge, under the neighbouring face's rail.
+      const along = turn ? 1 : 0,
+        depth = railTop - boardTop + 0.006,
+        z = railTop - depth / 2;
+      for (const edge of [-1, 1]) {
+        const full = [0, 0, z],
+          cross = [0, 0, z];
+        full[along] = edge * (half - rail / 2 - 0.002);
+        cross[1 - along] = edge * (half - rail / 2 - 0.002);
+        const fullSize = [0, 0, depth],
+          crossSize = [0, 0, depth];
+        fullSize[along] = rail - 0.004;
+        fullSize[1 - along] = 2 * half - 0.004;
+        crossSize[1 - along] = rail - 0.004;
+        crossSize[along] = 2 * half - 2 * rail;
+        box(mesh, full, fullSize, white, 0.008, CRATE_WOOD, 2, { crisp: true });
+        box(mesh, cross, crossSize, white, 0.008, CRATE_WOOD, 2, { crisp: true });
+      }
+      // The X brace of cell 0: two boards from corner to corner, under the rails.
+      if (cell === 0)
+        for (const direction of [-1, 1]) {
+          const braceFrom = mesh.length,
+            angle = direction * (Math.PI / 4),
+            c = Math.cos(angle),
+            s = Math.sin(angle);
+          box(
+            mesh,
+            [0, 0, boardTop + 0.008 - direction * 0.002],
+            [0.11, 2 * Math.SQRT2 * (half - rail), 0.02],
+            white,
+            0.006,
+            CRATE_WOOD,
+            2,
+            { crisp: true },
+          );
+          for (let k = braceFrom; k < mesh.length; k += 12)
+            for (const offset of [0, 3]) {
+              const x = mesh[k + offset],
+                y = mesh[k + offset + 1];
+              mesh[k + offset] = x * c - y * s;
+              mesh[k + offset + 1] = x * s + y * c;
+            }
+        }
+      project(from, cell, turn);
+      turnFaceOntoCube(mesh, from, axis, sign);
+    }
+  // Solid iron corners: one block per corner wraps all three faces, each face showing a
+  // painted corner plate with a raised rivet in its middle.
+  const cap = 2 * half * CRATE_PLATE + 0.012,
+    out = half + 0.012,
+    plate = (corner) => {
+      // A painted plate: cell `corner % 4`, one of its four corners.
+      const cell = corner % 4,
+        right = (corner >> 1) % 2,
+        bottom = (corner >> 2) % 2;
+      return [
+        ((cell % 2) + (right ? 1 - CRATE_PLATE : 0)) / 2,
+        (Math.floor(cell / 2) + (bottom ? 1 - CRATE_PLATE : 0)) / 2,
+      ];
+    };
+  let corner = 0;
+  for (const x of [-1, 1])
+    for (const y of [-1, 1])
+      for (const z of [-1, 1]) {
+        const center = [x, y, z].map((v) => v * (out - cap / 2)),
+          from = mesh.length;
+        box(mesh, center, [cap, cap, cap], iron, 0.014, CRATE_IRON, 3, { crisp: true });
+        // Each face of the block shows the same painted plate.
+        const [u0, v0] = plate(corner++),
+          span = CRATE_PLATE / 2;
+        for (let k = from; k < mesh.length; k += 12) {
+          const n = [mesh[k + 3], mesh[k + 4], mesh[k + 5]].map(Math.abs),
+            axis = n.indexOf(Math.max(...n)),
+            [a, b] = [0, 1, 2].filter((i) => i !== axis),
+            s = Math.max(0, Math.min(1, (mesh[k + a] - center[a]) / cap + 0.5)),
+            t = Math.max(0, Math.min(1, 0.5 - (mesh[k + b] - center[b]) / cap));
+          mesh[k + 10] = u0 + (0.04 + s * 0.92) * span;
+          mesh[k + 11] = v0 + (0.04 + t * 0.92) * span;
+        }
+        // A raised rivet on each outer face takes the plate's painted rivet.
+        for (let axis = 0; axis < 3; axis++) {
+          const p = center.slice(),
+            size = [0.026, 0.026, 0.026],
+            rivet = mesh.length;
+          p[axis] = [x, y, z][axis] * out;
+          size[axis] = 0.009;
+          sphere(mesh, p, size, iron, CRATE_IRON, null, lowSphere);
+          for (let k = rivet; k < mesh.length; k += 12) {
+            mesh[k + 10] = u0 + 0.5 * span;
+            mesh[k + 11] = v0 + 0.5 * span;
+          }
+        }
+      }
+  return mesh;
+}
 // Barrel lying along x, textured from assets/materials/barrel-atlas.png: two heads (top
 // half), eight whole staves (rows 512–912) and an iron hoop band (rows 920–1000).
 const ATLAS = {
