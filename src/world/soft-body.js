@@ -238,6 +238,13 @@ const SLIP_STEP = 0.008,
 // pushed over one pivots back onto its side. Rolling off sideways it simply drops, still lying.
 // A jelly's test tumble (see wantsTumble): how long the quarter turn takes, and the pause
 // before the next one.
+// A D4 on the ground turns its base face back down: angular speed per radian of tilt, and how
+// fast its turn follows that.
+// Tipped further than FACE_SETTLE_FREE (radians) it is also let off the idle brake and floor
+// friction, which would otherwise hold it on the edge.
+const FACE_SETTLE_RATE = 9,
+  FACE_SETTLE_RESPONSE = 18,
+  FACE_SETTLE_FREE = 0.12;
 const TUMBLE_TIME = 0.24,
   TUMBLE_REST = 0.04,
   TUMBLE_MODES = ['step', 'key', 'edge'];
@@ -620,6 +627,8 @@ function d4ShapeSpec() {
     innerTet: P,
     faceIdx,
     facePlanes,
+    // Too narrow a base to keep its footing on its own: step() keeps this face down.
+    baseFace: 0,
     bevel,
     skinTet: [1, 2, 3, 4],
     lateralNormals,
@@ -845,6 +854,7 @@ class Lattice {
     this.pendingRoll = null;
     this.tipping = null;
     this.tumble = null;
+    this.faceSettling = false;
     this.lift = this.rigid ? bodyLift(p) : this.shapeDef.lift;
     // Half size of the rounded box that other bodies collide with, and its corner radius.
     this.half = this.slides ? LARGE_WIDTH / 2 - 0.025 : this.rigid ? 0.355 : this.shapeDef.half;
@@ -1093,6 +1103,7 @@ class Lattice {
       coreVelocity: this.coreVelocity.slice(),
       sleeping: this.sleeping,
       calm: this.calm,
+      faceSettling: this.faceSettling,
     };
   }
   restore(s) {
@@ -1111,6 +1122,7 @@ class Lattice {
     this.velocities = s.velocities.map((v) => v.slice());
     this.sleeping = s.sleeping;
     this.calm = s.calm;
+    this.faceSettling = !!s.faceSettling;
     this.summarize();
     this.orientation();
     this.core = (s.core || this.center).slice();
@@ -1196,7 +1208,7 @@ class System {
           slip = DMath.hypot(dx, dz);
         // Coulomb floor friction: static contact sticks; sliding uses a smaller coefficient.
         const friction =
-          b.roll || b.settle
+          b.roll || b.settle || b.faceSettling
             ? 0
             : !b.driven && slip < penetration * 0.65
               ? 1
@@ -1840,7 +1852,9 @@ class System {
         }
       }
       b.carryVelocity = [0, 0, 0];
-      const driveGain = magnitude ? 13 : onBelt ? 8 : 18;
+      // Idle, a body brakes to a stop; a D4 righting itself is left free to swing its centre
+      // over the edge it pivots on.
+      const driveGain = magnitude ? 13 : onBelt ? 8 : b.faceSettling ? 0 : 18;
       const ax =
         p.state === 'alive' && !p.launchTimer
           ? ((magnitude ? (input.x / magnitude) * 2.6 : 0) + belt.x - (p.vx || 0)) * driveGain
@@ -1988,7 +2002,10 @@ class System {
         }),
         crateGrounded = b.rigid && touchingGround,
         stableCratePush = b.pushingCrate && touchingGround;
-      let omega = mv(inverse(inertia), angular);
+      let omega = mv(inverse(inertia), angular),
+        // A D4 turning back onto its base (below): an extra spin about the pivot it stands on,
+        // added straight to the node velocities.
+        righting = null;
       if (b.slides) omega = [0, 0, 0];
       else if (b.rigid)
         omega = mul(omega, DMath.exp(-dt * (stableCratePush ? 50 : crateGrounded ? 2.5 : 0.12)));
@@ -1998,6 +2015,37 @@ class System {
           const tiltDamping = DMath.exp(-dt * 20);
           omega[0] *= tiltDamping;
           omega[2] *= tiltDamping;
+        }
+        // A D4 pushed along would tip onto an edge and balance there: on the ground it keeps
+        // its base face down, so it slides like the cube. It turns back pivoting on what it
+        // stands on: turned about its centre, the edge would have to slide and friction would
+        // hold it there.
+        b.faceSettling = false;
+        if (b.shapeDef.baseFace !== undefined && (touchingGround || b.support) && !b.tumble) {
+          const down = mv(b.r, b.shapeDef.facePlanes[b.shapeDef.baseFace].normal);
+          // Turning `down` onto -Y: about down × (0, -1, 0), by the angle between them.
+          const ax = down[2],
+            az = -down[0],
+            sine = DMath.hypot(ax, az);
+          if (sine > 1e-4) {
+            const angle = DMath.atan2(sine, -down[1]);
+            b.faceSettling = angle > FACE_SETTLE_FREE;
+            const speed = Math.min(6, angle * FACE_SETTLE_RATE) / sine,
+              blend = 1 - DMath.exp(-dt * FACE_SETTLE_RESPONSE),
+              turnX = (ax * speed - omega[0]) * blend,
+              turnZ = (az * speed - omega[2]) * blend;
+            let low = Infinity;
+            for (let n = 0; n < count; n++) low = Math.min(low, b.positions[n][1]);
+            const pivot = [0, 0, 0];
+            let resting = 0;
+            for (let n = 0; n < count; n++) {
+              const node = b.positions[n];
+              if (node[1] > low + 0.02) continue;
+              for (let k = 0; k < 3; k++) pivot[k] += node[k];
+              resting++;
+            }
+            righting = { turnX, turnZ, pivot: pivot.map((v) => v / resting) };
+          }
         }
         const face = nearestMovementFace(b.r, b.driveDirection || { x: 0, z: 0 }, b.shapeName);
         if (face) {
@@ -2022,6 +2070,16 @@ class System {
         v[0] = rigid0 + (v[0] - rigid0) * keep;
         v[1] = rigid1 + (v[1] - rigid1) * keep;
         v[2] = rigid2 + (v[2] - rigid2) * keep;
+        if (righting) {
+          // turn × (node − pivot): the turn about the pivot, which stays where it is.
+          const { turnX, turnZ, pivot } = righting,
+            r0 = node[0] - pivot[0],
+            r1 = node[1] - pivot[1],
+            r2 = node[2] - pivot[2];
+          v[0] -= turnZ * r1;
+          v[1] += turnZ * r0 - turnX * r2;
+          v[2] += turnX * r1;
+        }
         energy += (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) / count;
       }
       Object.assign(p, {

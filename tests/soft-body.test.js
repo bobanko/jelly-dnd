@@ -259,3 +259,41 @@ test('meeple and pawn collide by their figure, not by a box', () => {
     assert.ok(top.every((p) => Math.abs(p[0]) < 0.1));
   }
 });
+
+test('a d4 walked about keeps standing on its base instead of balancing on an edge', () => {
+  const { soft, players, step } = setup([[5, 5]]);
+  players[0].shape = 'd4';
+  step([], 1);
+  const body = soft.get(players[0]);
+  body.setShape('d4');
+  step([], 60);
+  const baseDown = () => {
+    body.orientation();
+    return -body.r[4];
+  };
+  for (const [x, z] of [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ]) {
+    step([{ x, z }], 30);
+    step([], 120);
+    assert.ok(baseDown() < -0.99, `base face down after moving ${x},${z}: ${baseDown()}`);
+  }
+  // Knocked well over, it rights itself.
+  const c = body.summarize(),
+    cos = Math.cos(1.9),
+    sin = Math.sin(1.9);
+  for (const n of body.positions) {
+    const y = n[1] - c[1],
+      z = n[2] - c[2];
+    n[1] = c[1] + 0.25 + y * cos - z * sin;
+    n[2] = c[2] + y * sin + z * cos;
+  }
+  body.old = body.positions.map((p) => p.slice());
+  body.velocities.forEach((v) => v.fill(0));
+  step([], 120);
+  assert.ok(baseDown() < -0.99);
+  assert.equal(players[0].state, 'alive');
+});
