@@ -663,8 +663,8 @@ export const shared = `
    let crust=mix(vec3f(.3,.018,.004),vec3f(.04,.006,.003),smoothstep(.0,.26,edge))+vec3f(.55,.045,.005)*(1.-smoothstep(.0,.07,edge))*pulse;
    let molten=mix(vec3f(.9,.075,.006),vec3f(1.15,.24,.02),heat)*pulse;
    result=mix(molten,crust,plate);
-   // The melt shies away from stone: next to a wall or rim its surface rolls down into a dark,
-   // cooled groove, with a brighter rounded crest just before it. The vertex colour holds
+   // The melt shies away from stone: next to a wall or rim a narrow, hard-edged shadow gap
+   // opens, with a thin brighter crest just before it. The vertex colour holds
    // bits of the closed sides (r), which of them are rims (g) and the inner corner stones (b);
    // uv is the cell centre (see lavaPool).
    let d=o.world.xz-o.local.xz;let closed=u32(o.color.r+.5);let rims=u32(o.color.g+.5);let stones=u32(o.color.b+.5);
@@ -677,9 +677,9 @@ export const shared = `
    for(var k=0u;k<4u;k++){
     if((stones&(1u<<k))!=0u){gap=min(gap,length(max(vec2f(${0.5 - CURB})-d*corners[k],vec2f(0.))));}
    }
-   let groove=1.-smoothstep(0.,.13,gap);
-   let crest=exp(-pow((gap-.15)/.045,2.));
-   result=mix(result*(1.+crest*.45),vec3f(.035,.006,.003),pow(groove,1.6)*.95);
+   let groove=1.-smoothstep(.018,.034,gap);
+   let crest=exp(-pow((gap-.05)/.018,2.));
+   result=mix(result*(1.+crest*.35),vec3f(.02,.004,.002),groove*.97);
    return vec4f(result,1.);
   }
   let glow=vec3f(2.4,2.35,2.2)*(.8+.2*max(0.,dot(n,v)));
