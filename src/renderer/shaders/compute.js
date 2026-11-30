@@ -1,8 +1,8 @@
 export const compute = `
  struct Bind { param:vec4f, rest:vec4f, normal:vec4f };
- struct Vertex { position:vec4f, normal:vec4f, info:vec4f };
+ struct Vertex { position:vec4f, normal:vec4f, info:vec4f, restNormal:vec4f };
  struct CustomBind { param:vec4f, rest:vec4f, normal:vec4f, extra:vec4f, tet:vec4u };
- struct CustomVertex { position:vec4f, normal:vec4f, info:vec4f, extra:vec4f };
+ struct CustomVertex { position:vec4f, normal:vec4f, info:vec4f, extra:vec4f, restNormal:vec4f };
  @group(0) @binding(0) var<storage,read> nodes:array<vec4f>;
  @group(0) @binding(1) var<storage,read> restNodes:array<vec4f>;
  @group(0) @binding(2) var<storage,read> binds:array<Bind>;
@@ -33,6 +33,7 @@ export const compute = `
   var v:Vertex;
   v.position=vec4f(rest+displacement,1.);
   v.normal=vec4f(normalize(cofactor*normal),0.);
+  v.restNormal=vec4f(normal,0.);
   v.info=vec4f(param,nodes[instance*64u].w);
   return v;
  }
@@ -51,6 +52,7 @@ export const compute = `
   var v:Vertex;
   v.position=vec4f(rest+displacement,1.);
   v.normal=vec4f(normalize(cofactor*normal),0.);
+  v.restNormal=vec4f(normal,0.);
   v.info=vec4f(rest,nodes[0].w);
   return v;
  }
@@ -68,10 +70,10 @@ export const compute = `
    let pos=p0*w.x+p1*w.y+p2*w.z+p3*w.w;
    let F=mat3x3f(p1-p0,p2-p0,p3-p0)*inverse3x3(mat3x3f(r1-r0,r2-r0,r3-r0));
    let cofactor=cofactorMat(F);
-   customOutput[id.x]=CustomVertex(vec4f(pos,1.),vec4f(normalize(cofactor*bind.normal.xyz),0.),vec4f(bind.rest.xyz,nodes[0].w),bind.extra);
+   customOutput[id.x]=CustomVertex(vec4f(pos,1.),vec4f(normalize(cofactor*bind.normal.xyz),0.),vec4f(bind.rest.xyz,nodes[0].w),bind.extra,vec4f(bind.normal.xyz,0.));
    return;
   }
   let v=deformCage(bind.param.xyz,bind.rest.xyz,bind.normal.xyz);
-  customOutput[id.x]=CustomVertex(v.position,v.normal,v.info,bind.extra);
+  customOutput[id.x]=CustomVertex(v.position,v.normal,v.info,bind.extra,v.restNormal);
  }
  `;

@@ -243,7 +243,9 @@ export const skin = `
     let brush=sin(1120.*axis+1.6*sin(axis*139.))+.5*sin(823.*axis);
     color=vec3f(.83,.88,.96)*refl*(.72+.038*brush)+lit.light*.24+vec3f(.68,.82,1.)*pow(max(0.,dot(n,h)),23.)*.35;
    }else{
-    let blend=pow(abs(n),vec3f(7.));let weight=blend/max(dot(blend,vec3f(1.)),.001);
+    // Grain is painted in rest space (o.local), so it blends by the rest-space normal too:
+    // the world normal turns with the body and would project a face along itself.
+    let blend=pow(abs(normalize(o.restNormal)),vec3f(7.));let weight=blend/max(dot(blend,vec3f(1.)),.001);
     if(mat<3.5){
      color=skinWoodGrain(o.local,weight)*lit.light*1.45+vec3f(1.,.88,.71)*pow(max(0.,dot(n,h)),30.)*.065;
     }else{

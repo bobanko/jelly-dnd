@@ -11,9 +11,9 @@ export const shared = `
  struct Goal { position:vec4f, color:vec4f };
  struct Scene { vp:mat4x4f, lightVP:mat4x4f, eye:vec4f, light:vec4f, body0:vec4f, body1:vec4f, body2:vec4f, options:vec4f, portals:array<Portal,${PORTAL_LIMIT}>, goals:array<Goal,5>, torches:array<vec4f,8>, body3:vec4f, body4:vec4f, bodySlots:array<vec4f,2>, finish:vec4f, goalSlots:array<vec4f,2>, depthGlow:vec4f, reveal:array<vec4f,5>, fog:vec4f, keyCount:vec4f, keys:array<vec4f,${KEY_LIMIT * 2}>, lavaCount:vec4f, lava:array<vec4f,${LAVA_LIGHT_LIMIT * 2}> };
  @group(0) @binding(0) var<uniform> scene:Scene;
- struct Out { @builtin(position) clip:vec4f, @location(0) world:vec3f, @location(1) normal:vec3f, @location(2) color:vec3f, @location(3) material:f32, @location(4) local:vec3f, @location(5) skinUV:vec2f, @location(6) skinInfo:vec2f };
- struct Vertex { position:vec4f, normal:vec4f, info:vec4f };
- struct CustomVertex { position:vec4f, normal:vec4f, info:vec4f, extra:vec4f };
+ struct Out { @builtin(position) clip:vec4f, @location(0) world:vec3f, @location(1) normal:vec3f, @location(2) color:vec3f, @location(3) material:f32, @location(4) local:vec3f, @location(5) skinUV:vec2f, @location(6) skinInfo:vec2f, @location(7) restNormal:vec3f };
+ struct Vertex { position:vec4f, normal:vec4f, info:vec4f, restNormal:vec4f };
+ struct CustomVertex { position:vec4f, normal:vec4f, info:vec4f, extra:vec4f, restNormal:vec4f };
  @group(0) @binding(1) var<storage,read> vertices:array<Vertex>;
  @group(0) @binding(4) var stoneAtlas:texture_2d<f32>;
  @group(0) @binding(5) var oakTexture:texture_2d<f32>;
@@ -99,12 +99,12 @@ export const shared = `
  }
  @vertex fn softVS(@builtin(vertex_index) id:u32,@builtin(instance_index) instance:u32)->Out{
   let v=vertices[id+instance*1350u];var o:Out;o.clip=scene.vp*v.position;o.world=v.position.xyz;o.normal=v.normal.xyz;
-  o.color=gelPigment(v.info.w);o.material=2.+v.info.w;o.local=v.info.xyz;
+  o.color=gelPigment(v.info.w);o.material=2.+v.info.w;o.local=v.info.xyz;o.restNormal=v.restNormal.xyz;
   o.skinInfo=vec2f(0.,select(0.,scene.bodySlots[1].y,instance==0u));return o;
  }
  @vertex fn softCustomVS(@builtin(vertex_index) id:u32)->Out{
   let v=customVertices[id];var o:Out;o.clip=scene.vp*v.position;o.world=v.position.xyz;o.normal=v.normal.xyz;
-  o.color=gelPigment(v.info.w);o.material=2.+v.info.w;o.local=v.info.xyz;
+  o.color=gelPigment(v.info.w);o.material=2.+v.info.w;o.local=v.info.xyz;o.restNormal=v.restNormal.xyz;
   o.skinUV=v.extra.xy;o.skinInfo=vec2f(v.extra.z,scene.bodySlots[1].y);return o;
  }
  fn gelPigment(slot:f32)->vec3f{

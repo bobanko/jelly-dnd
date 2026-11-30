@@ -164,7 +164,7 @@ class Renderer {
       GPUBufferUsage.STORAGE,
     );
     this.deformed = d.createBuffer({
-      size: 6750 * 48,
+      size: 6750 * 64,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX,
     });
     this.compute = d.createComputePipelineAsync({
@@ -693,7 +693,7 @@ class Renderer {
     });
     this.keyAtlas = this.keyGlyphAtlas();
     this.numeralAtlas = createNumeralAtlas(d);
-    this.dummyCustomVertex = d.createBuffer({ size: 64, usage: GPUBufferUsage.STORAGE });
+    this.dummyCustomVertex = d.createBuffer({ size: 80, usage: GPUBufferUsage.STORAGE });
     const materialEntries = [
       { binding: 8, resource: this.keyAtlas.createView() },
       { binding: 4, resource: this.stoneTexture.createView() },
@@ -1597,7 +1597,7 @@ class Renderer {
     const binds = this.buffer(vertices, GPUBufferUsage.STORAGE);
     const restBuffer = this.buffer(restNodes, GPUBufferUsage.STORAGE);
     const deformed = this.device.createBuffer({
-      size: Math.max(64, count * 64),
+      size: Math.max(80, count * 80),
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX,
     });
     const computeGroup = this.device.createBindGroup({
