@@ -108,6 +108,15 @@
       ></h2>
       <fieldset class="dev-group">
         <legend>Желе</legend>
+        <button
+          id="jelly-reset"
+          class="dev-reset dev-group-reset"
+          type="button"
+          title="По умолчанию"
+          aria-label="Сбросить мягкость и затухание"
+        >
+          ↺
+        </button>
         <label for="softness"
           >Мягкость<input id="softness" type="range" min="0" max="1" step=".05" value=".5" /><output
             id="softness-value"
@@ -133,20 +142,6 @@
           />
           <output id="net-ping-value" for="net-ping">0 мс</output></label
         >
-        <span class="dev-caption" id="roll-mode-title">Перекат (тест)</span>
-        <div
-          id="roll-mode"
-          class="projection-options"
-          role="radiogroup"
-          aria-labelledby="roll-mode-title"
-        >
-          <label
-            ><input type="radio" name="roll-mode" value="off" checked /><span>Выкл.</span></label
-          >
-          <label><input type="radio" name="roll-mode" value="step" /><span>Каждый шаг</span></label>
-          <label><input type="radio" name="roll-mode" value="key" /><span>Shift</span></label>
-          <label><input type="radio" name="roll-mode" value="edge" /><span>С уступа</span></label>
-        </div>
       </fieldset>
       <fieldset class="dev-group">
         <legend>Скин игрока 1</legend>
@@ -227,6 +222,20 @@
         <label class="mesh-toggle"
           ><input id="restart-assembly" type="checkbox" /> Формирование при рестарте</label
         >
+        <span class="dev-caption" id="roll-mode-title">Перекат (тест)</span>
+        <div
+          id="roll-mode"
+          class="projection-options"
+          role="radiogroup"
+          aria-labelledby="roll-mode-title"
+        >
+          <label
+            ><input type="radio" name="roll-mode" value="off" checked /><span>Выкл.</span></label
+          >
+          <label><input type="radio" name="roll-mode" value="step" /><span>Каждый шаг</span></label>
+          <label><input type="radio" name="roll-mode" value="key" /><span>Shift</span></label>
+          <label><input type="radio" name="roll-mode" value="edge" /><span>С уступа</span></label>
+        </div>
       </fieldset>
       <fieldset class="dev-group">
         <legend>Атмосфера</legend>
@@ -303,17 +312,20 @@
         <div class="dev-subgroup">
           <div class="dev-toggle-row">
             <label class="mesh-toggle"
-              ><input id="depth-glow" type="checkbox" checked /> Свет из глубины</label
+              ><input id="level-pillars" type="checkbox" checked /> Колонны под уровнем</label
             ><button
-              id="depth-glow-reset"
+              id="pillars-reset"
               class="dev-reset"
               type="button"
               title="По умолчанию"
-              aria-label="Сбросить свет из глубины"
+              aria-label="Сбросить колонны и свет из глубины"
             >
               ↺
             </button>
           </div>
+          <label class="mesh-toggle"
+            ><input id="depth-glow" type="checkbox" checked /> Свет из глубины</label
+          >
           <div
             id="depth-glow-color"
             class="projection-options"
@@ -347,9 +359,6 @@
             /><output id="depth-glow-strength-value" for="depth-glow-strength">100%</output></label
           >
         </div>
-        <label class="mesh-toggle"
-          ><input id="level-pillars" type="checkbox" checked /> Колонны под уровнем</label
-        >
       </fieldset>
       <fieldset class="dev-group">
         <legend>Интерфейс</legend>
@@ -390,6 +399,15 @@
       </fieldset>
       <fieldset class="dev-group" id="camera-settings">
         <legend>Камера</legend>
+        <button
+          id="camera-reset"
+          class="dev-reset dev-group-reset"
+          type="button"
+          title="По умолчанию"
+          aria-label="Сбросить камеру"
+        >
+          ↺
+        </button>
         <div id="camera-mode" class="projection-options" role="radiogroup" aria-label="Проекция">
           <label
             ><input type="radio" name="game-camera-projection" value="ortho" /><span

@@ -2183,7 +2183,10 @@ sceneRenderer
   .catch((error) => gpuFailure(error.message));
 if (net) {
   // Jelly softness is part of the simulation: every machine must keep the same values.
-  document.querySelector('#softness').disabled = document.querySelector('#decay').disabled = true;
+  document.querySelector('#softness').disabled =
+    document.querySelector('#decay').disabled =
+    document.querySelector('#jelly-reset').disabled =
+      true;
   const slider = document.querySelector('#net-ping'),
     show = () =>
       (document.querySelector('#net-ping-value').textContent =
@@ -2278,30 +2281,51 @@ for (const [id, property] of [
     sceneRenderer[property] = Number(e.target.value) / 100;
     document.querySelector(`#${id}-value`).textContent = e.target.value + '%';
   });
-// Developer panel groups: while a group's toggle is off its own settings are locked, and
-// ↺ puts the whole group back to the values written in the page.
-for (const [toggleId, resetId, ids, radios] of [
-  ['film-grain', 'grain-reset', ['grain-strength', 'grain-size']],
-  ['ambient-dust', 'dust-reset', ['dust-density', 'dust-speed']],
-  ['depth-glow', 'depth-glow-reset', ['depth-glow-strength'], 'depth-glow-color'],
-]) {
-  const toggle = document.querySelector(`#${toggleId}`),
-    sliders = ids.map((id) => document.querySelector(`#${id}`)),
-    options = radios ? [...document.querySelectorAll(`[name=${radios}]`)] : [],
-    sync = () => [...sliders, ...options].forEach((input) => (input.disabled = !toggle.checked));
-  toggle.addEventListener('change', sync);
-  document.querySelector(`#${resetId}`).addEventListener('click', () => {
-    toggle.checked = toggle.defaultChecked;
-    toggle.dispatchEvent(new Event('change'));
-    for (const slider of sliders) {
-      slider.value = slider.defaultValue;
-      slider.dispatchEvent(new Event('input'));
+// Developer panel: settings that only matter while another one is on are locked with it, and
+// ↺ puts its group back to the values written in the page.
+const devInput = (id) => document.querySelector(`#${id}`),
+  devRadios = (name) => [...document.querySelectorAll(`[name=${name}]`)],
+  devLocks = [
+    [() => devInput('film-grain').checked, ['grain-strength', 'grain-size']],
+    [() => devInput('ambient-dust').checked, ['dust-density', 'dust-speed']],
+    // The light from the depths falls on the pillars under the level.
+    [() => devInput('level-pillars').checked, ['depth-glow']],
+    [
+      () => devInput('level-pillars').checked && devInput('depth-glow').checked,
+      ['depth-glow-strength', 'depth-glow-color'],
+    ],
+  ],
+  // A name is a radio group's (its options) or else an input's id.
+  devControls = (names) =>
+    names.flatMap((name) => {
+      const options = devRadios(name);
+      return options.length ? options : [devInput(name)];
+    }),
+  syncDevLocks = () => {
+    for (const [on, names] of devLocks)
+      for (const input of devControls(names)) input.disabled = !on();
+  };
+for (const id of ['film-grain', 'ambient-dust', 'level-pillars', 'depth-glow'])
+  devInput(id).addEventListener('change', syncDevLocks);
+for (const [button, names] of [
+  ['jelly-reset', ['softness', 'decay']],
+  ['grain-reset', ['film-grain', 'grain-strength', 'grain-size']],
+  ['dust-reset', ['ambient-dust', 'dust-density', 'dust-speed']],
+  ['pillars-reset', ['level-pillars', 'depth-glow', 'depth-glow-color', 'depth-glow-strength']],
+])
+  devInput(button).addEventListener('click', () => {
+    for (const input of devControls(names)) {
+      if (input.type === 'range') {
+        input.value = input.defaultValue;
+        input.dispatchEvent(new Event('input'));
+        continue;
+      }
+      input.checked = input.defaultChecked;
+      if (input.type === 'checkbox' || input.checked) input.dispatchEvent(new Event('change'));
     }
-    for (const option of options) option.checked = option.defaultChecked;
-    options.find((option) => option.checked)?.dispatchEvent(new Event('change'));
+    syncDevLocks();
   });
-  sync();
-}
+syncDevLocks();
 function updateCameraUI() {
   document.querySelector('#camera-zoom-value').textContent = Math.round(zoom * 100) + '%';
   document.querySelector('#camera-pitch').value = targetPitch;
@@ -2341,6 +2365,21 @@ document.querySelector('#camera-pitch').addEventListener('input', (e) => {
 document.querySelector('#camera-fov').addEventListener('input', (e) => {
   camera.fov = Number(e.target.value);
   updateCameraUI();
+});
+// Back to the level's own view: perspective, its pitch and angle, default zoom and FOV.
+document.querySelector('#camera-reset').addEventListener('click', () => {
+  stopInput();
+  cancelCameraIntro();
+  camera.mode = 'perspective';
+  for (const radio of document.querySelectorAll('[name=game-camera-projection]'))
+    radio.checked = radio.value === camera.mode;
+  cameraPitches.ortho = 30;
+  cameraPitches.perspective = targetPitch = camera.pitch = LevelCamera.settings(definition).pitch;
+  const fov = document.querySelector('#camera-fov');
+  fov.value = fov.defaultValue;
+  camera.fov = Number(fov.defaultValue);
+  targetAngle = LevelCamera.angle(definition);
+  setCameraZoom(1);
 });
 updateCameraUI();
 canvas.addEventListener(

@@ -500,6 +500,16 @@ h2 {
   font-size: 13px;
   line-height: 1;
 }
+/* A reset for the whole group sits on its title line, in the value column. */
+.dev-group {
+  position: relative;
+}
+.dev-group-reset {
+  position: absolute;
+  top: -13px;
+  right: 0;
+  background: #151718;
+}
 .dev-group .projection-options {
   display: flex;
   flex-wrap: wrap;
