@@ -2,6 +2,7 @@ import { grateKey } from './grates.js';
 import { levelPillars } from './pillars.js';
 import * as campaign from '../../levels/catalog.js';
 import * as DMath from './det-math.js';
+import { RUNE_OPS, runeConditionMet } from './runes.js';
 // Shared editable map format. No live physics state is stored in level files.
 const DRAFT_KEY = 'jelly-dnd.editor.v1',
   PLAY_KEY = 'jelly-dnd.play.v1',
@@ -22,6 +23,35 @@ const portalColors = [
   { id: 'amber', name: 'Янтарный', color: '#edb65b', glow: [1, 0.34, 0.025] },
 ];
 const portalColor = (id) => portalColors.find((p) => p.id === id);
+const TRIGGER_COLORS = ['green', 'blue', 'red', 'violet', 'amber', 'dark'];
+// Everything a mechanism may name as its trigger (by id or by colour).
+const triggerList = (map) => [
+  ...map.plates,
+  ...(map.beholders || []),
+  ...(map.runes || []),
+  ...(map.sigils || []),
+];
+// The rune groups of a map, one per colour: its runes, its sigil (if any) and the condition,
+// with every id a mechanism may use to name it.
+function runeGroups(map) {
+  const colors = [...new Set((map.runes || []).map((r) => r.color))];
+  return colors.map((color) => {
+    const runes = map.runes.filter((r) => r.color === color),
+      sigil = (map.sigils || []).find((s) => s.color === color) || null,
+      source = sigil || (runes.length === 1 ? runes[0] : null);
+    return {
+      id: sigil?.id ?? runes[0].id,
+      ids: [...runes.map((r) => r.id), ...(sigil ? [sigil.id] : [])],
+      color,
+      kind: 'runes',
+      op: source?.op ?? '=',
+      value: source?.value ?? null,
+      runes,
+      sigil,
+    };
+  });
+}
+
 const limits = {
   blocks: 4096,
   tiles: 256,
@@ -31,6 +61,8 @@ const limits = {
   drones: 8,
   beholders: 8,
   plates: 16,
+  runes: 16,
+  sigils: 8,
   bridges: 16,
   lifts: 16,
   spikes: 32,
@@ -76,6 +108,8 @@ function blank() {
     spawns: characters.map(() => null),
     goals: characters.map(() => null),
     plates: [],
+    runes: [],
+    sigils: [],
     bridges: [],
     lifts: [],
     spikes: [],
@@ -107,6 +141,8 @@ function voxelize(input) {
     'spawns',
     'goals',
     'plates',
+    'runes',
+    'sigils',
     'bridges',
     'spikes',
     'portals',
@@ -409,10 +445,34 @@ function read(input) {
   }
   list('plates', (p, i) => ({
     id: id(p.id, `plate-${i + 1}`),
-    color: ['green', 'blue', 'red', 'violet', 'amber', 'dark'].includes(p.color) ? p.color : 'red',
+    color: TRIGGER_COLORS.includes(p.color) ? p.color : 'red',
   }));
   if (new Set(map.plates.map((p) => p.id)).size !== map.plates.length)
     fail('Идентификаторы кнопок должны быть уникальными.');
+  // Number runes: a cube jelly on each rune of a colour group shows a die face on top, and the
+  // group fires once their sum meets its condition. A group of several runes takes its
+  // condition from the sigil of its colour; a lone rune may carry its own.
+  const runeCondition = (p, what) => {
+    if (p.op !== undefined && !RUNE_OPS.includes(p.op)) fail(`Неверное условие: ${what}.`);
+    if (p.value !== undefined && (!Number.isInteger(p.value) || p.value < 1 || p.value > 24))
+      fail(`Число ${what} должно быть от 1 до 24.`);
+    return {
+      ...(p.op !== undefined || p.value !== undefined ? { op: p.op ?? '=' } : {}),
+      ...(p.value !== undefined ? { value: p.value } : {}),
+    };
+  };
+  const runeColor = (p) => (TRIGGER_COLORS.includes(p.color) ? p.color : 'violet');
+  list('runes', (p, i) => ({
+    id: id(p.id, `rune-${i + 1}`),
+    color: runeColor(p),
+    ...runeCondition(p, 'руны'),
+  }));
+  list('sigils', (p, i) => {
+    const condition = runeCondition({ op: '=', value: 7, ...p }, 'индикатора');
+    return { id: id(p.id, `sigil-${i + 1}`), color: runeColor(p), ...condition };
+  });
+  if (new Set(map.sigils.map((p) => p.color)).size !== map.sigils.length)
+    fail('У каждого цвета рун может быть только один индикатор.');
   list('beholders', (p, i) => {
     const dx = number(p.dx, 0, -1, 1),
       dz = number(p.dz, 1, -1, 1);
@@ -430,7 +490,7 @@ function read(input) {
       ...(p.sleep ? { sleep: p.sleep } : {}),
     };
   });
-  const triggers = [...map.plates, ...(map.beholders || [])];
+  const triggers = [...map.plates, ...(map.beholders || []), ...map.runes, ...map.sigils];
   if (new Set(triggers.map((p) => p.id)).size !== triggers.length)
     fail('Идентификаторы триггеров должны быть уникальными.');
   list('bridges', (p) => {
@@ -619,22 +679,12 @@ function issues(map) {
     if (count === 1) result.push(`${color.name} портал: нужно минимум два одного цвета.`);
   }
   for (const b of map.bridges)
-    if (
-      ![...map.plates, ...(map.beholders || [])].some(
-        (p) => p.id === b.plate || p.color === b.plate,
-      )
-    )
+    if (!triggerList(map).some((p) => p.id === b.plate || p.color === b.plate))
       result.push(`Мост ${b.x}, ${b.z} не привязан к кнопке.`);
   for (const s of map.spikes)
-    if (
-      s.plate &&
-      ![...map.plates, ...(map.beholders || [])].some(
-        (p) => p.id === s.plate || p.color === s.plate,
-      )
-    )
+    if (s.plate && !triggerList(map).some((p) => p.id === s.plate || p.color === s.plate))
       result.push(`Шипы ${s.x}, ${s.z}: связанная кнопка не найдена.`);
-  const triggerFound = (ref) =>
-    [...map.plates, ...(map.beholders || [])].some((p) => p.id === ref || p.color === ref);
+  const triggerFound = (ref) => triggerList(map).some((p) => p.id === ref || p.color === ref);
   for (const l of map.lifts) {
     if (l.top <= l.base) result.push(`Верх лифта ${l.x}, ${l.z} должен быть выше основания.`);
     if (l.plate && !triggerFound(l.plate))
@@ -643,8 +693,19 @@ function issues(map) {
   for (const b of map.beholders || [])
     if (b.sleep && !triggerFound(b.sleep))
       result.push(`Бехольдер ${b.x}, ${b.z}: триггер сна не найден.`);
+  for (const group of runeGroups(map)) {
+    const name = `Руны (${group.color})`;
+    if (group.runes.length > 1 && !group.sigil)
+      result.push(`${name}: группе из нескольких рун нужен индикатор условия.`);
+    if (group.value === null) result.push(`${name}: не задано число условия.`);
+  }
+  for (const s of map.sigils || [])
+    if (!(map.runes || []).some((r) => r.color === s.color))
+      result.push(`Индикатор ${s.x}, ${s.z}: нет рун его цвета.`);
   const features = [
     'plates',
+    'runes',
+    'sigils',
     'lifts',
     'spikes',
     'portals',
@@ -677,7 +738,7 @@ function issues(map) {
       result.push(`Лифт ${p.x}, ${p.z} перекрыт другим объектом.`);
   for (const p of map.conveyors)
     if (
-      ['plates', 'spikes', 'portals'].some((key) =>
+      ['plates', 'runes', 'sigils', 'spikes', 'portals'].some((key) =>
         at(key === 'spikes' ? map[key].filter((s) => !s.face) : map[key] || [], p),
       )
     )
@@ -703,9 +764,7 @@ function issues(map) {
   for (const p of map.drones || []) {
     if (
       ['trigger-on', 'trigger-off'].includes(p.beamMode) &&
-      ![...map.plates, ...(map.beholders || [])].some(
-        (q) => p.plate && (q.id === p.plate || q.color === p.plate),
-      )
+      !triggerList(map).some((q) => p.plate && (q.id === p.plate || q.color === p.plate))
     )
       result.push(`Триггер луча не найден: ${p.x}, ${p.z}.`);
     if (p.target >= 0 && (!p.direction || p.follow?.length) && !map.spawns[p.target])
@@ -725,10 +784,13 @@ function instantiate(map, Physics, Soft) {
   const floor = new Set(map.tiles.map((p) => `${p.x},${p.z}`)),
     plates = copy(map.plates),
     beholders = copy(map.beholders || []),
-    triggers = [...plates, ...beholders],
+    groups = runeGroups(copy(map)),
+    triggers = [...plates, ...beholders, ...groups],
     bridges = map.bridges.map((p) => ({
       ...p,
-      plate: triggers.findIndex((q) => q.id === p.plate || q.color === p.plate),
+      plate: triggers.findIndex(
+        (q) => q.id === p.plate || q.color === p.plate || q.ids?.includes(p.plate),
+      ),
     }));
   const world = new Physics.World(
     floor,
@@ -744,6 +806,7 @@ function instantiate(map, Physics, Soft) {
   );
   world.size = map.size;
   world.beholders = beholders;
+  world.runeGroups = groups;
   world.grates = copy(map.grates || []);
   world.torches = copy(map.torches || []);
   world.drones = copy(map.drones || []);
@@ -853,6 +916,11 @@ function forGame(storage, search = '') {
   return map;
 }
 const api = {
+  TRIGGER_COLORS,
+  RUNE_OPS,
+  runeGroups,
+  runeConditionMet,
+  triggerList,
   DRAFT_KEY,
   PLAY_KEY,
   EDITOR_LEVEL_KEY,
@@ -901,6 +969,11 @@ const api = {
 };
 export default api;
 export {
+  TRIGGER_COLORS,
+  RUNE_OPS,
+  runeGroups,
+  runeConditionMet,
+  triggerList,
   DRAFT_KEY,
   PLAY_KEY,
   EDITOR_LEVEL_KEY,

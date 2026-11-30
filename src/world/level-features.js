@@ -1,5 +1,6 @@
 import { grateBounds } from './grates.js';
 import * as DMath from './det-math.js';
+import { runeConditionMet } from './runes.js';
 // Height-aware level surfaces and triggers, shared by physics, rendering and debug overlays.
 const alive = (p) => !p.state || p.state === 'alive';
 const near = (p, q, r) => Math.abs(p.x - q.x) < r && Math.abs(p.z - q.z) < r;
@@ -431,15 +432,45 @@ function install(World) {
           )
         : this.obstacles;
     },
+    // Every trigger in index order: buttons, beholders, then the rune groups.
+    triggerSources() {
+      return [...this.plates, ...this.beholders, ...(this.runeGroups || [])];
+    },
     triggerIndex(ref) {
-      return [...this.plates, ...this.beholders].findIndex((p) => p.id === ref || p.color === ref);
+      return this.triggerSources().findIndex(
+        (p) => p.id === ref || p.color === ref || p.ids?.includes(ref),
+      );
+    },
+    // A rune group's state: each rune's die face (0 when no cube jelly stands on it), their
+    // sum, and 'idle' (nobody on it), 'partial' (someone, but the sum misses) or 'active'.
+    runeState(group, bodies) {
+      const faces = group.runes.map((rune) => {
+          const height = rune.y ?? this.heightAt(rune.x, rune.z) ?? 0,
+            body = bodies.find(
+              (p) =>
+                alive(p) &&
+                p.face > 0 &&
+                Math.abs((p.y || 0) - height) < 0.15 &&
+                near(p, rune, 0.42),
+            );
+          return body ? body.face : 0;
+        }),
+        sum = faces.reduce((a, b) => a + b, 0),
+        full = faces.every((f) => f > 0),
+        state =
+          full && runeConditionMet(group.op, group.value, sum)
+            ? 'active'
+            : faces.some((f) => f > 0)
+              ? 'partial'
+              : 'idle';
+      return { faces, sum, state };
     },
     // `sight` memoises beholder raycasts for callers that test many triggers against
     // one unchanged world state (one pass over bridges, spikes or drones).
     // `asleep` passes beholders whose sleep is being resolved, so a beholder that sleeps on
     // a group it feeds (directly or through others) cannot recurse: it counts as not seeing.
     active(i, bodies, sight = new Map(), asleep = new Set()) {
-      const sources = [...this.plates, ...this.beholders],
+      const sources = this.triggerSources(),
         plate = sources[i];
       if (!plate) return false;
       return sources.some((candidate) => {
@@ -450,6 +481,7 @@ function install(World) {
             sight.set(candidate, this.beholderSight(candidate, bodies).detected);
           return sight.get(candidate);
         }
+        if (candidate.kind === 'runes') return this.runeState(candidate, bodies).state === 'active';
         const height = candidate.y ?? this.heightAt(candidate.x, candidate.z) ?? 0;
         return bodies.some(
           (p) => alive(p) && Math.abs((p.y || 0) - height) < 0.15 && near(p, candidate, 0.42),

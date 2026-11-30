@@ -264,7 +264,7 @@ class System {
   }
   beholderSnore(b, origin, index, world) {
     const fan = ((this.beholderFan[index] ?? this.random()) + 0.618034) % 1,
-      source = [...world.plates, ...world.beholders][world.triggerIndex(b.sleep)];
+      source = world.triggerSources()[world.triggerIndex(b.sleep)];
     this.beholderFan[index] = fan;
     this.particles.push({
       kind: 'snore',

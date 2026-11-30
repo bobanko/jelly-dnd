@@ -53,9 +53,11 @@ const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 export const propsMethods = {
   buildProps(level, players) {
     // Beam palette index of the trigger group a reference (button id or group colour) names.
-    const triggers = [...level.world.plates, ...(level.world.beholders || [])],
+    const triggers = level.world.triggerSources(),
       groupColor = (ref) =>
-        groupBeamColor[triggers.find((p) => p.id === ref || p.color === ref)?.color];
+        groupBeamColor[
+          triggers.find((p) => p.id === ref || p.color === ref || p.ids?.includes(ref))?.color
+        ];
     const pieces = [],
       crystals = [];
     const append = (kind, index, mesh, extra = {}) =>

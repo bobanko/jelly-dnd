@@ -99,7 +99,12 @@ const plateGroupNames = {
   amber: 'Золотая',
   dark: 'Каменная',
 };
-const triggerSources = () => [...model.map.plates, ...model.map.beholders];
+const triggerSources = () => [
+  ...model.map.plates,
+  ...model.map.beholders,
+  ...(model.map.runes || []),
+  ...(model.map.sigils || []),
+];
 const plateGroup = (value) => triggerSources().find((p) => p.id === value)?.color || value;
 const plateGroupValue = plateGroup;
 const triggerColors = {

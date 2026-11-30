@@ -55,7 +55,13 @@ export class Model {
   }
   id(prefix) {
     const used = new Set(
-      [...this.map.plates, ...this.map.beholders, ...this.map.pickups].map((p) => p.id),
+      [
+        ...this.map.plates,
+        ...this.map.beholders,
+        ...this.map.pickups,
+        ...(this.map.runes || []),
+        ...(this.map.sigils || []),
+      ].map((p) => p.id),
     );
     let n = 1;
     while (used.has(`${prefix}-${n}`)) n++;

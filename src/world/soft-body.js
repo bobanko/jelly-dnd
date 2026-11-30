@@ -22,6 +22,16 @@ const SIXTH = 1 / 6;
 const scratchA = new Array(9).fill(0),
   scratchF = new Array(9).fill(0);
 // Row-major out = a · b, summed in the same order as the original accumulation loop.
+// The die face pointing up for a lattice rotation (row-major, rest to world), 0 while the body
+// is tipped too far to read. Faces follow the pips: +Y/-Y = 1/6, +Z/-Z = 2/5, +X/-X = 3/4.
+function topFace(r) {
+  const up = [r[3], r[4], r[5]];
+  let axis = 0;
+  for (let k = 1; k < 3; k++) if (Math.abs(up[k]) > Math.abs(up[axis])) axis = k;
+  if (Math.abs(up[axis]) < 0.8) return 0;
+  const positive = up[axis] > 0;
+  return [positive ? 3 : 4, positive ? 1 : 6, positive ? 2 : 5][axis];
+}
 // Shapes skinned onto a box lattice by trilinear weights; they roll and turn like the cube.
 export const GRID_SHAPES = new Set(['lego', 'meeple', 'pawn']);
 function multiply(a, b, out) {
@@ -1807,6 +1817,8 @@ class System {
           this.stackContact(players[i], players[j], lattices[i], lattices[j]);
     players.forEach((p, i) => {
       const b = lattices[i];
+      // The die value a cube jelly shows on top, for the number runes (0 while tipped).
+      if (!b.rigid) p.face = p.state === 'dead' || b.shapeName !== 'cube' ? 0 : topFace(b.r);
       if (p.state === 'dead' || b.sleeping) return;
       const center = b.summarize(),
         count = b.nodeCount,
@@ -1953,6 +1965,7 @@ class System {
   }
 }
 export {
+  topFace,
   System,
   bodyLift,
   LARGE_WIDTH,

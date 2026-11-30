@@ -1,0 +1,107 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import Levels from '../src/world/levels.js';
+import { World } from '../src/world/physics.js';
+import * as Physics from '../src/world/physics.js';
+import * as Soft from '../src/world/soft-body.js';
+import { runeConditionMet, runeLabel } from '../src/world/runes.js';
+
+// A flat 6×6 floor with two violet runes, their Σ = 7 sigil, a bridge they hold and a lone
+// red rune that wants a 3.
+function map(extra = {}) {
+  const m = Levels.blank();
+  m.size = 8;
+  for (let x = 0; x < 6; x++) for (let z = 0; z < 6; z++) m.blocks.push({ x, y: 0, z });
+  m.spawns[0] = { x: 0, z: 0 };
+  m.spawns[1] = { x: 5, z: 0 };
+  m.goals[0] = { x: 0, z: 5 };
+  m.goals[1] = { x: 5, z: 5 };
+  m.runes.push({ x: 1, z: 2, color: 'violet' }, { x: 3, z: 2, color: 'violet' });
+  m.sigils.push({ x: 2, z: 2, color: 'violet', op: '=', value: 7 });
+  m.runes.push({ x: 4, z: 4, color: 'red', op: '>', value: 3 });
+  m.bridges.push({ x: 2, z: 4, plate: 'violet' });
+  return Levels.read({ ...m, ...extra });
+}
+const jelly = (x, z, face) => ({ x, z, y: 0, face, state: 'alive' });
+
+test('runes and sigils round-trip through the level format with defaults', () => {
+  const m = map();
+  assert.deepEqual(
+    m.runes.map((r) => [r.id, r.color, r.op, r.value]),
+    [
+      ['rune-1', 'violet', undefined, undefined],
+      ['rune-2', 'violet', undefined, undefined],
+      ['rune-3', 'red', '>', 3],
+    ],
+  );
+  assert.deepEqual(
+    m.sigils.map((s) => [s.id, s.color, s.op, s.value]),
+    [['sigil-1', 'violet', '=', 7]],
+  );
+  assert.deepEqual(Levels.issues(m), []);
+  assert.throws(() => Levels.read({ ...m, sigils: [{ x: 1, z: 1, op: '≠', value: 2 }] }));
+  assert.throws(() => Levels.read({ ...m, runes: [{ x: 1, z: 1, value: 0 }] }));
+});
+
+test('a rune group without a sigil or a number is reported', () => {
+  const m = map({ sigils: [] });
+  assert.ok(Levels.issues(m).some((s) => s.includes('индикатор')));
+  const lone = map({ runes: [{ x: 4, z: 4, color: 'red' }], sigils: [] });
+  assert.ok(Levels.issues(lone).some((s) => s.includes('число')));
+});
+
+test('a rune group fires only when every rune holds a cube whose faces meet the sum', () => {
+  const level = Levels.instantiate(map(), Physics, Soft),
+    world = level.world ?? level,
+    groups = world.runeGroups,
+    violet = groups.find((g) => g.color === 'violet'),
+    red = groups.find((g) => g.color === 'red'),
+    index = world.triggerIndex('violet');
+  assert.equal(world.triggerSources()[index], violet);
+  assert.equal(world.triggerIndex('sigil-1'), index);
+  assert.equal(world.triggerIndex('rune-2'), index);
+  assert.equal(world.runeState(violet, []).state, 'idle');
+  assert.deepEqual(world.runeState(violet, [jelly(1, 2, 3)]), {
+    faces: [3, 0],
+    sum: 3,
+    state: 'partial',
+  });
+  assert.equal(world.runeState(violet, [jelly(1, 2, 3), jelly(3, 2, 5)]).state, 'partial');
+  assert.equal(world.runeState(violet, [jelly(1, 2, 3), jelly(3, 2, 4)]).state, 'active');
+  assert.ok(world.active(index, [jelly(1, 2, 3), jelly(3, 2, 4)]));
+  // A dead jelly on a rune does not count.
+  assert.ok(!world.active(index, [jelly(1, 2, 3), { ...jelly(3, 2, 4), state: 'dead' }]));
+  // A tipped jelly (face 0) or a non-cube shape does not count; a crate has no face at all.
+  assert.equal(world.runeState(violet, [jelly(1, 2, 3), jelly(3, 2, 0)]).state, 'partial');
+  assert.equal(world.runeState(violet, [jelly(1, 2, 3), { x: 3, z: 2, y: 0 }]).state, 'partial');
+  // The lone red rune wants more than three.
+  assert.equal(world.runeState(red, [jelly(4, 4, 3)]).state, 'partial');
+  assert.equal(world.runeState(red, [jelly(4, 4, 4)]).state, 'active');
+});
+
+test('rune conditions and labels', () => {
+  assert.ok(runeConditionMet('=', 7, 7));
+  assert.ok(!runeConditionMet('=', 7, 8));
+  assert.ok(runeConditionMet('>', 7, 8));
+  assert.ok(runeConditionMet('<', 7, 6));
+  assert.ok(!runeConditionMet('<', null, 0));
+  assert.equal(runeLabel('=', 5, true), '5');
+  assert.equal(runeLabel('>', 5, true), 'Σ > 5');
+  assert.equal(runeLabel('=', 7), 'Σ = 7');
+});
+
+test('a cube jelly reports the die face on top as it is turned', () => {
+  const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  assert.equal(Soft.topFace(identity), 1);
+  // Upside down (half turn about x): six on top.
+  assert.equal(Soft.topFace([1, 0, 0, 0, -1, 0, 0, 0, -1]), 6);
+  // Quarter turn about x, local +Z points up: two; the other way, five.
+  assert.equal(Soft.topFace([1, 0, 0, 0, 0, 1, 0, -1, 0]), 2);
+  assert.equal(Soft.topFace([1, 0, 0, 0, 0, -1, 0, 1, 0]), 5);
+  // Quarter turns about z bring the x faces up: three and four.
+  assert.equal(Soft.topFace([0, -1, 0, 1, 0, 0, 0, 0, 1]), 3);
+  assert.equal(Soft.topFace([0, 1, 0, -1, 0, 0, 0, 0, 1]), 4);
+  // Halfway over an edge nothing reads.
+  const c = Math.SQRT1_2;
+  assert.equal(Soft.topFace([1, 0, 0, 0, c, c, 0, -c, c]), 0);
+});
