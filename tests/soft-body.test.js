@@ -227,3 +227,35 @@ test('custom physics shapes match d20, d4, lego, meeple and pawn geometry and co
   );
   assert.equal(d4Body.shapeName, 'd4');
 });
+test('meeple and pawn collide by their figure, not by a box', () => {
+  const contact = (shape, p) => {
+    const spec = Soft.shapeSpec(shape),
+      centroid = [0, 1, 2].map((k) => spec.rest.reduce((s, q) => s + q[k], 0) / spec.rest.length);
+    return spec.contact(p[0] - centroid[0], p[1] - centroid[1], p[2] - centroid[2]);
+  };
+  // In front of the thin meeple, beside its head and between its legs there is nothing.
+  assert.equal(contact('meeple', [0, 0, 0.3]), null);
+  assert.equal(contact('meeple', [0.3, 0.3, 0]), null);
+  assert.equal(contact('meeple', [0, -0.33, 0]), null);
+  // Its chest and arm push out sideways or through the nearer flat face.
+  const chest = contact('meeple', [0, 0, 0.2]);
+  assert.ok(chest.distance < 0);
+  assert.deepEqual(chest.normal, [0, 0, 1]);
+  const arm = contact('meeple', [0.37, 0.09, 0]);
+  assert.ok(arm.distance < 0 && arm.normal[0] > 0.5);
+  // Beside the pawn's head and neck is empty; its bell and base are solid and push outward.
+  assert.equal(contact('pawn', [0.3, 0.3, 0]), null);
+  assert.equal(contact('pawn', [0, 0.2, 0.2]), null);
+  const bell = contact('pawn', [0, -0.2, 0.22]);
+  assert.ok(bell.distance < 0 && bell.normal[2] > 0.7);
+  // Deep inside, the push goes out through the nearest surface, not towards the axis.
+  const core = contact('pawn', [0.01, -0.3, 0]);
+  assert.ok(core.distance < -0.05);
+  for (const shape of ['meeple', 'pawn']) {
+    const spec = Soft.shapeSpec(shape);
+    assert.ok(spec.tets.every((t) => t.volume > 0));
+    // The lattice hugs the figure: the top nodes stay close to the axis.
+    const top = spec.rest.filter((p) => p[1] > 0.39);
+    assert.ok(top.every((p) => Math.abs(p[0]) < 0.1));
+  }
+});

@@ -147,6 +147,49 @@ function inverse3x3(a, b, c) {
   ];
 }
 
+// Trilinear position inside a 4×4×4 lattice (x fastest) at param ∈ [0, 1]³.
+function latticeAt(rest, param) {
+  const cell = param.map((v) => Math.min(2, Math.max(0, Math.floor(v * 3)))),
+    f = param.map((v, k) => v * 3 - cell[k]),
+    out = [0, 0, 0];
+  for (let z = 0; z < 2; z++)
+    for (let y = 0; y < 2; y++)
+      for (let x = 0; x < 2; x++) {
+        const node = rest[cell[0] + x + 4 * (cell[1] + y + 4 * (cell[2] + z))],
+          w = (x ? f[0] : 1 - f[0]) * (y ? f[1] : 1 - f[1]) * (z ? f[2] : 1 - f[2]);
+        for (let k = 0; k < 3; k++) out[k] += node[k] * w;
+      }
+  return out;
+}
+// The lattice param whose trilinear rest position is `target` (Newton steps), so a vertex on
+// a bent lattice follows its nodes exactly as they turn.
+function latticeParam(rest, target, guess) {
+  let p = guess.map((v) => Math.min(1, Math.max(0, v)));
+  for (let step = 0; step < 30; step++) {
+    const at = latticeAt(rest, p),
+      error = at.map((v, k) => target[k] - v);
+    if (Math.hypot(...error) < 1e-7) break;
+    const h = 1e-4,
+      columns = [0, 1, 2].map((k) => {
+        const q = p.slice();
+        q[k] = q[k] + h > 1 ? q[k] - h : q[k] + h;
+        const sign = q[k] < p[k] ? -1 : 1;
+        return latticeAt(rest, q).map((v, i) => ((v - at[i]) / h) * sign);
+      }),
+      // Solve J · delta = error by Cramer's rule (columns are dPosition/dParam).
+      [a, b, c] = columns,
+      det = (u, v, w) =>
+        u[0] * (v[1] * w[2] - v[2] * w[1]) -
+        v[0] * (u[1] * w[2] - u[2] * w[1]) +
+        w[0] * (u[1] * v[2] - u[2] * v[1]),
+      d = det(a, b, c);
+    if (Math.abs(d) < 1e-12) break;
+    const delta = [det(error, b, c) / d, det(a, error, c) / d, det(a, b, error) / d];
+    p = p.map((v, k) => Math.min(1, Math.max(0, v + delta[k])));
+  }
+  return p;
+}
+
 export function customShapeBindings(shape, half = 0.38) {
   const geometry = createSkinGeometry(shape);
   const spec = shapeSpec(shape);
@@ -196,6 +239,7 @@ export function customShapeBindings(shape, half = 0.38) {
       p0 = Math.max(0, Math.min(1, (cx - spec.boundsMin[0]) / spec.boundsSize[0]));
       p1 = Math.max(0, Math.min(1, (cy - spec.boundsMin[1]) / spec.boundsSize[1]));
       p2 = Math.max(0, Math.min(1, (cz - spec.boundsMin[2]) / spec.boundsSize[2]));
+      if (spec.warped) [p0, p1, p2] = latticeParam(spec.rest, [cx, cy, cz], [p0, p1, p2]);
     } else if (shape === 'd20') {
       mode = 1;
       const faceBase = Math.floor(i / 3) * 3;

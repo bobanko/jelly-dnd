@@ -1,4 +1,5 @@
 import * as DMath from './det-math.js';
+import { meepleFigure, pawnFigure } from './figures.js';
 // CPU XPBD tetrahedral solids. No rendering code or graphics-library dependency.
 const RES = 3,
   WIDTH = 0.76,
@@ -401,6 +402,37 @@ function gridShapeSpec({
     colliderSize: halfExtents,
   };
 }
+// Meeple and pawn: the box lattice bent to the figure (see figures.js), so its nodes meet the
+// floor and walls where the figure does, and others collide with the figure's own shape.
+function figureShapeSpec(figure) {
+  const tets = [];
+  for (const ids of cells)
+    for (const local of [
+      [0, 1, 3, 7],
+      [0, 3, 2, 7],
+      [0, 2, 6, 7],
+      [0, 6, 4, 7],
+      [0, 4, 5, 7],
+      [0, 5, 1, 7],
+    ])
+      tets.push(local.map((i) => ids[i]));
+  return {
+    ...buildShapeMesh(figure.points, tets, cells),
+    half: 0.379,
+    rounding: 0.021,
+    extent: 0.4,
+    lift: 0.4 + 0.035,
+    centerOffset: [0, 0.02, 0],
+    boundsMin: [-0.4, -0.4, -0.4],
+    boundsSize: [0.8, 0.8, 0.8],
+    colliderSize: [0.4, 0.4, 0.4],
+    warped: true,
+    contact: figure.contact,
+    roof: figure.roof,
+    colliderVertices: figure.colliderVertices,
+    colliderEdges: figure.colliderEdges,
+  };
+}
 function d20ShapeSpec() {
   const phi = (1 + Math.sqrt(5)) / 2,
     raw = [
@@ -615,16 +647,8 @@ const SHAPES = {
     primaryGroupCount: cells.length,
   },
   lego: gridShapeSpec(),
-  meeple: gridShapeSpec({
-    boundsSize: [0.8, 0.8, 0.8],
-    halfExtents: [0.4, 0.4, 0.4],
-    centerOffset: [0, 0.02, 0],
-  }),
-  pawn: gridShapeSpec({
-    boundsSize: [0.8, 0.8, 0.8],
-    halfExtents: [0.4, 0.4, 0.4],
-    centerOffset: [0, 0.02, 0],
-  }),
+  meeple: figureShapeSpec(meepleFigure()),
+  pawn: figureShapeSpec(pawnFigure()),
   d20: d20ShapeSpec(),
   d4: d4ShapeSpec(),
 };
@@ -658,7 +682,8 @@ function closestPointOnTriangle(p, a, b, c) {
 }
 function shapeContact(dst, d0, d1, d2) {
   const shape = dst.rigid ? 'cube' : dst.shapeName;
-  if (shape === 'cube' || shape === 'meeple' || shape === 'pawn') {
+  if (!dst.rigid && dst.shapeDef.contact) return dst.shapeDef.contact(d0, d1, d2);
+  if (shape === 'cube') {
     const half = dst.half,
       rounding = dst.rounding,
       q0 = Math.abs(d0) - half,
@@ -1498,7 +1523,7 @@ class System {
         ? lower.extent + 0.02
         : lower.shapeName === 'd20'
           ? 0.34
-          : lower.extent + 0.02,
+          : (lower.shapeDef.roof ?? lower.extent + 0.02),
       over = (n) => Math.abs(n[0] - lx) < roof && Math.abs(n[2] - lz) < roof,
       top = Math.max(...lower.positions.map((n) => n[1]));
     let bottom = Infinity;
