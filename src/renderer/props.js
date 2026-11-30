@@ -65,7 +65,7 @@ const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 // Interchangeable looks of a model, for trying them side by side from the developer panel:
 // model → style → geometry builder. The first style is the default.
 export const MODEL_STYLES = {
-  crate: { iron: ironCrateGeometry, classic: crateGeometry },
+  largeCrate: { iron: ironCrateGeometry, classic: largeCrateGeometry },
 };
 export const modelStyle = (styles, model) =>
   styles?.[model] in MODEL_STYLES[model] ? styles[model] : Object.keys(MODEL_STYLES[model])[0];
@@ -115,8 +115,8 @@ export const propsMethods = {
         level.crates[i].barrel
           ? barrelGeometry()
           : level.crates[i].large
-            ? largeCrateGeometry()
-            : MODEL_STYLES.crate[modelStyle(this.modelStyles, 'crate')](),
+            ? MODEL_STYLES.largeCrate[modelStyle(this.modelStyles, 'largeCrate')]()
+            : crateGeometry(),
       );
     for (let i = 0; i < (level.world.drones || []).length; i++) {
       const geometry = droneGeometry(beamColors[level.world.drones[i].color]);

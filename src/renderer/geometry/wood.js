@@ -238,7 +238,8 @@ export function largeCrateGeometry() {
 // 2×2 atlas, each warped onto the same layout (rails CRATE_RAIL wide, corner plates
 // CRATE_PLATE wide, as fractions of the face). The boards, raised rails and braces take a
 // planar projection of their face's painting, so the painted rails land on the 3D rails.
-// The corners are solid iron blocks wrapping three faces, with a rivet on each.
+// The corners are solid iron blocks wrapping three faces, with a rivet on each. It is the
+// large crate's look: built at a 0.42 half size, then scaled to fill its 0.5 visual extent.
 export const CRATE_RAIL = 0.16,
   CRATE_PLATE = 0.22;
 // Material ids: 34 is the painted oak of the atlas, 35 its iron (lit as metal).
@@ -254,15 +255,16 @@ const CRATE_FACES = {
   '2,-1': [1, 1],
   '2,1': [3, 1],
 };
-export function ironCrateGeometry() {
+export function ironCrateGeometry(scale = 0.497 / 0.432) {
   const mesh = [],
     half = 0.42,
     rail = 2 * half * CRATE_RAIL,
     railTop = half,
     boardTop = half - 0.032,
-    // A touch warmer and lighter than the painting, which is lit for a dark backdrop.
-    white = [1.16, 1.07, 0.98],
-    iron = [0.92, 0.92, 0.95];
+    // Well lighter and warmer than the painting, which is lit for a dark backdrop: beside the
+    // stone and the other props the crate should read as fresh oak, not a gloomy shape.
+    white = [1.55, 1.4, 1.22],
+    iron = [1.5, 1.5, 1.56];
   // Inner core: closes the gaps between the faces' rails at the crate's edges.
   box(mesh, [0, 0, 0], [0.74, 0.74, 0.74], [0.19, 0.095, 0.032], 0.012, 11, 2);
   // Every vertex from `from` takes its face's painting by planar projection of face-local x, y.
@@ -386,6 +388,7 @@ export function ironCrateGeometry() {
           }
         }
       }
+  for (let k = 0; k < mesh.length; k += 12) for (let n = 0; n < 3; n++) mesh[k + n] *= scale;
   return mesh;
 }
 // Barrel lying along x, textured from assets/materials/barrel-atlas.png: two heads (top

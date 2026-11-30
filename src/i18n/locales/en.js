@@ -158,7 +158,7 @@ export default {
   Мипл: 'Meeple',
   Пешка: 'Pawn',
   Модели: 'Models',
-  Ящик: 'Crate',
+  'Большой ящик': 'Large crate',
   Кованый: 'Iron-bound',
   Прежний: 'Original',
   Камера: 'Camera',
