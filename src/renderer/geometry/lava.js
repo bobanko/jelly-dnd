@@ -1,16 +1,16 @@
 import { box, mossAt } from '../mesh.js';
 import { LAVA_LIGHT_LIMIT } from '../layout.js';
 // A lava block is a stone basin sunk below its neighbours (see concepts/lava-tiles.png): the
-// melt runs right up to the masonry around it, which it lights orange from below, and only
-// open edges get a heavy rim of rough stones.
+// melt runs right up to the masonry around it, which it lights orange from below, and open
+// edges get a rim of the same masonry as an ordinary block.
 // The melt lies just below the tops of the stone around it.
 export const LAVA_DEPTH = 0.05;
-// Rim stones: thickness and how far down the basin's outer face they reach, so from outside
-// they read as a wall of heavy blocks rather than a lip. Their tops are level with ordinary
-// blocks, so the melt meets a little wall there too, like at any stone neighbour.
+// How far a rim reaches in from the cell edge. A rim is a full block-high slab flush with
+// the faces of ordinary blocks, so its courses and joints run on with theirs.
 export const CURB = 0.28;
-const RIM_DEPTH = 0.62,
-  BASIN_TOP = LAVA_DEPTH + 0.02;
+const BASIN_TOP = LAVA_DEPTH + 0.02,
+  // Ordinary blocks are 0.97 wide: their faces stand this far from the cell centre.
+  FACE = 0.485;
 // Each side of a lava cell:
 // 'wall'  a stone neighbour at the same height encloses it;
 // 'under' nothing beside it, but masonry right above that neighbour (a trench under the floor),
@@ -31,11 +31,10 @@ const CORNERS = [
   [1, 3],
 ];
 // How far from the cell centre the pool reaches on each side; under a rim it runs on a
-// little, so no seam opens at the foot of the stones.
+// little, so no seam opens at its foot.
 const reach = ({ kind }) => (kind === 'lava' ? 0.5 : kind === 'curb' ? 0.53 - CURB : 0.515);
-// Stable per-stone variation. Rim stones pass a four-number seed plus a key, so there is a
-// weight for each of five arguments: a missing one would turn the result into NaN.
-const JITTER_WEIGHTS = [12.9898, 78.233, 37.719, 4.581, 61.137];
+// Stable per-cell variation; the weights repeat, so any number of arguments stays finite.
+const JITTER_WEIGHTS = [12.9898, 78.233, 37.719, 4.581];
 const jitter = (...p) => {
   const v =
     Math.sin(p.reduce((sum, x, k) => sum + x * JITTER_WEIGHTS[k % JITTER_WEIGHTS.length], 0)) *
@@ -43,50 +42,46 @@ const jitter = (...p) => {
   return v - Math.floor(v);
 };
 
-// One rough rim stone against the cell edge on side (dx, dz): chunky and well rounded, its
-// top level with ordinary blocks, its tone varied.
-function rimStone(mesh, b, [dx, dz], along, length, seed) {
-  const r = (k) => jitter(...seed, k),
-    top = b.y,
-    bottom = b.y - RIM_DEPTH,
-    across = 0.5 - CURB * 0.5,
-    tone = 0.78 + r(1) * 0.3,
-    color = [0.25 * tone, 0.205 * tone, 0.17 * tone];
-  box(
-    mesh,
-    [b.x + (dx ? dx * across : along), (top + bottom) * 0.5, b.z + (dz ? dz * across : along)],
-    [dx ? CURB : length, top - bottom, dz ? CURB : length],
-    color,
-    0.06,
-    0,
-    4,
-    { detail: mossAt },
-  );
-}
-
 // Inner corners that need a stone: both neighbours carry on as lava but the diagonal cell is
-// open, so its rims would leave a gap there. Returns [dx, dz] per corner.
+// open, so the pool would show a gap there. Returns [dx, dz] per corner.
 export function lavaInnerCorners(sides, open) {
   return CORNERS.filter(([a, c]) => sides[a].kind === 'lava' && sides[c].kind === 'lava')
     .map(([a, c]) => [LAVA_SIDES[a][0], LAVA_SIDES[c][1]])
     .filter(([dx, dz]) => open(dx, dz));
 }
 
-// Stone basin, the fill beneath overhanging floor and the rims on open sides: masonry for
-// the stone pipeline.
-export function lavaBasin(mesh, b, sides, corners, color, shade) {
+// A crisp masonry box spanning [x0, x1] × [y0, y1] × [z0, z1] around the cell centre.
+function slab(mesh, b, [x0, x1], [y0, y1], [z0, z1], color, bevel, shade = null) {
   box(
     mesh,
-    [b.x, b.y - 0.5 - BASIN_TOP * 0.5, b.z],
-    [0.97, 1 - BASIN_TOP, 0.97],
+    [b.x + (x0 + x1) * 0.5, (y0 + y1) * 0.5, b.z + (z0 + z1) * 0.5],
+    [x1 - x0, y1 - y0, z1 - z0],
     color,
-    0.04,
+    bevel,
     0,
     2,
     { crisp: true, shade, detail: mossAt },
   );
+}
+
+// Stone basin, the fill beneath overhanging floor and the rims on open sides: masonry for
+// the stone pipeline.
+export function lavaBasin(mesh, b, sides, corners, color, shade) {
+  const curb = (k) => sides[k].kind === 'curb',
+    // The basin tucks its outer face into a rim, so the two never fight over one plane.
+    inset = (k) => (curb(k) ? CURB * 0.5 : 0);
+  slab(
+    mesh,
+    b,
+    [-FACE + inset(1), FACE - inset(0)],
+    [b.y - 1, b.y - BASIN_TOP],
+    [-FACE + inset(3), FACE - inset(2)],
+    color,
+    0.04,
+    shade,
+  );
   const bottom = b.y - BASIN_TOP - 0.3,
-    curb = (k) => sides[k].kind === 'curb';
+    inner = 0.5 - CURB;
   sides.forEach((side, k) => {
     const [dx, dz] = LAVA_SIDES[k];
     if (side.kind === 'under') {
@@ -105,27 +100,17 @@ export function lavaBasin(mesh, b, sides, corners, color, shade) {
       );
     }
     if (!curb(k)) return;
-    // Three stones per open side with uneven joints; where the next side is open too, the
-    // corner gets its own stone.
-    const [low, high] = k < 2 ? [3, 2] : [1, 0],
-      from = -0.5 + (curb(low) ? CURB : 0),
-      to = 0.5 - (curb(high) ? CURB : 0),
-      cuts = [jitter(b.x, b.z, k, 1), jitter(b.x, b.z, k, 2)].map(
-        (v, i) => (i + 1 + (v - 0.5) * 0.6) / 3,
-      );
-    [0, ...cuts, 1].reduce((a, c, i) => {
-      const start = from + (to - from) * a,
-        end = from + (to - from) * c;
-      rimStone(mesh, b, [dx, dz], (start + end) * 0.5, end - start - 0.022, [b.x, b.z, k, i]);
-      return c;
-    });
+    // A block-high rim along the open side. Rims across x run the full length; those across
+    // z stop at them, so no two outer faces share a corner.
+    const across = dx > 0 || dz > 0 ? [inner, FACE] : [-FACE, -inner],
+      along = dx ? [-FACE, FACE] : [-FACE + (curb(1) ? CURB : 0), FACE - (curb(0) ? CURB : 0)];
+    slab(mesh, b, dx ? across : along, [b.y - 1, b.y], dx ? along : across, color, 0.06, shade);
   });
-  const outer = CORNERS.filter(([a, c]) => curb(a) && curb(c)).map(([a, c]) => [
-    LAVA_SIDES[a][0],
-    LAVA_SIDES[c][1],
-  ]);
-  for (const [dx, dz] of [...outer, ...corners])
-    rimStone(mesh, b, [dx, 0], dz * (0.5 - CURB * 0.5), CURB - 0.022, [b.x, b.z, dx, dz]);
+  // Inner corner stones stand on the basin and fill the corner up to the top.
+  for (const [dx, dz] of corners) {
+    const span = (d) => (d > 0 ? [inner, FACE] : [-FACE, -inner]);
+    slab(mesh, b, span(dx), [b.y - BASIN_TOP, b.y], span(dz), color, 0.04);
+  }
 }
 
 // Molten surface (material 29), drawn in the decor buffer. Its vertex colour tells the shader
