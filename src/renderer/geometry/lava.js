@@ -33,10 +33,12 @@ const CORNERS = [
 // How far from the cell centre the pool reaches on each side; under a rim it runs on a
 // little, so no seam opens at the foot of the stones.
 const reach = ({ kind }) => (kind === 'lava' ? 0.5 : kind === 'curb' ? 0.53 - CURB : 0.515);
-// Stable per-stone variation.
+// Stable per-stone variation. Rim stones pass a four-number seed plus a key, so there is a
+// weight for each of five arguments: a missing one would turn the result into NaN.
+const JITTER_WEIGHTS = [12.9898, 78.233, 37.719, 4.581, 61.137];
 const jitter = (...p) => {
   const v =
-    Math.sin(p.reduce((sum, x, k) => sum + x * [12.9898, 78.233, 37.719, 4.581][k], 0)) *
+    Math.sin(p.reduce((sum, x, k) => sum + x * JITTER_WEIGHTS[k % JITTER_WEIGHTS.length], 0)) *
     43758.5453;
   return v - Math.floor(v);
 };
