@@ -86,8 +86,8 @@ test('rune conditions and labels', () => {
   assert.ok(runeConditionMet('<', 7, 6));
   assert.ok(!runeConditionMet('<', null, 0));
   assert.equal(runeLabel('=', 5, true), '5');
-  assert.equal(runeLabel('>', 5, true), 'Σ > 5');
-  assert.equal(runeLabel('=', 7), 'Σ = 7');
+  assert.equal(runeLabel('>', 5, true), '>5');
+  assert.equal(runeLabel('=', 7), 'Σ=7');
 });
 
 test('a cube jelly reports the die face on top as it is turned', () => {

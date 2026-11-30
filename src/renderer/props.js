@@ -36,6 +36,14 @@ import {
 } from './geometry/mechanisms.js';
 import { goalRune } from './geometry/runes.js';
 import {
+  runeTile,
+  sigilTile,
+  RUNE_IDLE,
+  RUNE_PARTIAL,
+  RUNE_ACTIVE,
+} from './geometry/rune-tiles.js';
+import { runeLabel } from '../world/runes.js';
+import {
   jellySkullGeometry,
   jellyBoneGeometry,
   JELLY_BONE_CENTER,
@@ -170,6 +178,25 @@ export const propsMethods = {
       pressureButton(mesh, [0, 0, 0], level.plates[i].color, i);
       append('pressureButton', i, mesh);
     }
+    // Number runes and their sigils: one piece per tile, lit each frame by its group's state.
+    (level.world.runeGroups || []).forEach((group, i) => {
+      const lone = group.runes.length === 1 && !group.sigil && group.value !== null;
+      group.runes.forEach((rune, k) => {
+        const mesh = [];
+        runeTile(
+          mesh,
+          [0, 0, 0],
+          group.color,
+          lone ? runeLabel(group.op, group.value, true) : null,
+        );
+        append('rune', i, mesh, { rune: k });
+      });
+      if (group.sigil) {
+        const mesh = [];
+        sigilTile(mesh, [0, 0, 0], group.color, runeLabel(group.op, group.value ?? 0));
+        append('sigil', i, mesh);
+      }
+    });
     for (let i = 0; i < level.world.lifts.length; i++) {
       // A metal-bound slab of the same masonry as the blocks: a bronze band round its top,
       // a bronze plate with up/down chevrons and corner studs. A lift bound to a trigger
@@ -261,6 +288,9 @@ export const propsMethods = {
       level.world.lifts.map((l) => l.plate || '').join('.'),
       level.world.pickups.length,
       (level.world.drones || []).map((d) => d.color).join('.'),
+      (level.world.runeGroups || [])
+        .map((g) => [g.color, g.runes.length, !!g.sigil, g.op, g.value].join(':'))
+        .join('.'),
     ].join(',');
     if (this.propGeometryKey !== key) {
       this.buildProps(level, players);
@@ -280,6 +310,7 @@ export const propsMethods = {
       this.platePress[i] =
         (this.platePress[i] || 0) + (target - (this.platePress[i] || 0)) * pressFade;
     });
+    const runeStates = (level.world.runeGroups || []).map((g) => level.world.runeState(g, players));
     const motionTime = level.world.featureTime || 0,
       beholderMotion = level.beholderMotion ?? !level.reducedMotion;
     if (this.beholderAnimation?.world !== level.world || motionTime < this.beholderAnimation.time)
@@ -385,7 +416,8 @@ export const propsMethods = {
         appearing = 0,
         matrix = null,
         stringPull = 0,
-        swing = 0;
+        swing = 0,
+        runeLight = null;
       if (piece.kind === 'jelly' || piece.kind === 'bubble') {
         const p = players[i];
         if (p.state === 'dead') continue;
@@ -503,6 +535,25 @@ export const propsMethods = {
           BUTTON_REST -
           this.platePress[i] * BUTTON_TRAVEL;
         z = p.z;
+      } else if (piece.kind === 'rune' || piece.kind === 'sigil') {
+        const group = level.world.runeGroups[i],
+          tile = piece.kind === 'rune' ? group.runes[piece.rune] : group.sigil,
+          state = runeStates[i];
+        x = tile.x;
+        y = tile.y ?? level.world.heightAt(tile.x, tile.z) ?? 0;
+        z = tile.z;
+        // The square tile turns by quarter turns so its number reads upright to the camera.
+        const [ux, uz] = Math.abs(rx) >= Math.abs(rz) ? [Math.sign(rx), 0] : [0, Math.sign(rz)],
+          [vx, vz] = ux ? [0, Math.sign(fz)] : [Math.sign(fx), 0];
+        matrix = [ux, 0, vx, 0, 1, 0, uz, 0, vz];
+        // The whole group lights up together; until then each occupied rune and the sigil
+        // show that it is in play.
+        runeLight =
+          state.state === 'active'
+            ? RUNE_ACTIVE
+            : (piece.kind === 'rune' ? state.faces[piece.rune] > 0 : state.state === 'partial')
+              ? RUNE_PARTIAL
+              : RUNE_IDLE;
       } else if (piece.kind === 'lift') {
         const lift = level.world.lifts[i];
         x = lift.x;
@@ -545,6 +596,11 @@ export const propsMethods = {
           : 0;
       instances[o + 18] = piece.kind === 'beholder' ? motionTime + x * 0.71 + z * 1.13 : 0;
       instances[o + 19] = piece.kind === 'beholder' ? (beholderMotion ? 2 : 1) : 0;
+      if (runeLight !== null) {
+        instances[o + 17] = runeLight;
+        instances[o + 18] = motionTime;
+        instances[o + 19] = -1;
+      }
       const draw = { first: piece.first, count: piece.count, instance };
       if (piece.kind === 'droneCrystal')
         this.crystalPieces.push({ kind: 'crystal', center: [x, y, z], ...draw });
