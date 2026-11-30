@@ -406,13 +406,18 @@ export const shared = `
  // Called once per body with constant arguments: a dynamically indexed local array would
  // spill to slow memory on some GPUs.
  struct BodyLight { scale:vec3f, add:vec3f, marks:vec3f };
- fn bodyLight(p:vec3f,up:f32,body:vec4f,slot:f32,acc:BodyLight)->BodyLight{
+ // own: the slot of the jelly being shaded (-1 for anything else): a jelly casts no
+ // coloured light on its own skin.
+ fn bodyLight(p:vec3f,up:f32,body:vec4f,slot:f32,own:f32,acc:BodyLight)->BodyLight{
   let delta=p.xz-body.xz;let d2=dot(delta,delta);
   // Beyond about 1.6 units every term below is negligible.
-  if(body.w<=0.||d2>2.6||p.y>=body.y-.2){return acc;}
+  if(body.w<=0.||d2>2.6||p.y>=body.y-.2||abs(slot-own)<.5){return acc;}
+  // The pool lights what lies below the body, fading out towards its middle rather than
+  // ending at a hard line across anything standing beside it.
+  let below=1.-smoothstep(body.y-.5,body.y-.2,p.y);
   let height=max(0.,body.y-.42-(body.w-4.));let radius=.28+height*.18;let tint=jellyTint(slot);var r=acc;
-  r.scale*=mix(vec3f(1.),tint*.6+vec3f(.2),exp(-d2/(radius*radius))*.36/(1.+height*2.));
-  r.add+=tint*exp(-d2/.34)*.22/(1.+height*3.);
+  r.scale*=mix(vec3f(1.),tint*.6+vec3f(.2),exp(-d2/(radius*radius))*.36/(1.+height*2.)*below);
+  r.add+=tint*exp(-d2/.34)*.22/(1.+height*3.)*below;
   if(up>.6&&abs(p.y-(body.w-4.))<.12){
    let q=abs(delta)-vec2f(.33);let outline=length(max(q,vec2f(0.)))+min(max(q.x,q.y),0.)-.09;
    r.marks+=tint*(exp(-pow(outline/.015,2.))*1.15+exp(-max(outline,0.)*22.)*smoothstep(-.025,0.,outline)*.3)*(1.-smoothstep(.3,.65,height));
@@ -453,7 +458,9 @@ export const shared = `
  @fragment fn floorKeyHiddenFS(o:KeyOut)->@location(0) vec4f{let c=floorKey(o);return vec4f(c.rgb,c.a*.4);}
  // Shared dungeon lighting: cool sky ambient and moonlit key with shadows, warm torches,
  // and each jelly's coloured transmission pool plus its glowing footprint outline (marks).
- fn dungeonLight(p:vec3f,n:vec3f,up:f32,occlusion:f32)->Lighting{
+ fn dungeonLight(p:vec3f,n:vec3f,up:f32,occlusion:f32)->Lighting{return dungeonLightOn(p,n,up,occlusion,-1.);}
+ // As dungeonLight, on the skin of the jelly in slot own.
+ fn dungeonLightOn(p:vec3f,n:vec3f,up:f32,occlusion:f32,own:f32)->Lighting{
   let l=normalize(scene.light.xyz-p);
   let ambient=mix(vec3f(.04,.034,.032),vec3f(.092,.11,.165),n.y*.5+.5);
   let sun=shadow(p,n);
@@ -483,9 +490,9 @@ export const shared = `
   }
   light+=vec3f(1.,.2,.025)*lavaLight*(.6+.4*occlusion);
   var bodies:BodyLight;bodies.scale=vec3f(1.);
-  bodies=bodyLight(p,up,scene.body0,scene.bodySlots[0].x,bodies);bodies=bodyLight(p,up,scene.body1,scene.bodySlots[0].y,bodies);
-  bodies=bodyLight(p,up,scene.body2,scene.bodySlots[0].z,bodies);bodies=bodyLight(p,up,scene.body3,scene.bodySlots[0].w,bodies);
-  bodies=bodyLight(p,up,scene.body4,scene.bodySlots[1].x,bodies);
+  bodies=bodyLight(p,up,scene.body0,scene.bodySlots[0].x,own,bodies);bodies=bodyLight(p,up,scene.body1,scene.bodySlots[0].y,own,bodies);
+  bodies=bodyLight(p,up,scene.body2,scene.bodySlots[0].z,own,bodies);bodies=bodyLight(p,up,scene.body3,scene.bodySlots[0].w,own,bodies);
+  bodies=bodyLight(p,up,scene.body4,scene.bodySlots[1].x,own,bodies);
   var r:Lighting;r.light=light*bodies.scale+bodies.add;r.marks=bodies.marks;r.sun=sun;return r;
  }
  fn orderedThreshold(pixel:vec2f)->f32{

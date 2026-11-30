@@ -157,8 +157,8 @@ export const skin = `
   let col=f32(index%5u);let row=f32(index/5u);
   return (vec2f(col,row)+clamp(cellUV,vec2f(.005),vec2f(.995)))/vec2f(5.,4.);
  }
- fn skinInlayShade(paint:vec3f,bowl:vec3f,rim:f32,world:vec3f,h:vec3f,ray:vec3f,marks:vec3f)->vec3f{
-  let lit=dungeonLight(world,bowl,bowl.y,1.);
+ fn skinInlayShade(paint:vec3f,bowl:vec3f,rim:f32,world:vec3f,h:vec3f,ray:vec3f,marks:vec3f,own:f32)->vec3f{
+  let lit=dungeonLightOn(world,bowl,bowl.y,1.,own);
   let refl=environment(reflect(ray,bowl));
   return paint*(.1+lit.light*.92)*rim+refl*.025+vec3f(1.,.88,.71)*pow(max(0.,dot(bowl,h)),68.)*.29+marks;
  }
@@ -205,7 +205,7 @@ export const skin = `
    let x=length(pip.yz);let aa=max(.02,fwidth(x)*.8);
    pipPaint=max(pip.x,1.-smoothstep(1.13-aa,1.13+aa,x));
    let rim=.60+.4*smoothstep(.005,.14,1.-x);
-   let pipColor=skinInlayShade(mix(vec3f(.03,.03,.04),o.color,.6),bn,rim,o.world,h,ray,vec3f(0.));
+   let pipColor=skinInlayShade(mix(vec3f(.03,.03,.04),o.color,.6),bn,rim,o.world,h,ray,vec3f(0.),o.material-2.);
    color=mix(color,pipColor,pipPaint*.96);
    let a=abs(o.local);let edge=.38-(a.x+a.y+a.z-max(a.x,max(a.y,a.z))-min(a.x,min(a.y,a.z)));
    let band=1.-smoothstep(.012,.052,edge);
@@ -231,7 +231,7 @@ export const skin = `
   }else if(mat>4.5){
    color=cmykPrismSkin(o,isCube);
   }else{
-   let lit=dungeonLight(o.world,n,n.y,1.);
+   let lit=dungeonLightOn(o.world,n,n.y,1.,o.material-2.);
    let refl=environment(normalize(reflect(ray,n)+o.local*.41));
    let grazing=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
    let glint=pow(max(0.,dot(n,h)),68.);
@@ -257,7 +257,7 @@ export const skin = `
     let x=length(pip.yz);let aa=max(.02,pipXDeriv*.8);
     let paintMask=max(pip.x,1.-smoothstep(1.13-aa,1.13+aa,x));
     let rim=.60+.4*smoothstep(.005,.14,1.-x);
-    let pipColor=skinInlayShade(o.color,pipBn,rim,o.world,normalize(l-ray),ray,marks);
+    let pipColor=skinInlayShade(o.color,pipBn,rim,o.world,normalize(l-ray),ray,marks,o.material-2.);
     color=mix(color,pipColor,paintMask);
    }
   }
@@ -282,7 +282,7 @@ export const skin = `
     let bowl=normalize(n-(grad.x*right+grad.y*up)*slope);
     let rim=.60+.4*smoothstep(.005,.22,depth);
     let paint=select(select(o.color,mix(vec3f(.03,.03,.04),o.color,.6),mat>4.5),vec3f(.94,.92,.82),mat<.5);
-    let pipColor=skinInlayShade(paint,bowl,rim,o.world,h,ray,marks);
+    let pipColor=skinInlayShade(paint,bowl,rim,o.world,h,ray,marks,o.material-2.);
     color=mix(color,pipColor,mask);
    }
   }
