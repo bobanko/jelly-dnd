@@ -3,13 +3,13 @@ import { LAVA_LIGHT_LIMIT } from '../layout.js';
 // A lava block is a stone basin sunk below its neighbours (see concepts/lava-tiles.png): the
 // melt runs right up to the masonry around it, which it lights orange from below, and only
 // open edges get a heavy rim of rough stones.
-export const LAVA_DEPTH = 0.22;
-// Rim stones: thickness, how far they stand above the cell top (so the melt meets a little
-// wall there too, like at any stone neighbour) and how far down the basin's outer face they
-// reach, so from outside they read as a wall of heavy blocks rather than a lip.
+// The melt lies just below the tops of the stone around it.
+export const LAVA_DEPTH = 0.05;
+// Rim stones: thickness and how far down the basin's outer face they reach, so from outside
+// they read as a wall of heavy blocks rather than a lip. Their tops are level with ordinary
+// blocks, so the melt meets a little wall there too, like at any stone neighbour.
 export const CURB = 0.28;
-const RIM_RISE = 0.11,
-  RIM_DEPTH = 0.62,
+const RIM_DEPTH = 0.62,
   BASIN_TOP = LAVA_DEPTH + 0.02;
 // Each side of a lava cell:
 // 'wall'  a stone neighbour at the same height encloses it;
@@ -45,7 +45,7 @@ const jitter = (...p) => {
 // top a little uneven, its tone varied.
 function rimStone(mesh, b, [dx, dz], along, length, seed) {
   const r = (k) => jitter(...seed, k),
-    top = b.y + RIM_RISE - r(2) * 0.04,
+    top = b.y - r(2) * 0.015,
     bottom = b.y - RIM_DEPTH,
     across = 0.5 - CURB * 0.5,
     tone = 0.78 + r(1) * 0.3,
