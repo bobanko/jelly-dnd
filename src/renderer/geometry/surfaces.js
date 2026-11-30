@@ -84,6 +84,24 @@ export function colliderLines(boxes) {
   }
   return new Float32Array(data);
 }
+// Collider edges (from colliderLines) with each vertex's distance along its edge appended:
+// seven floats per vertex, for dashed drawing.
+export function dashedLines(lines) {
+  const count = lines.length / 6,
+    out = new Float32Array(count * 7);
+  for (let v = 0; v < count; v += 2) {
+    const a = v * 6,
+      b = a + 6;
+    out.set(lines.subarray(a, b), v * 7);
+    out.set(lines.subarray(b, b + 6), v * 7 + 7);
+    out[v * 7 + 13] = Math.hypot(
+      lines[b] - lines[a],
+      lines[b + 1] - lines[a + 1],
+      lines[b + 2] - lines[a + 2],
+    );
+  }
+  return out;
+}
 // The jelly's skin: a 15×15 vertex grid per face, rounded onto the lattice's rest box.
 // radius: the rounded edges' radius. edgeSteps: grid intervals spent on each rounded band
 // (0 spaces the grid evenly); the rest stay on the flat face. The vertex count is fixed.

@@ -6,7 +6,7 @@ import * as Physics from '../src/world/physics.js';
 import * as Soft from '../src/world/soft-body.js';
 import { System } from '../src/world/soft-body.js';
 import { bridgePose } from '../src/world/level-features.js';
-import { colliderLines } from '../src/renderer/geometry/surfaces.js';
+import { colliderLines, dashedLines } from '../src/renderer/geometry/surfaces.js';
 function scene(positions = [[2, 2, 0]]) {
   const floor = new Set();
   for (let x = 0; x <= 9; x++) for (let z = 0; z <= 9; z++) floor.add(`${x},${z}`);
@@ -96,6 +96,17 @@ test('interactive debug overlay includes dynamic colliders, mounted props and tr
   const lines = colliderLines([crateBox]);
   assert.equal(lines.length, 12 * 2 * 6, 'twelve finite coloured edges');
   assert.ok(lines.every(Number.isFinite));
+  const dashed = dashedLines(lines);
+  assert.equal(dashed.length, 12 * 2 * 7, 'each vertex gains its distance along the edge');
+  for (let v = 0; v < 24; v += 2) {
+    assert.equal(dashed[v * 7 + 6], 0);
+    const [a, b] = [v * 6, v * 6 + 6];
+    assert.ok(
+      Math.abs(
+        dashed[v * 7 + 13] - Math.hypot(...[0, 1, 2].map((k) => lines[b + k] - lines[a + k])),
+      ) < 1e-6,
+    );
+  }
 });
 
 test('spikes support constant states and proportional custom cycles without changing legacy timing', () => {

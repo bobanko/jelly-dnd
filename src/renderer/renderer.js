@@ -23,7 +23,12 @@ import {
 import { dot, normalize, viewMatrix, cameraFrame } from './math.js';
 import { jellyScale, landingLayout } from './assembly.js';
 import { portalRing } from './geometry/mechanisms.js';
-import { colliderLines, customShapeBindings, surfaceBindings } from './geometry/surfaces.js';
+import {
+  colliderLines,
+  customShapeBindings,
+  dashedLines,
+  surfaceBindings,
+} from './geometry/surfaces.js';
 import { createNumeralAtlas } from '../demo/numeral-atlas.js';
 import { shared } from './shaders/shared.js';
 import { skin } from './shaders/skin.js';
@@ -589,37 +594,44 @@ class Renderer {
     const edgeData = new Uint32Array(this.soft.edges.flatMap((e) => [e.a, e.b]));
     this.edgeCount = edgeData.length;
     this.edgeBuffer = this.buffer(edgeData, GPUBufferUsage.STORAGE);
-    this.colliderPipeline = d.createRenderPipelineAsync({
-      layout: 'auto',
-      vertex: {
-        module: collider,
-        entryPoint: 'colliderVS',
-        buffers: [
-          {
-            arrayStride: 24,
-            attributes: [
-              { shaderLocation: 0, offset: 0, format: 'float32x3' },
-              { shaderLocation: 1, offset: 12, format: 'float32x3' },
-            ],
-          },
-        ],
-      },
-      fragment: {
-        module: collider,
-        entryPoint: 'colliderFS',
-        targets: [
-          {
-            format: 'rgba16float',
-            blend: {
-              color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
-              alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
+    // Collider edges test against the scene depth without writing it: the solid pass draws
+    // what is in view, the dashed pass what is hidden (object colliders only).
+    const colliderPipeline = (entryPoint, depthCompare) =>
+      d.createRenderPipelineAsync({
+        layout: 'auto',
+        vertex: {
+          module: collider,
+          entryPoint: 'colliderVS',
+          buffers: [
+            {
+              arrayStride: 28,
+              attributes: [
+                { shaderLocation: 0, offset: 0, format: 'float32x3' },
+                { shaderLocation: 1, offset: 12, format: 'float32x3' },
+                { shaderLocation: 2, offset: 24, format: 'float32' },
+              ],
             },
-          },
-        ],
-      },
-      primitive: { topology: 'line-list' },
-      multisample: { count: 4 },
-    });
+          ],
+        },
+        fragment: {
+          module: collider,
+          entryPoint,
+          targets: [
+            {
+              format: 'rgba16float',
+              blend: {
+                color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+                alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
+              },
+            },
+          ],
+        },
+        primitive: { topology: 'line-list' },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare },
+        multisample: { count: 4 },
+      });
+    this.colliderPipeline = colliderPipeline('colliderFS', 'less-equal');
+    this.colliderHiddenPipeline = colliderPipeline('colliderHiddenFS', 'greater');
     // Pipelines compile on background threads: a slow driver compiler no longer
     // stalls the GPU process that also presents the page and its loading spinner.
     const pending = Object.keys(this).filter((key) => this[key] instanceof Promise);
@@ -650,6 +662,10 @@ class Renderer {
     });
     this.colliderGroup = d.createBindGroup({
       layout: this.colliderPipeline.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer: this.uniform } }],
+    });
+    this.colliderHiddenGroup = d.createBindGroup({
+      layout: this.colliderHiddenPipeline.getBindGroupLayout(0),
       entries: [{ binding: 0, resource: { buffer: this.uniform } }],
     });
     this.colliderBuffer = d.createBuffer({
@@ -1501,23 +1517,31 @@ class Renderer {
       lattice.end();
     }
     if (this.colliders || this.objectColliders) {
-      // Level colliders are the masonry only; everything else is the object overlay.
+      // Level colliders are the masonry only; everything else is the object overlay. The
+      // masonry hides behind whatever stands in front of it; objects stay visible through
+      // the walls, dashed where hidden, so their depth still reads.
       const stone = (box) => STONE_COLLIDERS.has(box.kind),
         boxes = level.world.debugBoxes(),
-        lines = colliderLines([
-          ...(this.colliders ? boxes.filter(stone) : []),
-          ...(this.objectColliders
+        levelLines = colliderLines(this.colliders ? boxes.filter(stone) : []),
+        objectLines = colliderLines(
+          this.objectColliders
             ? [...boxes.filter((box) => !stone(box)), ...level.world.interactiveDebugBoxes()]
-            : []),
-        ]);
-      if (lines.byteLength > this.colliderBuffer.size) {
+            : [],
+        ),
+        levelCount = levelLines.length / 6,
+        objectCount = objectLines.length / 6,
+        lines = new Float32Array(levelLines.length + objectLines.length);
+      lines.set(levelLines);
+      lines.set(objectLines, levelLines.length);
+      const data = dashedLines(lines);
+      if (data.byteLength > this.colliderBuffer.size) {
         this.colliderBuffer.destroy();
         this.colliderBuffer = d.createBuffer({
-          size: Math.ceil(lines.byteLength / 65536) * 65536,
+          size: Math.ceil(data.byteLength / 65536) * 65536,
           usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
         });
       }
-      d.queue.writeBuffer(this.colliderBuffer, 0, lines);
+      d.queue.writeBuffer(this.colliderBuffer, 0, data);
       const debug = encoder.beginRenderPass({
         colorAttachments: [
           {
@@ -1527,11 +1551,21 @@ class Renderer {
             storeOp: 'store',
           },
         ],
+        depthStencilAttachment: {
+          view: this.depth.createView(),
+          depthLoadOp: 'load',
+          depthStoreOp: 'store',
+        },
       });
+      debug.setVertexBuffer(0, this.colliderBuffer);
+      if (objectCount) {
+        debug.setPipeline(this.colliderHiddenPipeline);
+        debug.setBindGroup(0, this.colliderHiddenGroup);
+        debug.draw(objectCount, 1, levelCount);
+      }
       debug.setPipeline(this.colliderPipeline);
       debug.setBindGroup(0, this.colliderGroup);
-      debug.setVertexBuffer(0, this.colliderBuffer);
-      debug.draw(lines.length / 6);
+      debug.draw(levelCount + objectCount);
       debug.end();
     }
     this.encodeBloom(encoder);
