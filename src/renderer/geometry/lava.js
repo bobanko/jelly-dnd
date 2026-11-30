@@ -42,10 +42,10 @@ const jitter = (...p) => {
 };
 
 // One rough rim stone against the cell edge on side (dx, dz): chunky and well rounded, its
-// top a little uneven, its tone varied.
+// top level with ordinary blocks, its tone varied.
 function rimStone(mesh, b, [dx, dz], along, length, seed) {
   const r = (k) => jitter(...seed, k),
-    top = b.y - r(2) * 0.015,
+    top = b.y,
     bottom = b.y - RIM_DEPTH,
     across = 0.5 - CURB * 0.5,
     tone = 0.78 + r(1) * 0.3,
