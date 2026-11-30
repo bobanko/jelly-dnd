@@ -1128,20 +1128,44 @@ class System {
       const player = players[event.player],
         body = soft?.get(player);
       if (this.reducedMotion || !body) return;
+      // Any of the six faces may be a side now (the jelly may have rolled): those standing
+      // upright that the camera can see. Each drop keeps, in rest space, its face's normal and
+      // the face's own up (world up laid onto the face) and across, so it always runs down.
       const r = body.r,
         [cx, cz] = event.toCamera,
+        toWorld = (v) =>
+          [0, 1, 2].map((i) => r[i * 3] * v[0] + r[i * 3 + 1] * v[1] + r[i * 3 + 2] * v[2]),
+        // World up in rest space.
+        worldUp = [r[3], r[4], r[5]],
         faces = [
           [1, 0, 0],
           [-1, 0, 0],
+          [0, 1, 0],
+          [0, -1, 0],
           [0, 0, 1],
           [0, 0, -1],
-        ].filter((n) => (r[0] * n[0] + r[2] * n[2]) * cx + (r[6] * n[0] + r[8] * n[2]) * cz > 0.15);
+        ].filter((n) => {
+          const w = toWorld(n);
+          return Math.abs(w[1]) < 0.5 && w[0] * cx + w[2] * cz > 0.15;
+        });
       if (!faces.length) return;
+      const face = faces[Math.floor(random() * faces.length)],
+        along = worldUp.reduce((sum, v, i) => sum + v * face[i], 0),
+        upRaw = worldUp.map((v, i) => v - face[i] * along),
+        upLength = Math.hypot(...upRaw) || 1,
+        up = upRaw.map((v) => v / upLength),
+        across = [
+          face[1] * up[2] - face[2] * up[1],
+          face[2] * up[0] - face[0] * up[2],
+          face[0] * up[1] - face[1] * up[0],
+        ];
       this.soft = soft;
       this.particles.push({
         kind: 'sweat',
         player: event.player,
-        face: faces[Math.floor(random() * faces.length)],
+        face,
+        up,
+        acrossAxis: across,
         across: (random() - 0.5) * 0.44,
         down: 0.2 + random() * 0.06,
         speed: 0.02 + random() * 0.03,
@@ -1297,14 +1321,15 @@ class System {
     // Off the bottom edge: fade out quickly.
     if (p.down < -0.3) p.age = Math.max(p.age, p.life * 0.82);
     const r = body.r,
-      [nx, , nz] = p.face,
-      local = [nx * 0.39 + nz * p.across, p.down, nz * 0.39 + nx * p.across],
+      local = [0, 1, 2].map(
+        (k) => p.face[k] * 0.39 + p.acrossAxis[k] * p.across + p.up[k] * p.down,
+      ),
       world = (v) =>
         [0, 1, 2].map((i) => r[i * 3] * v[0] + r[i * 3 + 1] * v[1] + r[i * 3 + 2] * v[2]);
     const offset = world(local);
     p.position = body.core.map((v, i) => v + offset[i]);
     // Across the face, up the face and out of it, for the drop's teardrop shape.
-    p.basis = [world([nz, 0, nx]), world([0, 1, 0]), world([nx, 0, nz])];
+    p.basis = [world(p.acrossAxis), world(p.up), world(p.face)];
   }
   step(dt, world, goals = [], players = []) {
     // Cap long background-tab gaps for stable presentation.

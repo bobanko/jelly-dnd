@@ -767,6 +767,21 @@ test('a sweat drop runs down a jelly face that faces the camera', () => {
   const reduced = new System({ reducedMotion: true });
   reduced.burst({ type: 'sweat', player: 0, toCamera: [1, 0] }, [jelly], lattice);
   assert.equal(reduced.particles.length, 0);
+  // Rolled a quarter turn about z (rest +y now points to world -x), the drops still sit on
+  // the face towards the camera and run down in the world, not along the rest y axis.
+  const rolled = { state: 'alive' },
+    tipped = { r: [0, -1, 0, 1, 0, 0, 0, 0, 1], core: [2, 0.42, 3] },
+    sideways = new System();
+  for (let n = 0; n < 8; n++)
+    sideways.burst({ type: 'sweat', player: 0, toCamera: [1, 0] }, [rolled], { get: () => tipped });
+  sideways.step(0.05, world, [], [rolled]);
+  const runs = sideways.particles.filter((p) => p.kind === 'sweat');
+  assert.equal(runs.length, 8);
+  assert.ok(runs.every((p) => Math.abs(p.position[0] - 2.39) < 1e-9));
+  const start = runs.map((p) => [...p.position]);
+  sideways.step(0.3, world, [], [rolled]);
+  assert.ok(runs.every((p, i) => p.position[1] < start[i][1] - 0.01));
+  assert.ok(runs.every((p, i) => Math.abs(p.position[0] - start[i][0]) < 1e-9));
 });
 
 test('energy blocks, spectral bridges and moving bound lifts shed runes, without step rings', () => {
