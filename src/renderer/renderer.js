@@ -299,7 +299,7 @@ class Renderer {
     this.customCubeSkinPipeline = pipeline('softVS', 'customSkinFS');
     this.customShapeSkinPipeline = pipeline('softCustomVS', 'customSkinFS');
     this.back = pipeline('softVS', 'backFS', 'front', 1, 'greater');
-    this.customBackPipeline = pipeline('softCustomVS', 'backFS', 'front', 1, 'greater');
+    this.customBackPipeline = pipeline('softCustomVS', 'customBackFS', 'front', 1, 'greater');
     // Only where the jelly is behind something already drawn; never writes depth.
     const overlay = {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },

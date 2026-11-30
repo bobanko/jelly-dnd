@@ -78,10 +78,11 @@ export const skin = `
  }
  @fragment fn chunkTintFS(o:Out)->@location(0) vec4f{return vec4f(chunkGel(o).transmission,1.);}
  @fragment fn chunkGlowFS(o:Out)->@location(0) vec4f{return vec4f(chunkGel(o).glow,0.);}
- @fragment fn backFS(o:Out)->@location(0) vec4f{
-  let far=select(0.,inlay(o.local),scene.bodySlots[1].z<.5);
-  return vec4f(o.world,1.+far);
- }
+ // The far side of a cube jelly, with its pips' backs for the front to show through. Cube
+ // lattices always come through softVS; the first player's other shapes take customBackFS,
+ // so this must not ask the scene which shape that player has: every cube needs its pips.
+ @fragment fn backFS(o:Out)->@location(0) vec4f{return vec4f(o.world,1.+inlay(o.local));}
+ @fragment fn customBackFS(o:Out)->@location(0) vec4f{return vec4f(o.world,1.);}
  fn jellySkin(o:Out,allowPips:bool,allowBevel:bool)->vec3f{
   let n=normalize(o.normal);let ray=select(normalize(vec3f(scene.vp[0].z,scene.vp[1].z,scene.vp[2].z)),normalize(o.world-scene.eye.xyz),scene.eye.w>.5);let uv=o.clip.xy/scene.options.xy;
   let back=textureSampleLevel(backFaces,linearSampler,uv,0.);var thick=max(.03,length(back.xyz-o.world));
