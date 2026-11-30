@@ -158,7 +158,17 @@ function boxes(
           y + (key === 'archers' ? 1.2 : p.large ? 0.98 : 0.84),
         );
       }
-  for (const key of ['goals', 'plates', 'bridges', 'lifts', 'portals', 'conveyors', 'pickups'])
+  for (const key of [
+    'goals',
+    'plates',
+    'runes',
+    'sigils',
+    'bridges',
+    'lifts',
+    'portals',
+    'conveyors',
+    'pickups',
+  ])
     for (const [pickIndex, p] of map[key].entries())
       if (p) {
         const y = p.y ?? p.base ?? heights.get(`${p.x},${p.z}`) ?? 0;
@@ -167,7 +177,14 @@ function boxes(
           key,
           key === 'pickups' ? 0.28 : key === 'plates' ? 0.35 : 0.46,
           y,
-          y + (key === 'pickups' ? 0.35 : key === 'plates' ? 0.065 : 0.12),
+          y +
+            (key === 'pickups'
+              ? 0.35
+              : key === 'plates'
+                ? 0.065
+                : key === 'runes' || key === 'sigils'
+                  ? 0.04
+                  : 0.12),
         );
       }
   for (const [index, p] of map.spikes.entries()) {

@@ -1,6 +1,7 @@
 import { grateCorners } from './world/grates.js';
 import JellyLevels from './world/levels.js';
 import { i18n as JellyI18n } from './i18n/i18n.js';
+import { runeLabel } from './world/runes.js';
 import * as JellyGPU from './renderer/index.js';
 import * as JellySoftBody from './world/soft-body.js';
 import * as JellyPhysics from './world/physics.js';
@@ -60,6 +61,8 @@ const groups = [
     'Механизмы',
     [
       ['plate', '⊙', 'Кнопка', '#ef5346'],
+      ['rune', '◇', 'Руна', '#bb70ef'],
+      ['sigil', 'Σ', 'Индикатор рун', '#bb70ef'],
       ['bridge', '≋', 'Мост', '#cba778'],
       ['lift', '↥', 'Лифт', '#cba778'],
       ['conveyor', '»', 'Конвейер', '#d8bb72'],
@@ -149,6 +152,8 @@ const labels = {
   spawns: 'Спавн',
   goals: 'Финиш',
   plates: 'Кнопка',
+  runes: 'Руна',
+  sigils: 'Индикатор рун',
   bridges: 'Мост',
   lifts: 'Лифт',
   conveyors: 'Конвейер',
@@ -219,6 +224,9 @@ const iconDrawings = {
     '<path d="M11 27h10v4H11Z" fill="#7d6a58"/><path d="M15 20h2v8h-2Z" fill="#a58a63"/><path d="M9 15h14l-3 6h-8Z" fill="#c6a575" stroke="#6d5433"/><path d="M16 2c5 5 6 9 3.5 12h-7C10 11 11 7 16 2Z" fill="#ff9a2e"/><path d="M16 7c2.5 3 3 5 1.5 7h-3c-1.5-2-1-4 1.5-7Z" fill="#ffe08a"/>',
   plate:
     '<path d="m16 12 14 7-14 7-14-7Z" fill="#8b9290" fill-opacity=".35" stroke="#a7b0ad" stroke-width="1.2"/><path d="M2 19v4l14 7 14-7v-4" fill="none" stroke="#a7b0ad" stroke-opacity=".6" stroke-width="1.2"/><ellipse cx="16" cy="19.5" rx="7.5" ry="3.8" fill="#3a2e2c"/><ellipse cx="16" cy="17.5" rx="6.5" ry="3.2" fill="currentColor" stroke="#fff" stroke-opacity=".35"/>',
+  rune: '<path d="m16 12 14 7-14 7-14-7Z" fill="#3a3436" stroke="#a7b0ad" stroke-width="1.2"/><path d="m16 14.5 9 4.5-9 4.5-9-4.5Z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m16 17 4 2-4 2-4-2Z" fill="currentColor"/>',
+  sigil:
+    '<path d="m16 12 14 7-14 7-14-7Z" fill="#3a3436" stroke="#a7b0ad" stroke-width="1.2"/><path d="M20 4h-8l4 5-4 5h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="m16 16.5 5 2.5-5 2.5-5-2.5Z" fill="none" stroke="currentColor" stroke-width="1.4"/>',
   bridge:
     '<path d="M1 13h7v17H1ZM24 13h7v17h-7Z" fill="#8b9290" fill-opacity=".55" stroke="#a7b0ad" stroke-width="1.2"/><path d="M8 14h16v5H8Z" fill="currentColor" stroke="#6d5433" stroke-width="1.2"/><path d="M12 14v5m4-5v5m4-5v5" stroke="#6d5433" stroke-width="1.2"/>',
   lift: '<path d="M16 2 11 8h10ZM16 32l-5-6h10Z" fill="currentColor"/><path d="M16 9v4m0 8v4" stroke="currentColor" stroke-dasharray="2 2"/><path d="m16 12 13 5-13 5-13-5Z" fill="currentColor" fill-opacity=".45" stroke="currentColor" stroke-width="1.4"/><path d="M3 17v2l13 5 13-5v-2" fill="none" stroke="currentColor" stroke-opacity=".6"/>',
@@ -601,6 +609,8 @@ function objectTool(key, index, p) {
     drones: 'drone',
     beholders: 'beholder',
     plates: 'plate',
+    runes: 'rune',
+    sigils: 'sigil',
     bridges: 'bridge',
     lifts: 'lift',
     conveyors: 'conveyor',
@@ -621,6 +631,8 @@ function cellObjects(x, z, y) {
     'spawns',
     'goals',
     'plates',
+    'runes',
+    'sigils',
     'bridges',
     'lifts',
     'conveyors',
@@ -861,6 +873,62 @@ function cardAction(kind, label) {
   button.setAttribute('aria-label', label);
   button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${cardActionIcons[kind]}"/></svg>`;
   return button;
+}
+const runeOps = [
+  ['=', '=', 'Сумма равна числу'],
+  ['>', '>', 'Сумма больше числа'],
+  ['<', '<', 'Сумма меньше числа'],
+];
+// Rune and sigil cards: the group colour, then the condition where it lives (the sigil, or a
+// lone rune), and how the group stands.
+function runeProperties(card, key, index, p, set) {
+  colorRadios(
+    card,
+    'Группа',
+    p.color,
+    Object.entries(plateGroupNames).map(([v, name]) => [v, name, triggerColors[v]]),
+    (v) => set('color', v),
+  );
+  const group = L.runeGroups(model.map).find((g) => g.color === p.color),
+    count = group?.runes.length ?? 0,
+    owns = key === 'sigils' || (count === 1 && !group?.sigil);
+  if (owns) {
+    directionRadios(
+      card,
+      'Условие суммы граней',
+      p.op || '=',
+      'rune-op-' + card.dataset.object,
+      (v) =>
+        edit((map) => {
+          map[key][index].op = v;
+          map[key][index].value ??= 6;
+        }),
+      runeOps,
+    );
+    field(card, 'Число', p.value ?? 6, { min: 1, max: 24 }, (v) =>
+      edit((map) => {
+        map[key][index].value = Math.max(1, Math.min(24, Math.round(v) || 1));
+        map[key][index].op ??= '=';
+      }),
+    );
+  }
+  const links = [
+    ...model.map.bridges,
+    ...model.map.spikes,
+    ...model.map.lifts,
+    ...model.map.drones.filter((d) => d.beamMode?.startsWith('trigger-')),
+  ].filter((b) => b.plate && plateGroup(b.plate) === p.color).length;
+  card.append(
+    element(
+      'p',
+      `Рун в группе: ${count} · ${group?.value != null ? runeLabel(group.op, group.value, count === 1 && !group.sigil) : 'условие не задано'} · механизмов: ${links}. ${
+        owns
+          ? 'Кубики-желейки встают на все руны группы; когда сумма верхних граней выполняет условие, группа срабатывает как кнопка.'
+          : 'Условие группы задаёт индикатор её цвета.'
+      }`,
+      'empty-state',
+    ),
+  );
 }
 function renderProperties() {
   const root = $('properties');
@@ -1179,6 +1247,7 @@ function renderProperties() {
         ),
       );
     }
+    if (key === 'runes' || key === 'sigils') runeProperties(card, key, index, p, set);
     if (key === 'bridges') {
       colorRadios(
         card,

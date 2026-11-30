@@ -1,7 +1,7 @@
 import { grateKey } from '../world/grates.js';
 import * as levelFormat from '../world/levels.js';
 
-const surface = ['plates', 'bridges', 'lifts', 'spikes', 'portals', 'conveyors'],
+const surface = ['plates', 'runes', 'sigils', 'bridges', 'lifts', 'spikes', 'portals', 'conveyors'],
   props = ['crates', 'archers', 'pickups'];
 export class Model {
   constructor(map) {
@@ -52,6 +52,26 @@ export class Model {
     return this.change(() => {
       this.map = next;
     });
+  }
+  // A new rune joins its colour's group; the first rune of a colour, with no sigil yet, gets
+  // its own number so it works alone. A sigil starts at Σ = 7.
+  runeDefaults(key, existing, options = {}) {
+    const color = options.color || existing?.color || 'violet',
+      id = existing?.id || this.id(key === 'runes' ? 'rune' : 'sigil');
+    if (key === 'sigils')
+      return { id, color, op: existing?.op || '=', value: existing?.value ?? 7 };
+    const lone =
+      !this.map.runes.some((r) => r.color === color && r !== existing) &&
+      !this.map.sigils.some((s) => s.color === color);
+    return {
+      id,
+      color,
+      ...(existing?.value !== undefined
+        ? { op: existing.op || '=', value: existing.value }
+        : lone
+          ? { op: '=', value: 6 }
+          : {}),
+    };
   }
   id(prefix) {
     const used = new Set(
@@ -190,6 +210,8 @@ export class Model {
         ? 'portals'
         : {
             plate: 'plates',
+            rune: 'runes',
+            sigil: 'sigils',
             bridge: 'bridges',
             lift: 'lifts',
             spikes: 'spikes',
@@ -252,6 +274,8 @@ export class Model {
         id: existing?.id || this.id('plate'),
         color: options.color || existing?.color || 'red',
       });
+    if (key === 'runes' || key === 'sigils')
+      Object.assign(p, this.runeDefaults(key, existing, options));
     if (key === 'bridges')
       Object.assign(p, {
         plate:
@@ -346,6 +370,8 @@ export class Model {
         : {
             wall: 'walls',
             plate: 'plates',
+            rune: 'runes',
+            sigil: 'sigils',
             bridge: 'bridges',
             lift: 'lifts',
             spikes: 'spikes',
@@ -388,6 +414,8 @@ export class Model {
     const p = { x, z };
     if (key === 'walls') Object.assign(p, { half: 0.5, base: floor.height, height: 1.4 });
     if (key === 'plates') Object.assign(p, { id: this.id('plate'), color: options.color || 'red' });
+    if (key === 'runes' || key === 'sigils')
+      Object.assign(p, this.runeDefaults(key, null, options));
     if (key === 'bridges')
       Object.assign(p, {
         plate: options.plate || this.map.plates[0]?.id || this.map.beholders[0]?.id || '',
