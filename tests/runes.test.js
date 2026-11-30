@@ -184,3 +184,13 @@ test('a tumble reports when it sets the body down, once', () => {
     walked.push(...(walk.world.step(walk.players, [{ x: 1, z: 0 }]) || []));
   assert.ok(!walked.some((e) => e.type === 'tumble'));
 });
+
+test('a tumble over the edge of the void lands on nothing and makes no landing', () => {
+  const { world, players } = rollLevel(true, [{ x: 6, z: 1 }]),
+    events = [];
+  for (let k = 0; k < 40; k++)
+    events.push(...(world.step(players, k < 20 ? [{ x: 1, z: 0, roll: true }] : []) || []));
+  assert.ok(players[0].x > 6.5, `${players[0].x}`);
+  assert.ok(events.some((e) => e.type === 'fall'));
+  assert.ok(!events.some((e) => e.type === 'tumble'));
+});

@@ -1579,6 +1579,20 @@ class System {
       for (let k = 0; k < 3; k++) b.old[n][k] = b.positions[n][k];
     return true;
   }
+  // Whether a body just set down by a tumble rests on a floor right under it.
+  tumbleLanded(world, p, b) {
+    let x = 0,
+      z = 0,
+      bottom = Infinity;
+    for (let n = 0; n < b.nodeCount; n++) {
+      const q = b.positions[n];
+      x += q[0] / b.nodeCount;
+      z += q[2] / b.nodeCount;
+      bottom = Math.min(bottom, q[1]);
+    }
+    const ground = world.heightAt(x, z, bottom + 0.2, p);
+    return ground !== null && bottom - ground < 0.15;
+  }
   // The highest roof among other bodies whose footprint takes in `spot`, up to `ceiling`, or
   // `floor` when none rises above it.
   topBelow(p, spot, ceiling, players, floor) {
@@ -1887,9 +1901,11 @@ class System {
         this.advanceTip(p, b, dt);
         return;
       }
-      // A finished tumble lands the body on its next face, which sounds like a landing.
+      // A finished tumble lands the body on its next face, which sounds like a landing; one
+      // that carries it over the edge of the void lands on nothing and falls instead.
       if (b.tumble || this.wantsTumble(world, p, b, input, magnitude, supports[i] >= 0, players)) {
-        if (this.advanceTumble(b, dt)) events.push({ type: 'tumble', player: i });
+        if (this.advanceTumble(b, dt) && this.tumbleLanded(world, p, b))
+          events.push({ type: 'tumble', player: i });
         return;
       }
       // Drive relative to the supporting body. Its displacement is added once below,
