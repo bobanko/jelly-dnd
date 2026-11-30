@@ -106,141 +106,56 @@
         class="developer-settings-title"
         data-t="developerSettings"
       ></h2>
-      <div class="dev-links">
-        <a class="editor-link" href="jelly-edges.html">Рёбра желе</a
-        ><a class="editor-link" href="sounds.html">Галерея звуков</a
-        ><a class="editor-link" href="jelly-skins.html">Скины желе</a>
-      </div>
-      <label
-        >Мягкость<input id="softness" type="range" min="0" max="1" step=".05" value=".5" /></label
-      ><label
-        >Затухание<input id="decay" type="range" min="0" max="1" step=".05" value=".5" /></label
-      ><label class="mesh-toggle"><input id="mesh" type="checkbox" /> Показать решётку</label
-      ><label class="mesh-toggle"><input id="colliders" type="checkbox" /> Коллайдеры уровня</label
-      ><label class="mesh-toggle"
-        ><input id="object-colliders" type="checkbox" /> Коллайдеры объектов</label
-      >
-      <label class="mesh-toggle"
-        ><input id="restart-assembly" type="checkbox" /> Формирование при рестарте</label
-      >
-      <label id="net-ping-row" for="net-ping" hidden
-        >Пинг сети (тест)<input id="net-ping" type="range" min="0" max="400" step="10" value="0" />
-        <output id="net-ping-value" for="net-ping">0 мс</output></label
-      >
-      <label class="mesh-toggle"
-        ><input id="film-grain" type="checkbox" checked /> Зернистость</label
-      >
-      <label for="grain-strength"
-        >Сила грейна<input
-          id="grain-strength"
-          type="range"
-          min="0"
-          max="300"
-          step="1"
-          value="100"
-        /><output id="grain-strength-value" for="grain-strength">100%</output></label
-      >
-      <label for="grain-size"
-        >Размер грейна<input
-          id="grain-size"
-          type="range"
-          min="50"
-          max="400"
-          step="5"
-          value="100"
-        /><output id="grain-size-value" for="grain-size">100%</output></label
-      >
-      <label class="mesh-toggle"
-        ><input id="ambient-dust" type="checkbox" checked /> Пыль в воздухе</label
-      >
-      <label for="dust-density"
-        >Количество пыли<input
-          id="dust-density"
-          type="range"
-          min="0"
-          max="300"
-          step="1"
-          value="100"
-        /><output id="dust-density-value" for="dust-density">100%</output></label
-      >
-      <label for="dust-speed"
-        >Скорость пыли<input
-          id="dust-speed"
-          type="range"
-          min="0"
-          max="400"
-          step="5"
-          value="100"
-        /><output id="dust-speed-value" for="dust-speed">100%</output></label
-      >
-      <label class="mesh-toggle"
-        ><input id="level-pillars" type="checkbox" checked /> Колонны под уровнем</label
-      >
-      <div
-        id="see-through"
-        class="projection-options depth-glow-options"
-        role="radiogroup"
-        aria-label="Желейка за стеной"
-      >
-        <label
-          ><input type="radio" name="see-through" value="halo" checked /><span>Ареол</span></label
-        ><label
-          ><input type="radio" name="see-through" value="silhouette" /><span>Силуэт</span></label
-        ><label><input type="radio" name="see-through" value="outline" /><span>Контур</span></label
-        ><label><input type="radio" name="see-through" value="off" /><span>Нет</span></label>
-      </div>
-      <div
-        id="control-hints"
-        class="projection-options depth-glow-options"
-        role="radiogroup"
-        aria-label="Подсказки управления"
-      >
-        <label
-          ><input type="radio" name="control-hints" value="overlay" checked /><span
-            >Над желе</span
-          ></label
-        ><label
-          ><input type="radio" name="control-hints" value="floor" /><span>На полу</span></label
-        >
-      </div>
-      <label class="mesh-toggle"
-        ><input id="depth-glow" type="checkbox" checked /> Свет из глубины</label
-      >
-      <div
-        id="depth-glow-color"
-        class="projection-options depth-glow-options"
-        role="radiogroup"
-        aria-label="Цвет света из глубины"
-      >
-        <label
-          ><input type="radio" name="depth-glow-color" value="warm" checked /><span
-            >Тёплый</span
-          ></label
-        ><label
-          ><input type="radio" name="depth-glow-color" value="cold" /><span>Холодный</span></label
-        ><label
-          ><input type="radio" name="depth-glow-color" value="arcane" /><span
-            >Магический</span
+      <fieldset class="dev-group">
+        <legend>Желе</legend>
+        <label for="softness"
+          >Мягкость<input id="softness" type="range" min="0" max="1" step=".05" value=".5" /><output
+            id="softness-value"
+            for="softness"
+            >0.50</output
           ></label
         >
-      </div>
-      <label for="depth-glow-strength"
-        >Сила света из глубины<input
-          id="depth-glow-strength"
-          type="range"
-          min="0"
-          max="300"
-          step="5"
-          value="100"
-        /><output id="depth-glow-strength-value" for="depth-glow-strength">100%</output></label
-      >
-      <fieldset class="camera-settings skin-settings">
+        <label for="decay"
+          >Затухание<input id="decay" type="range" min="0" max="1" step=".05" value=".5" /><output
+            id="decay-value"
+            for="decay"
+            >0.50</output
+          ></label
+        >
+        <label id="net-ping-row" for="net-ping" hidden
+          >Пинг сети (тест)<input
+            id="net-ping"
+            type="range"
+            min="0"
+            max="400"
+            step="10"
+            value="0"
+          />
+          <output id="net-ping-value" for="net-ping">0 мс</output></label
+        >
+        <span class="dev-caption" id="roll-mode-title">Перекат (тест)</span>
+        <div
+          id="roll-mode"
+          class="projection-options"
+          role="radiogroup"
+          aria-labelledby="roll-mode-title"
+        >
+          <label
+            ><input type="radio" name="roll-mode" value="off" checked /><span>Выкл.</span></label
+          >
+          <label><input type="radio" name="roll-mode" value="step" /><span>Каждый шаг</span></label>
+          <label><input type="radio" name="roll-mode" value="key" /><span>Shift</span></label>
+          <label><input type="radio" name="roll-mode" value="edge" /><span>С уступа</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="dev-group">
         <legend>Скин игрока 1</legend>
+        <span class="dev-caption" id="player1-skin-material-title">Материал</span>
         <div
           id="player1-skin-material"
           class="projection-options"
           role="radiogroup"
-          aria-label="Материал игрока 1"
+          aria-labelledby="player1-skin-material-title"
         >
           <label
             ><input type="radio" name="player1-skin-material" value="jelly" checked /><span
@@ -273,11 +188,12 @@
             ></label
           >
         </div>
+        <span class="dev-caption" id="player1-skin-shape-title">Форма</span>
         <div
           id="player1-skin-shape"
           class="projection-options"
           role="radiogroup"
-          aria-label="Форма игрока 1"
+          aria-labelledby="player1-skin-shape-title"
         >
           <label
             ><input type="radio" name="player1-skin-shape" value="cube" checked /><span
@@ -299,30 +215,188 @@
           >
         </div>
       </fieldset>
-      <fieldset class="camera-settings">
-        <legend>Перекат (тест)</legend>
+      <fieldset class="dev-group">
+        <legend>Отладка</legend>
+        <label class="mesh-toggle"><input id="mesh" type="checkbox" /> Решётка желе</label>
+        <label class="mesh-toggle"
+          ><input id="colliders" type="checkbox" /> Коллайдеры уровня</label
+        >
+        <label class="mesh-toggle"
+          ><input id="object-colliders" type="checkbox" /> Коллайдеры объектов</label
+        >
+        <label class="mesh-toggle"
+          ><input id="restart-assembly" type="checkbox" /> Формирование при рестарте</label
+        >
+      </fieldset>
+      <fieldset class="dev-group">
+        <legend>Атмосфера</legend>
+        <div class="dev-subgroup">
+          <div class="dev-toggle-row">
+            <label class="mesh-toggle"
+              ><input id="film-grain" type="checkbox" checked /> Зернистость</label
+            ><button
+              id="grain-reset"
+              class="dev-reset"
+              type="button"
+              title="По умолчанию"
+              aria-label="Сбросить зернистость"
+            >
+              ↺
+            </button>
+          </div>
+          <label for="grain-strength"
+            >Сила<input
+              id="grain-strength"
+              type="range"
+              min="0"
+              max="300"
+              step="1"
+              value="100"
+            /><output id="grain-strength-value" for="grain-strength">100%</output></label
+          >
+          <label for="grain-size"
+            >Размер<input
+              id="grain-size"
+              type="range"
+              min="50"
+              max="400"
+              step="5"
+              value="100"
+            /><output id="grain-size-value" for="grain-size">100%</output></label
+          >
+        </div>
+        <div class="dev-subgroup">
+          <div class="dev-toggle-row">
+            <label class="mesh-toggle"
+              ><input id="ambient-dust" type="checkbox" checked /> Пыль в воздухе</label
+            ><button
+              id="dust-reset"
+              class="dev-reset"
+              type="button"
+              title="По умолчанию"
+              aria-label="Сбросить пыль"
+            >
+              ↺
+            </button>
+          </div>
+          <label for="dust-density"
+            >Количество<input
+              id="dust-density"
+              type="range"
+              min="0"
+              max="300"
+              step="1"
+              value="100"
+            /><output id="dust-density-value" for="dust-density">100%</output></label
+          >
+          <label for="dust-speed"
+            >Скорость<input
+              id="dust-speed"
+              type="range"
+              min="0"
+              max="400"
+              step="5"
+              value="100"
+            /><output id="dust-speed-value" for="dust-speed">100%</output></label
+          >
+        </div>
+        <div class="dev-subgroup">
+          <div class="dev-toggle-row">
+            <label class="mesh-toggle"
+              ><input id="depth-glow" type="checkbox" checked /> Свет из глубины</label
+            ><button
+              id="depth-glow-reset"
+              class="dev-reset"
+              type="button"
+              title="По умолчанию"
+              aria-label="Сбросить свет из глубины"
+            >
+              ↺
+            </button>
+          </div>
+          <div
+            id="depth-glow-color"
+            class="projection-options"
+            role="radiogroup"
+            aria-label="Цвет света из глубины"
+          >
+            <label
+              ><input type="radio" name="depth-glow-color" value="warm" checked /><span
+                >Тёплый</span
+              ></label
+            >
+            <label
+              ><input type="radio" name="depth-glow-color" value="cold" /><span
+                >Холодный</span
+              ></label
+            >
+            <label
+              ><input type="radio" name="depth-glow-color" value="arcane" /><span
+                >Магический</span
+              ></label
+            >
+          </div>
+          <label for="depth-glow-strength"
+            >Сила<input
+              id="depth-glow-strength"
+              type="range"
+              min="0"
+              max="300"
+              step="5"
+              value="100"
+            /><output id="depth-glow-strength-value" for="depth-glow-strength">100%</output></label
+          >
+        </div>
+        <label class="mesh-toggle"
+          ><input id="level-pillars" type="checkbox" checked /> Колонны под уровнем</label
+        >
+      </fieldset>
+      <fieldset class="dev-group">
+        <legend>Интерфейс</legend>
+        <span class="dev-caption" id="see-through-title">Желейка за стеной</span>
         <div
-          id="roll-mode"
+          id="see-through"
           class="projection-options"
           role="radiogroup"
-          aria-label="Перекат (тест)"
+          aria-labelledby="see-through-title"
         >
           <label
-            ><input type="radio" name="roll-mode" value="off" checked /><span>Выкл.</span></label
+            ><input type="radio" name="see-through" value="halo" checked /><span>Ареол</span></label
           >
-          <label><input type="radio" name="roll-mode" value="step" /><span>Каждый шаг</span></label>
-          <label><input type="radio" name="roll-mode" value="key" /><span>Shift</span></label>
-          <label><input type="radio" name="roll-mode" value="edge" /><span>С уступа</span></label>
+          <label
+            ><input type="radio" name="see-through" value="silhouette" /><span>Силуэт</span></label
+          >
+          <label
+            ><input type="radio" name="see-through" value="outline" /><span>Контур</span></label
+          >
+          <label><input type="radio" name="see-through" value="off" /><span>Нет</span></label>
+        </div>
+        <span class="dev-caption" id="control-hints-title">Подсказки управления</span>
+        <div
+          id="control-hints"
+          class="projection-options"
+          role="radiogroup"
+          aria-labelledby="control-hints-title"
+        >
+          <label
+            ><input type="radio" name="control-hints" value="overlay" checked /><span
+              >Над желе</span
+            ></label
+          >
+          <label
+            ><input type="radio" name="control-hints" value="floor" /><span>На полу</span></label
+          >
         </div>
       </fieldset>
-      <fieldset class="camera-settings">
+      <fieldset class="dev-group" id="camera-settings">
         <legend>Камера</legend>
         <div id="camera-mode" class="projection-options" role="radiogroup" aria-label="Проекция">
           <label
             ><input type="radio" name="game-camera-projection" value="ortho" /><span
               >Изометрическая</span
             ></label
-          ><label
+          >
+          <label
             ><input type="radio" name="game-camera-projection" value="perspective" checked /><span
               >Перспективная</span
             ></label

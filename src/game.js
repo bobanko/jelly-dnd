@@ -2198,14 +2198,16 @@ if (net) {
 }
 document.querySelector('#softness').addEventListener('input', (e) => {
   soft.softness = Number(e.target.value);
+  document.querySelector('#softness-value').textContent = soft.softness.toFixed(2);
   players.forEach((p) => {
     soft.get(p).sleeping = false;
     soft.get(p).calm = 0;
   });
 });
-document
-  .querySelector('#decay')
-  .addEventListener('input', (e) => (soft.decay = Number(e.target.value)));
+document.querySelector('#decay').addEventListener('input', (e) => {
+  soft.decay = Number(e.target.value);
+  document.querySelector('#decay-value').textContent = soft.decay.toFixed(2);
+});
 document
   .querySelector('#mesh')
   .addEventListener('change', (e) => (sceneRenderer.mesh = e.target.checked));
@@ -2276,6 +2278,30 @@ for (const [id, property] of [
     sceneRenderer[property] = Number(e.target.value) / 100;
     document.querySelector(`#${id}-value`).textContent = e.target.value + '%';
   });
+// Developer panel groups: while a group's toggle is off its own settings are locked, and
+// ↺ puts the whole group back to the values written in the page.
+for (const [toggleId, resetId, ids, radios] of [
+  ['film-grain', 'grain-reset', ['grain-strength', 'grain-size']],
+  ['ambient-dust', 'dust-reset', ['dust-density', 'dust-speed']],
+  ['depth-glow', 'depth-glow-reset', ['depth-glow-strength'], 'depth-glow-color'],
+]) {
+  const toggle = document.querySelector(`#${toggleId}`),
+    sliders = ids.map((id) => document.querySelector(`#${id}`)),
+    options = radios ? [...document.querySelectorAll(`[name=${radios}]`)] : [],
+    sync = () => [...sliders, ...options].forEach((input) => (input.disabled = !toggle.checked));
+  toggle.addEventListener('change', sync);
+  document.querySelector(`#${resetId}`).addEventListener('click', () => {
+    toggle.checked = toggle.defaultChecked;
+    toggle.dispatchEvent(new Event('change'));
+    for (const slider of sliders) {
+      slider.value = slider.defaultValue;
+      slider.dispatchEvent(new Event('input'));
+    }
+    for (const option of options) option.checked = option.defaultChecked;
+    options.find((option) => option.checked)?.dispatchEvent(new Event('change'));
+  });
+  sync();
+}
 function updateCameraUI() {
   document.querySelector('#camera-zoom-value').textContent = Math.round(zoom * 100) + '%';
   document.querySelector('#camera-pitch').value = targetPitch;

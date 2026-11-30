@@ -432,44 +432,80 @@ h2 {
   max-height: calc(100dvh - 175px);
   overflow-y: auto;
 }
-.camera-settings {
+/* Developer panel: every group is one column of rows on the same grid (label, control,
+   value), so sliders and values line up across groups. */
+.dev-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   border: 0;
   border-top: 1px solid #9bb6a82a;
-  margin: 20px 0 0;
-  padding: 14px 0 0;
+  margin: 16px 0 0;
+  padding: 12px 0 0;
   min-width: 0;
 }
-.camera-settings legend {
+.dev-group legend {
   padding: 0 8px 0 0;
   color: #d3dfc6;
 }
-.camera-settings label {
+.jelly-settings .dev-group label {
   display: grid;
-  grid-template-columns: 1fr 100px 29px;
+  grid-template-columns: 1fr 120px 36px;
   gap: 8px;
   align-items: center;
+  margin: 0;
 }
-.camera-settings output {
+.jelly-settings .dev-group .mesh-toggle {
+  display: flex;
+  justify-content: flex-start;
+}
+.dev-group output {
   text-align: right;
   font-size: 10px;
   color: #c1cec5;
   font-variant-numeric: tabular-nums;
 }
-.camera-settings input[type='range'] {
+.jelly-settings .dev-group input[type='range'] {
   width: 100%;
   min-width: 0;
 }
-.camera-settings label:has(input:disabled) {
+.dev-group label:has(input:disabled) {
   opacity: 0.4;
 }
-.camera-settings .projection-options,
-.depth-glow-options {
+.dev-caption {
+  margin-bottom: -4px;
+  font-size: 10px;
+  color: #8d9a90;
+}
+.dev-subgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dev-subgroup + .dev-subgroup,
+.dev-subgroup + .mesh-toggle {
+  padding-top: 10px;
+  border-top: 1px dashed #9bb6a81c;
+}
+.dev-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dev-reset {
+  width: 36px;
+  height: 22px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1;
+}
+.dev-group .projection-options {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
 }
-.camera-settings .projection-options label,
-.depth-glow-options label {
+.jelly-settings .dev-group .projection-options label {
   display: flex;
   justify-content: flex-start;
   gap: 4px;
@@ -480,6 +516,9 @@ h2 {
   cursor: pointer;
   font-size: 10px;
 }
+.dev-group .projection-options label:has(input:disabled) {
+  cursor: default;
+}
 .projection-options input {
   margin: 0;
   accent-color: #bd995c;
@@ -488,9 +527,6 @@ h2 {
   background: #bd995c18;
   border-color: #bd995c99;
   color: #eed5a2;
-}
-.skin-settings .projection-options + .projection-options {
-  margin-top: 8px;
 }
 .camera-actions,
 .camera-zoom,
@@ -502,7 +538,6 @@ h2 {
 .camera-actions {
   justify-content: space-between;
   flex-wrap: wrap;
-  margin-top: 12px;
 }
 .camera-actions button {
   padding: 6px 8px;
@@ -578,13 +613,8 @@ aside,
   line-height: 1.6;
 }
 .developer-settings-title,
-.camera-settings legend {
+.dev-group legend {
   color: #d7c5a3;
-}
-.camera-settings select {
-  color: #d7c5a3;
-  background: #202122;
-  border-color: #bc995d36;
 }
 footer {
   border-color: #bc995d22;
@@ -2296,12 +2326,6 @@ html[lang='ru'] .menu-panel h1 {
   }
 }
 
-.dev-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 8px;
-}
 .menu-key-hints .dev-menu {
   position: relative;
   margin-left: auto;

@@ -50,7 +50,7 @@ import fs from 'node:fs';
     // Both projections share follow/picking geometry; pitch and FOV are real camera controls.
     await page.keyboard.press('Backquote');
     assert.equal(await page.locator('#camera-mode input:checked').inputValue(), 'perspective');
-    assert.equal(await page.locator('.camera-settings legend').textContent(), 'Камера');
+    assert.equal(await page.locator('#camera-settings legend').textContent(), 'Камера');
     assert.equal(
       await page.locator('#camera-mode input:checked + span').textContent(),
       'Перспективная',
