@@ -236,6 +236,11 @@ const SLIP_STEP = 0.008,
 // slides it like a large crate. Pushed head first over a ledge, it pivots about the edge and
 // lands standing on its head (p.upright, a plain large crate from then on); a standing barrel
 // pushed over one pivots back onto its side. Rolling off sideways it simply drops, still lying.
+// A jelly's test tumble (see wantsTumble): how long the quarter turn takes, and the pause
+// before the next one.
+const TUMBLE_TIME = 0.24,
+  TUMBLE_REST = 0.04,
+  TUMBLE_MODES = ['step', 'key', 'edge'];
 const BARREL_RADIUS = 0.49,
   ROLL_START = 0.4,
   ROLL_PEAK = 3.6,
@@ -839,6 +844,7 @@ class Lattice {
     this.settle = null;
     this.pendingRoll = null;
     this.tipping = null;
+    this.tumble = null;
     this.lift = this.rigid ? bodyLift(p) : this.shapeDef.lift;
     // Half size of the rounded box that other bodies collide with, and its corner radius.
     this.half = this.slides ? LARGE_WIDTH / 2 - 0.025 : this.rigid ? 0.355 : this.shapeDef.half;
@@ -1099,6 +1105,7 @@ class Lattice {
       this.rounding = this.shapeDef.rounding;
       this.extent = this.shapeDef.extent;
     }
+    this.tumble = null;
     this.positions = s.positions.map((p) => p.slice());
     this.old = this.positions.map((p) => p.slice());
     this.velocities = s.velocities.map((v) => v.slice());
@@ -1431,6 +1438,82 @@ class System {
     };
     Object.assign(p, { tipBase: slideOrientation(p), tipAxis: b.tipping.axis, tipAngle: 0 });
   }
+  // Test roll modes (world.rollMode, local games only): a jelly turns a die face by tumbling
+  // a quarter turn over its leading bottom edge onto the next cell.
+  //   'step'  every step is a tumble while a direction is held;
+  //   'key'   a step with the roll key held (input.roll) tumbles, otherwise it walks;
+  //   'edge'  walking towards a ledge tumbles it over the edge.
+  // A tumble only starts from standing on the floor, and not into a wall, a step up or another
+  // body: then the jelly walks (and pushes) as usual.
+  wantsTumble(world, p, b, input, magnitude, carried, players) {
+    const mode = world.rollMode;
+    b.tumbleRest = Math.max(0, (b.tumbleRest || 0) - this.contactStep);
+    if (!TUMBLE_MODES.includes(mode) || b.rigid || !magnitude || carried || b.tumbleRest > 0)
+      return false;
+    if (p.state !== 'alive' || p.launchTimer > 0 || Math.abs(p.vy || 0) > 0.5) return false;
+    if (!world.supported(p)) return false;
+    const d = cardinal(input.x, input.z),
+      center = b.summarize(),
+      y = p.y || 0,
+      from = [Math.round(center[0]), Math.round(center[2])],
+      to = [from[0] + d.x, from[1] + d.z],
+      ground = world.heightAt(to[0], to[1], y + 0.1, p),
+      ledge = ground === null || ground < y - 0.3;
+    if (mode === 'key' && !input.roll) return false;
+    if (mode === 'edge' && !ledge) return false;
+    // Nothing standing in the way: a block or wall across the path, or a step up.
+    if ((world.heightAt(to[0], to[1], y + 0.8, p) ?? -Infinity) > y + 0.1) return false;
+    const mid = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2],
+      spanX = d.x ? 0.5 : 0.35,
+      spanZ = d.z ? 0.5 : 0.35;
+    for (const o of b.collisionBoxes || [])
+      if (
+        o.maxY > y + 0.08 &&
+        o.minY < y + 0.8 &&
+        Math.abs(o.x - mid[0]) < (o.halfX ?? o.half) + spanX &&
+        Math.abs(o.z - mid[1]) < (o.halfZ ?? o.half) + spanZ
+      )
+        return false;
+    for (const q of players)
+      if (
+        q !== p &&
+        q.state !== 'dead' &&
+        Math.abs(q.x - to[0]) < 0.75 &&
+        Math.abs(q.z - to[1]) < 0.75 &&
+        Math.abs((q.y || 0) - y) < 0.8
+      )
+        return false;
+    b.tumble = {
+      from: center.slice(),
+      to: [to[0], center[1], to[1]],
+      axis: [d.z, 0, -d.x],
+      time: 0,
+      offsets: b.positions.map((n) => sub(n, center)),
+    };
+    return true;
+  }
+  // The centre follows a rolling cube: on to the next cell, rising by its half diagonal over
+  // the edge, while the body turns a quarter turn; then the solver takes over again.
+  advanceTumble(b, dt) {
+    const t = b.tumble;
+    t.time = Math.min(TUMBLE_TIME, t.time + dt);
+    const s = t.time / TUMBLE_TIME,
+      angle = (Math.PI / 2) * s,
+      r = axisRotation(t.axis, angle),
+      rise = 0.4 * (Math.SQRT2 * DMath.sin(angle + Math.PI / 4) - 1),
+      c = t.from.map((v, k) => v + (t.to[k] - v) * s + (k === 1 ? rise : 0));
+    b.positions.forEach((n, i) => {
+      const q = t.offsets[i];
+      for (let k = 0; k < 3; k++)
+        n[k] = c[k] + r[k * 3] * q[0] + r[k * 3 + 1] * q[1] + r[k * 3 + 2] * q[2];
+    });
+    if (s < 1) return;
+    b.tumble = null;
+    b.tumbleRest = TUMBLE_REST;
+    // It lands at rest: the turn does not carry on as speed.
+    for (let n = 0; n < b.nodeCount; n++)
+      for (let k = 0; k < 3; k++) b.old[n][k] = b.positions[n][k];
+  }
   // The highest roof among other bodies whose footprint takes in `spot`, up to `ceiling`, or
   // `floor` when none rises above it.
   topBelow(p, spot, ceiling, players, floor) {
@@ -1739,6 +1822,12 @@ class System {
         this.advanceTip(p, b, dt);
         return;
       }
+      if (b.tumble) {
+        this.advanceTumble(b, dt);
+        return;
+      }
+      if (this.wantsTumble(world, p, b, input, magnitude, supports[i] >= 0, players))
+        return this.advanceTumble(b, dt);
       // Drive relative to the supporting body. Its displacement is added once below,
       // avoiding both sliding passengers and doubled carrier velocity.
       if (supports[i] >= 0) {

@@ -105,3 +105,67 @@ test('a cube jelly reports the die face on top as it is turned', () => {
   const c = Math.SQRT1_2;
   assert.equal(Soft.topFace([1, 0, 0, 0, c, c, 0, -c, c]), 0);
 });
+
+// A 7×7 block floor with a raised block at (3, 1, 3), for the test roll modes.
+function rollLevel(mode, spawns = [{ x: 1, z: 1 }]) {
+  const m = Levels.blank();
+  m.size = 8;
+  for (let x = 0; x < 7; x++) for (let z = 0; z < 7; z++) m.blocks.push({ x, y: 0, z });
+  m.blocks.push({ x: 3, y: 1, z: 3 });
+  spawns.forEach((s, i) => {
+    m.spawns[i] = s;
+    m.goals[i] = { x: 6, z: 6 - i };
+  });
+  const level = Levels.instantiate(Levels.read(m), Physics, Soft),
+    { world, players } = level;
+  world.rollMode = mode;
+  const step = (input, n) => {
+    for (let k = 0; k < n; k++) world.step(players, input);
+  };
+  step([], 60);
+  return { world, players, step };
+}
+
+test('test roll modes tumble a cube jelly cell by cell, turning its die face', () => {
+  const { players, step } = rollLevel('step'),
+    p = players[0];
+  assert.equal(p.face, 1);
+  step([{ x: 1, z: 0 }], 20);
+  step([], 40);
+  // One tumble towards +x: a whole cell, and the 4 (−X face) comes up.
+  assert.ok(Math.abs(p.x - 2) < 0.05 && Math.abs(p.z - 1) < 0.05, `${p.x}, ${p.z}`);
+  assert.equal(p.face, 4);
+  step([{ x: 0, z: 1 }], 20);
+  step([], 40);
+  assert.ok(Math.abs(p.z - 2) < 0.05);
+  assert.notEqual(p.face, 4);
+  assert.ok(p.face > 0);
+});
+
+test('a tumble stops at a raised block and walking takes over', () => {
+  const { players, step } = rollLevel('step', [{ x: 3, z: 1 }]),
+    p = players[0];
+  step([{ x: 0, z: 1 }], 20);
+  step([], 40);
+  assert.ok(Math.abs(p.z - 2) < 0.05);
+  const face = p.face;
+  // (3, 3) holds a block one higher: no tumble into it, the face stays.
+  step([{ x: 0, z: 1 }], 20);
+  step([], 40);
+  assert.equal(p.face, face);
+  assert.ok(p.z < 2.7, `${p.z}`);
+});
+
+test('the roll key mode tumbles only with the key and walking is the default', () => {
+  const off = rollLevel(undefined);
+  off.step([{ x: 1, z: 0 }], 20);
+  off.step([], 40);
+  assert.equal(off.players[0].face, 1);
+  const key = rollLevel('key');
+  key.step([{ x: 1, z: 0 }], 20);
+  key.step([], 40);
+  assert.equal(key.players[0].face, 1);
+  key.step([{ x: 1, z: 0, roll: true }], 20);
+  key.step([], 40);
+  assert.equal(key.players[0].face, 4);
+});

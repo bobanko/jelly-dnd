@@ -566,6 +566,9 @@ function snapshot() {
     soft: soft.snapshot(bodies),
   };
 }
+// The test roll mode and whether a Shift key is down (see the roll-mode radios below).
+let rollMode = 'off',
+  rollKeyHeld = false;
 function inputs() {
   const result = players.map(() => ({ x: 0, z: 0 }));
   for (const key of heldKeys) {
@@ -575,6 +578,7 @@ function inputs() {
   }
   const quarter = controlTurn().quarter;
   for (const v of result) for (let k = 0; k < quarter; k++) [v.x, v.z] = [v.z, -v.x];
+  if (rollKeyHeld) for (const v of result) if (v.x || v.z) v.roll = true;
   return result;
 }
 // Movement keys follow the view actually on screen, however the camera was turned (keys,
@@ -662,6 +666,8 @@ function simulate(dt, elapsed = dt) {
 }
 // One simulation tick and everything the game derives from it: sounds, effects, the win.
 function stepWorld(input) {
+  // The test roll modes stay out of network play, whose inputs carry no roll key.
+  world.rollMode = net ? 'off' : rollMode;
   const events = world.step(bodies, input);
   updateEffortEffects(JellyPhysics.STEP, input);
   for (const { name } of jellyCollisionSounds.update(players)) gameAudio.play(name);
@@ -1135,6 +1141,7 @@ function resumeHeldKeys(i) {
   }
 }
 function stopInput() {
+  rollKeyHeld = false;
   endOrbit();
   touchSticks?.reset();
   heldKeys.clear();
@@ -1152,6 +1159,7 @@ function stopInput() {
   accumulator = 0;
 }
 addEventListener('keydown', (e) => {
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') rollKeyHeld = true;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Backquote' && !menuOpen && !won && !loadingActive && !restartTransition) {
     e.preventDefault();
@@ -1203,6 +1211,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => {
   const key = e.code;
+  if (key === 'ShiftLeft' || key === 'ShiftRight') rollKeyHeld = false;
   if (movementKeys[key]) {
     e.preventDefault();
     releaseMoveKey(key);
@@ -2234,6 +2243,23 @@ for (const radio of document.querySelectorAll('[name=player1-skin-material]'))
   radio.addEventListener('change', (e) =>
     sceneRenderer.setPlayerSkin?.({ material: e.target.value }),
   );
+// Test roll modes (see Soft.wantsTumble), local games only: kept between visits.
+const ROLL_MODE_KEY = 'jelly-dnd.roll-mode',
+  ROLL_MODES = ['off', 'step', 'key', 'edge'];
+try {
+  const saved = globalThis.localStorage?.getItem(ROLL_MODE_KEY);
+  if (ROLL_MODES.includes(saved)) rollMode = saved;
+} catch {}
+for (const radio of document.querySelectorAll('[name=roll-mode]')) {
+  radio.checked = radio.value === rollMode;
+  radio.addEventListener('change', (e) => {
+    if (!ROLL_MODES.includes(e.target.value)) return;
+    rollMode = e.target.value;
+    try {
+      globalThis.localStorage?.setItem(ROLL_MODE_KEY, rollMode);
+    } catch {}
+  });
+}
 for (const radio of document.querySelectorAll('[name=player1-skin-shape]'))
   radio.addEventListener('change', (e) => {
     sceneRenderer.setPlayerSkin?.({ shape: e.target.value });
