@@ -1555,7 +1555,8 @@ class System {
     };
   }
   // The centre follows a rolling cube: on to the next cell, rising by its half diagonal over
-  // the edge, while the body turns a quarter turn; then the solver takes over again.
+  // the edge, while the body turns a quarter turn; then the solver takes over again. True on
+  // the step that sets it down.
   advanceTumble(b, dt) {
     const t = b.tumble;
     t.time = Math.min(TUMBLE_TIME, t.time + dt);
@@ -1570,12 +1571,13 @@ class System {
       for (let k = 0; k < 3; k++)
         n[k] = c[k] + r[k * 3] * q[0] + r[k * 3 + 1] * q[1] + r[k * 3 + 2] * q[2];
     });
-    if (s < 1) return;
+    if (s < 1) return false;
     b.tumble = null;
     b.tumbleRest = TUMBLE_REST;
     // It lands at rest: the turn does not carry on as speed.
     for (let n = 0; n < b.nodeCount; n++)
       for (let k = 0; k < 3; k++) b.old[n][k] = b.positions[n][k];
+    return true;
   }
   // The highest roof among other bodies whose footprint takes in `spot`, up to `ceiling`, or
   // `floor` when none rises above it.
@@ -1885,12 +1887,11 @@ class System {
         this.advanceTip(p, b, dt);
         return;
       }
-      if (b.tumble) {
-        this.advanceTumble(b, dt);
+      // A finished tumble lands the body on its next face, which sounds like a landing.
+      if (b.tumble || this.wantsTumble(world, p, b, input, magnitude, supports[i] >= 0, players)) {
+        if (this.advanceTumble(b, dt)) events.push({ type: 'tumble', player: i });
         return;
       }
-      if (this.wantsTumble(world, p, b, input, magnitude, supports[i] >= 0, players))
-        return this.advanceTumble(b, dt);
       // Drive relative to the supporting body. Its displacement is added once below,
       // avoiding both sliding passengers and doubled carrier velocity.
       if (supports[i] >= 0) {

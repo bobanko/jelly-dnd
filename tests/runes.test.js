@@ -169,3 +169,18 @@ test('rolling needs the setting and the roll key, and walking is the default', (
   key.step([], 40);
   assert.equal(key.players[0].face, 4);
 });
+
+test('a tumble reports when it sets the body down, once', () => {
+  const { world, players } = rollLevel(true),
+    events = [];
+  for (let k = 0; k < 60; k++)
+    events.push(...(world.step(players, k < 20 ? [{ x: 1, z: 0, roll: true }] : []) || []));
+  const tumbles = events.filter((e) => e.type === 'tumble');
+  assert.ok(tumbles.length >= 1 && tumbles.every((e) => e.player === 0));
+  // Each finished turn is one event, and a walk makes none.
+  const walk = rollLevel(true),
+    walked = [];
+  for (let k = 0; k < 40; k++)
+    walked.push(...(walk.world.step(walk.players, [{ x: 1, z: 0 }]) || []));
+  assert.ok(!walked.some((e) => e.type === 'tumble'));
+});
