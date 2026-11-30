@@ -227,7 +227,7 @@ test('the cube has smooth rounded bevels and the current game numbering', () => 
   );
 });
 
-test('the LEGO die is four crosswise bricks with four stud caps and four sockets', () => {
+test('the LEGO die is four crosswise bricks with four stud caps and hollow tubed undersides', () => {
   const geometry = createSkinGeometry('lego');
   assert.equal(geometry.componentCount, 4);
   assert.equal(geometry.studCount, 4);
@@ -251,16 +251,32 @@ test('the LEGO die is four crosswise bricks with four stud caps and four sockets
     new Set(caps.map(([center]) => pointKey([center[0], center[2]]))),
     new Set(['-200000,-200000', '-200000,200000', '200000,-200000', '200000,200000']),
   );
-  // Underneath, a socket for a stud of the same piece under each one: a ceiling facing down
-  // inside the brick, ringed by a wall facing the socket's axis.
+  // Underneath, each lower brick is hollow like the real thing: a roof facing down high inside
+  // it, and a tube standing in the middle between the studs of a piece below.
   const bottom = geometry.bounds.min[1],
-    ceilings = body.filter((triangle) =>
-      triangle.every((vertex) => Math.abs(vertex[1] - bottom - 0.09) < 1e-6 && vertex[4] < -0.999),
+    roofs = body.filter((triangle) =>
+      triangle.every((vertex) => Math.abs(vertex[1] - bottom - 0.3) < 1e-6 && vertex[4] < -0.999),
     );
-  assert.deepEqual(
-    new Set(ceilings.map(([center]) => pointKey([center[0], center[2]]))),
-    new Set(['-200000,-200000', '-200000,200000', '200000,-200000', '200000,200000']),
-  );
+  assert.ok(roofs.length >= 4);
+  const tubeFeet = body
+    .filter((triangle) =>
+      triangle.every(
+        (vertex) =>
+          Math.abs(vertex[1] - bottom) < 1e-6 &&
+          vertex[4] < -0.999 &&
+          Math.hypot(vertex[0], Math.abs(vertex[2]) - 0.2035) < 0.09,
+      ),
+    )
+    .flat()
+    .map(position);
+  for (const side of [-1, 1]) {
+    const foot = tubeFeet.filter(([, , z]) => Math.sign(z) === side),
+      radii = foot.map(([x, , z]) => Math.hypot(x, z - side * 0.2035));
+    assert.ok(foot.length > 0);
+    // Its wall stays clear of the studs of a piece below at x = ±0.2.
+    assert.ok(Math.max(...radii) < 0.2 - 0.114);
+    assert.ok(Math.min(...radii) > 0.03);
+  }
   // Each layer's two bricks lie crosswise to the other layer's.
   const lowerSeam = outer.filter(
       ([x, y, z]) => y < middle && Math.abs(z) < 0.01 && Math.abs(x) > 0.37,

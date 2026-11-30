@@ -347,52 +347,77 @@ function stud(mesh, x, y, z, height) {
   }
 }
 
-// A stud socket in a brick's flat underside, centred at (x, y, z): the cell around it
-// ([x0, x1] × [z0, z1]) is floored up to the hole, whose wall and ceiling are seen from inside.
-const SOCKET_RADIUS = 0.118,
-  SOCKET_DEPTH = 0.09;
-function socket(mesh, [x, y, z], [x0, x1], [z0, z1]) {
-  const down = [0, -1, 0],
-    rim = ring.map(([u, v]) => [x + u * SOCKET_RADIUS, y, z - v * SOCKET_RADIUS]),
-    roof = rim.map(([px, , pz]) => [px, y + SOCKET_DEPTH, pz]),
-    // Each ring direction taken to the cell's outline, its corners on the diagonals.
-    edge = ring.map(([u, v]) => {
-      const m = Math.max(Math.abs(u), Math.abs(v));
-      return [x + (u / m) * (u > 0 ? x1 - x : x - x0), y, z - (v / m) * (v > 0 ? z - z0 : z1 - z)];
-    });
+// The underside of a 1×2 brick as on the real thing: a hollow shell whose walls take the
+// studs of a piece below, and between those studs a small tube that holds them apart.
+const WALL = 0.06,
+  ROOF = 0.05,
+  TUBE_OUTER = 0.082,
+  TUBE_INNER = 0.05;
+function hollowUnderside(mesh, center, size, bevel) {
+  const [cx, cy, cz] = center,
+    bottom = cy - size[1] / 2,
+    ceiling = cy + size[1] / 2 - ROOF,
+    down = [0, -1, 0],
+    // A rectangle around the centre, inset from the brick's faces; corners counter-clockwise
+    // seen from below.
+    rect = (inset, y) => {
+      const x = size[0] / 2 - inset,
+        z = size[2] / 2 - inset;
+      return [
+        [cx - x, y, cz - z],
+        [cx + x, y, cz - z],
+        [cx + x, y, cz + z],
+        [cx - x, y, cz + z],
+      ];
+    },
+    outline = rect(bevel, bottom),
+    inner = rect(WALL, bottom),
+    roof = rect(WALL, ceiling),
+    flat = (points) => points.map((p) => [p, down]);
+  for (let i = 0; i < 4; i++) {
+    const next = (i + 1) % 4,
+      // The inner wall's normal points back into the cavity.
+      along = difference(inner[next], inner[i]),
+      inward = normalize([-along[2], 0, along[0]]),
+      toCenter = difference([cx, bottom, cz], inner[i]);
+    const facing = dot(inward, toCenter) > 0 ? inward : inward.map((v) => -v);
+    quad(mesh, ...flat([outline[i], outline[next], inner[next], inner[i]]));
+    quad(mesh, [inner[i], facing], [inner[next], facing], [roof[next], facing], [roof[i], facing]);
+  }
+  quad(mesh, ...flat(roof));
+  // The tube: its outer wall, the ring it stands on and the bore, open up to the roof.
+  const circle = (radius, y) => ring.map(([u, v]) => [cx + u * radius, y, cz - v * radius]);
+  const outerFoot = circle(TUBE_OUTER, bottom),
+    outerHead = circle(TUBE_OUTER, ceiling),
+    innerFoot = circle(TUBE_INNER, bottom),
+    innerHead = circle(TUBE_INNER, ceiling);
   for (let i = 0; i < ring.length; i++) {
     const next = (i + 1) % ring.length,
-      [u, v] = ring[i],
-      [nu, nv] = ring[next],
-      inward = [-u, 0, v],
-      nextInward = [-nu, 0, nv];
-    // Floor between the cell outline and the hole, facing down.
-    vertex(mesh, edge[i], down, BODY);
-    vertex(mesh, rim[next], down, BODY);
-    vertex(mesh, edge[next], down, BODY);
-    vertex(mesh, edge[i], down, BODY);
-    vertex(mesh, rim[i], down, BODY);
-    vertex(mesh, rim[next], down, BODY);
-    // The hole's wall, facing its axis.
-    vertex(mesh, rim[i], inward, BODY);
-    vertex(mesh, roof[next], nextInward, BODY);
-    vertex(mesh, rim[next], nextInward, BODY);
-    vertex(mesh, rim[i], inward, BODY);
-    vertex(mesh, roof[i], inward, BODY);
-    vertex(mesh, roof[next], nextInward, BODY);
-    // Its ceiling, facing down.
-    vertex(mesh, [x, y + SOCKET_DEPTH, z], down, BODY);
-    vertex(mesh, roof[next], down, BODY);
-    vertex(mesh, roof[i], down, BODY);
+      out = ([u, v]) => [u, 0, -v],
+      back = ([u, v]) => [-u, 0, v];
+    quad(
+      mesh,
+      [outerFoot[i], out(ring[i])],
+      [outerFoot[next], out(ring[next])],
+      [outerHead[next], out(ring[next])],
+      [outerHead[i], out(ring[i])],
+    );
+    quad(mesh, ...flat([outerFoot[i], outerFoot[next], innerFoot[next], innerFoot[i]]));
+    quad(
+      mesh,
+      [innerFoot[i], back(ring[i])],
+      [innerFoot[next], back(ring[next])],
+      [innerHead[next], back(ring[next])],
+      [innerHead[i], back(ring[i])],
+    );
   }
 }
 
-// One 2×1 brick. A bottom brick leaves out the flat of its underside, which sockets (their
-// centres) take.
-function brick(mesh, center, size, bevel, sockets) {
+// One 1×2 brick. A bottom brick leaves out the flat of its underside and is hollow there.
+function brick(mesh, center, size, bevel, hollow) {
   const from = mesh.length;
   roundedBox(mesh, center, size, bevel);
-  if (!sockets) return;
+  if (!hollow) return;
   const kept = [];
   for (let t = from; t < mesh.length; t += SKIN_VERTEX_STRIDE * 3) {
     const flat = [0, 1, 2].every((k) => mesh[t + k * SKIN_VERTEX_STRIDE + 4] < -0.9999);
@@ -400,24 +425,11 @@ function brick(mesh, center, size, bevel, sockets) {
   }
   mesh.length = from;
   mesh.push(...kept);
-  // The flat underside, inside the bevel, split into one cell per stud of a piece above,
-  // each socket right under where that stud stands.
-  const [cx, , cz] = center,
-    x0 = cx - size[0] / 2 + bevel,
-    x1 = cx + size[0] / 2 - bevel,
-    z0 = cz - size[2] / 2 + bevel,
-    z1 = cz + size[2] / 2 - bevel,
-    alongX = size[0] > size[2],
-    y = center[1] - size[1] / 2;
-  for (const [sx, sz] of sockets) {
-    const xs = alongX ? (sx < cx ? [x0, cx] : [cx, x1]) : [x0, x1],
-      zs = alongX ? [z0, z1] : sz < cz ? [z0, cz] : [cz, z1];
-    socket(mesh, [sx, y, sz], xs, zs);
-  }
+  hollowUnderside(mesh, center, size, bevel);
 }
 
 // Two layers of two 2×1 bricks, laid crosswise like masonry: the lower pair runs along x,
-// the upper along z. Studs on top and between the layers, sockets underneath.
+// the upper along z. Studs on top and between the layers, hollow undersides with tubes below.
 const LEGO_BRICKS = 4;
 function bricks(mesh) {
   const width = 0.8;
@@ -431,11 +443,8 @@ function bricks(mesh) {
   const depth = (width - seam) / 2;
   const offset = (depth + seam) / 2;
   for (const side of [-1, 1]) {
-    brick(mesh, [0, bottom + height / 2, side * offset], [width, height, depth], bevel, [
-      [-0.2, side * 0.2],
-      [0.2, side * 0.2],
-    ]);
-    brick(mesh, [side * offset, top - height / 2, 0], [depth, height, width], bevel, null);
+    brick(mesh, [0, bottom + height / 2, side * offset], [width, height, depth], bevel, true);
+    brick(mesh, [side * offset, top - height / 2, 0], [depth, height, width], bevel, false);
   }
   for (const x of [-0.2, 0.2]) {
     for (const z of [-0.2, 0.2]) {
