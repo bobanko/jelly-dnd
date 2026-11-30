@@ -185,12 +185,12 @@ test('movement quickly turns the nearest face toward its travel direction', () =
   assert.ok(finalError < initialError * 0.3);
   assert.equal(g.players[0].state, 'alive');
 });
-test('custom physics shapes match d20, d4, and lego geometry and collisions', () => {
+test('custom physics shapes match d20, d4, lego, meeple and pawn geometry and collisions', () => {
   const g = setup([
     [3, 4],
     [4, 4],
   ]);
-  for (const shape of ['lego', 'd20', 'd4']) {
+  for (const shape of ['lego', 'meeple', 'pawn', 'd20', 'd4']) {
     const spec = Soft.shapeSpec(shape);
     assert.ok(
       spec.tets.every((t) => t.volume > 0),

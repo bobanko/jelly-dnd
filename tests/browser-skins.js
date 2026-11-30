@@ -4,7 +4,7 @@ import { chromium } from './browser-harness.js';
 
 const url = 'http://localhost:3000/jelly-skins.html';
 const materials = ['jelly', 'plastic', 'metal', 'wood', 'stone', 'cmyk'];
-const shapes = ['d20', 'd4', 'lego'];
+const shapes = ['d20', 'd4', 'lego', 'meeple', 'pawn'];
 const skins = [...materials, ...shapes];
 
 function captureErrors(page) {

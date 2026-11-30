@@ -332,11 +332,248 @@ function cube(mesh, { pipScale = 1 } = {}) {
   return rectangularFaces(0.4, -0.4, 0.4, CUBE_BASE_PIP_RADIUS * pipScale);
 }
 
+// Corner cutting: each pass rounds every corner of a polyline (closed or open, keeping the
+// open ends where they are).
+function chaikin(points, passes, closed) {
+  let p = points;
+  for (let pass = 0; pass < passes; pass++) {
+    const next = closed ? [] : [p[0]],
+      count = closed ? p.length : p.length - 1;
+    for (let i = 0; i < count; i++) {
+      const a = p[i],
+        b = p[(i + 1) % p.length];
+      next.push(
+        a.map((v, k) => v * 0.75 + b[k] * 0.25),
+        a.map((v, k) => v * 0.25 + b[k] * 0.75),
+      );
+    }
+    if (!closed) next.push(p[p.length - 1]);
+    p = next;
+  }
+  return p;
+}
+
+// A triangle whose winding faces along the average of its vertex normals.
+function orientedTriangle(mesh, corners) {
+  const [a, b, c] = corners,
+    facing = triangleNormal([a[0], b[0], c[0]]),
+    average = a[1].map((v, k) => v + b[1][k] + c[1][k]);
+  const ordered = dot(facing, average) < 0 ? [a, c, b] : corners;
+  for (const [position, normal] of ordered) vertex(mesh, position, normal, BODY);
+}
+
+function quad(mesh, a, b, c, d) {
+  orientedTriangle(mesh, [a, b, c]);
+  orientedTriangle(mesh, [a, c, d]);
+}
+
+// Ear clipping for a simple counter-clockwise polygon; returns index triples.
+function triangulate(polygon) {
+  const left = polygon.map((_, i) => i),
+    triangles = [],
+    cross2 = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]),
+    inside = (p, a, b, c) => cross2(a, b, p) > 0 && cross2(b, c, p) > 0 && cross2(c, a, p) > 0;
+  let guard = 0;
+  while (left.length > 3 && guard++ < 10000) {
+    let clipped = false;
+    for (let i = 0; i < left.length; i++) {
+      const ia = left[(i + left.length - 1) % left.length],
+        ib = left[i],
+        ic = left[(i + 1) % left.length],
+        [a, b, c] = [polygon[ia], polygon[ib], polygon[ic]];
+      if (cross2(a, b, c) <= 1e-9) continue;
+      if (left.some((k) => k !== ia && k !== ib && k !== ic && inside(polygon[k], a, b, c)))
+        continue;
+      triangles.push([ia, ib, ic]);
+      left.splice(i, 1);
+      clipped = true;
+      break;
+    }
+    if (!clipped) break;
+  }
+  if (left.length === 3) triangles.push(left.slice());
+  return triangles;
+}
+
+// Cuts the small loops an inward offset ties at corners tighter than the offset: where two
+// nearby edges cross, the points between them go and the crossing takes their place.
+export function removeLoops(polygon, reach = 40) {
+  const p = polygon.slice(),
+    cross2 = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  for (let i = 0; i < p.length; i++)
+    for (let step = 2; step < Math.min(reach, p.length - 1); step++) {
+      const j = (i + step) % p.length,
+        a = p[i],
+        b = p[(i + 1) % p.length],
+        c = p[j],
+        d = p[(j + 1) % p.length],
+        d1 = cross2(a, b, c),
+        d2 = cross2(a, b, d);
+      if (d1 * d2 >= 0 || cross2(c, d, a) * cross2(c, d, b) >= 0) continue;
+      const t = d1 / (d1 - d2),
+        hit = [c[0] + (d[0] - c[0]) * t, c[1] + (d[1] - c[1]) * t];
+      // Replace the points after a up to c with the crossing (wrapping round the start).
+      const from = (i + 1) % p.length;
+      if (from <= j) p.splice(from, j - from + 1, hit);
+      else {
+        p.splice(from);
+        p.splice(0, j + 1);
+        p.push(hit);
+      }
+      i = -1;
+      break;
+    }
+  return p;
+}
+
+// Rescales points so their bounding box spans the given half sizes around the origin.
+function fitBox(points, halves) {
+  const min = halves.map((_, k) => Math.min(...points.map((p) => p[k]))),
+    max = halves.map((_, k) => Math.max(...points.map((p) => p[k])));
+  return points.map((p) =>
+    p.map((v, k) => ((v - (min[k] + max[k]) / 2) / ((max[k] - min[k]) / 2)) * halves[k]),
+  );
+}
+
+// Meeple: the board-game figure's outline, extruded to a chunky slab with rounded edges. It
+// fills the cell's width and height; the skull sits in its chest, the bones in its hips.
+const MEEPLE_HALF_DEPTH = 0.23,
+  MEEPLE_BEVEL = 0.06,
+  MEEPLE_ROUNDING = 6;
+export function meepleOutline() {
+  const head = [];
+  for (let k = 0; k <= 8; k++) {
+    const angle = (-40 + (k / 8) * 260) * (Math.PI / 180);
+    head.push([Math.cos(angle) * 0.15, 0.25 + Math.sin(angle) * 0.15]);
+  }
+  // Right half from the crotch up to the neck, the head arc, then the mirrored left half.
+  const right = [
+    [0.1, -0.4],
+    [0.36, -0.4],
+    [0.36, -0.34],
+    [0.2, -0.06],
+    [0.21, -0.01],
+    [0.4, 0.03],
+    [0.4, 0.15],
+    [0.17, 0.17],
+  ];
+  const outline = [[0, -0.17], ...right, ...head, ...right.map(([x, y]) => [-x, y]).reverse()];
+  return fitBox(chaikin(outline, 3, true), [0.4, 0.4]);
+}
+function meeple(mesh) {
+  const outline = meepleOutline(),
+    count = outline.length,
+    normals2 = outline.map((p, i) => {
+      const prev = outline[(i + count - 1) % count],
+        next = outline[(i + 1) % count],
+        tangent = [next[0] - prev[0], next[1] - prev[1]],
+        length = Math.hypot(...tangent) || 1;
+      return [tangent[1] / length, -tangent[0] / length];
+    }),
+    core = MEEPLE_HALF_DEPTH - MEEPLE_BEVEL;
+  // Rings from the side wall (angle 0) round the edge onto the flat face (angle π/2).
+  const ring = (side, step) => {
+    const angle = (step / MEEPLE_ROUNDING) * (Math.PI / 2),
+      inset = MEEPLE_BEVEL * (1 - Math.cos(angle));
+    return outline.map((p, i) => [
+      [
+        p[0] - normals2[i][0] * inset,
+        p[1] - normals2[i][1] * inset,
+        side * (core + MEEPLE_BEVEL * Math.sin(angle)),
+      ],
+      [normals2[i][0] * Math.cos(angle), normals2[i][1] * Math.cos(angle), side * Math.sin(angle)],
+    ]);
+  };
+  const strips = [];
+  for (let step = MEEPLE_ROUNDING; step >= 0; step--) strips.push(ring(-1, step));
+  for (let step = 0; step <= MEEPLE_ROUNDING; step++) strips.push(ring(1, step));
+  for (let s = 0; s + 1 < strips.length; s++)
+    for (let i = 0; i < count; i++) {
+      const j = (i + 1) % count;
+      quad(mesh, strips[s][i], strips[s][j], strips[s + 1][j], strips[s + 1][i]);
+    }
+  for (const side of [-1, 1]) {
+    const z = side * MEEPLE_HALF_DEPTH,
+      normal = [0, 0, side],
+      face = removeLoops(ring(side, MEEPLE_ROUNDING).map(([p]) => [p[0], p[1]]));
+    for (const [a, b, c] of triangulate(face))
+      orientedTriangle(mesh, [
+        [[...face[a], z], normal],
+        [[...face[b], z], normal],
+        [[...face[c], z], normal],
+      ]);
+  }
+  return [];
+}
+
+// Pawn: a chess pawn turned on a lathe, its wide bell roomy enough for the skull.
+const PAWN_SEGMENTS = 40;
+export function pawnProfile() {
+  const head = [];
+  for (let k = 0; k <= 8; k++) {
+    const angle = (-55 + (k / 8) * 145) * (Math.PI / 180);
+    head.push([Math.cos(angle) * 0.125, 0.275 + Math.sin(angle) * 0.125]);
+  }
+  head[head.length - 1] = [0, 0.4];
+  const profile = [
+    [0, -0.4],
+    [0.37, -0.4],
+    [0.385, -0.36],
+    [0.33, -0.3],
+    [0.29, -0.25],
+    [0.255, -0.15],
+    [0.235, -0.04],
+    [0.215, 0.07],
+    [0.255, 0.115],
+    [0.255, 0.15],
+    [0.13, 0.175],
+    ...head,
+  ];
+  return chaikin(profile, 2, false);
+}
+function pawn(mesh) {
+  const profile = pawnProfile(),
+    normals2 = profile.map((p, i) => {
+      if (i === 0) return [0, -1];
+      if (i === profile.length - 1) return [0, 1];
+      const prev = profile[i - 1],
+        next = profile[i + 1],
+        tangent = [next[0] - prev[0], next[1] - prev[1]],
+        length = Math.hypot(...tangent) || 1;
+      return [tangent[1] / length, -tangent[0] / length];
+    });
+  const around = Array.from({ length: PAWN_SEGMENTS + 1 }, (_, k) => {
+    const angle = (k / PAWN_SEGMENTS) * 2 * Math.PI;
+    return [Math.cos(angle), Math.sin(angle)];
+  });
+  const point = (i, [c, s]) => [
+    [profile[i][0] * c, profile[i][1], profile[i][0] * s],
+    normalize([normals2[i][0] * c, normals2[i][1], normals2[i][0] * s]),
+  ];
+  for (let i = 0; i + 1 < profile.length; i++) {
+    // The flat underside keeps a straight down normal up to its rim.
+    const flat = i === 0;
+    for (let k = 0; k < PAWN_SEGMENTS; k++) {
+      const a = point(i, around[k]),
+        b = point(i, around[k + 1]),
+        c = point(i + 1, around[k + 1]),
+        d = point(i + 1, around[k]);
+      if (flat) for (const v of [a, b, c, d]) v[1] = [0, -1, 0];
+      if (profile[i][0] < 1e-6) orientedTriangle(mesh, [a, c, d]);
+      else if (profile[i + 1][0] < 1e-6) orientedTriangle(mesh, [a, b, c]);
+      else quad(mesh, a, b, c, d);
+    }
+  }
+  return [];
+}
+
 const shapes = new Map([
   ['cube', cube],
   ['d20', icosahedron],
   ['d4', tetrahedron],
   ['lego', bricks],
+  ['meeple', meeple],
+  ['pawn', pawn],
 ]);
 
 export function createSkinGeometry(shape, options = {}) {

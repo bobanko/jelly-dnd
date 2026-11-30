@@ -19,7 +19,7 @@ function* triangles({ vertices }) {
 }
 
 test('skin meshes use the native vertex format with outward winding and bounded dimensions', () => {
-  for (const shape of ['cube', 'd20', 'd4', 'lego']) {
+  for (const shape of ['cube', 'd20', 'd4', 'lego', 'meeple', 'pawn']) {
     const geometry = createSkinGeometry(shape);
     assert.equal(createSkinGeometry(shape), geometry);
     assert.ok(geometry.vertices instanceof Float32Array);

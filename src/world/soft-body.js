@@ -22,6 +22,8 @@ const SIXTH = 1 / 6;
 const scratchA = new Array(9).fill(0),
   scratchF = new Array(9).fill(0);
 // Row-major out = a · b, summed in the same order as the original accumulation loop.
+// Shapes skinned onto a box lattice by trilinear weights; they roll and turn like the cube.
+export const GRID_SHAPES = new Set(['lego', 'meeple', 'pawn']);
 function multiply(a, b, out) {
   for (let j = 0; j < 3; j++)
     for (let k = 0; k < 3; k++)
@@ -33,7 +35,7 @@ function nearestMovementFace(r, direction, shape = 'cube') {
   if (length < 1e-8) return null;
   const target = [direction.x / length, direction.z / length],
     faces =
-      shape === 'cube' || shape === 'lego'
+      shape === 'cube' || GRID_SHAPES.has(shape)
         ? [
             [r[0], r[6]],
             [-r[0], -r[6]],
@@ -342,12 +344,16 @@ function buildShapeMesh(points, tetIndices, extraGroups = []) {
     ),
   };
 }
-function legoShapeSpec() {
-  const boundsMin = [-0.4, -0.399, -0.4],
-    boundsSize = [0.8, 0.798, 0.8],
-    halfExtents = [0.4, 0.399, 0.4],
-    bevel = 0.021,
-    points = [];
+// A box lattice the size of the figure, skinned by trilinear weights: the LEGO bricks, and the
+// meeple and pawn figures, which ride in a full cell-sized box (see GRID_SHAPES).
+function gridShapeSpec({
+  boundsMin = [-0.4, -0.399, -0.4],
+  boundsSize = [0.8, 0.798, 0.8],
+  halfExtents = [0.4, 0.399, 0.4],
+  bevel = 0.021,
+  centerOffset = [0, 0.019, 0],
+} = {}) {
+  const points = [];
   for (let z = 0; z <= RES; z++)
     for (let y = 0; y <= RES; y++)
       for (let x = 0; x <= RES; x++) {
@@ -375,11 +381,11 @@ function legoShapeSpec() {
       legoTets.push(local.map((i) => ids[i]));
   return {
     ...buildShapeMesh(points, legoTets, cells),
-    half: 0.379,
+    half: halfExtents[0] - bevel,
     rounding: bevel,
     extent: 0.4,
-    lift: 0.399 + 0.035,
-    centerOffset: [0, 0.019, 0],
+    lift: halfExtents[1] + 0.035,
+    centerOffset,
     boundsMin,
     boundsSize,
     colliderSize: halfExtents,
@@ -598,7 +604,17 @@ const SHAPES = {
     boundsSize: [0.76, 0.76, 0.76],
     primaryGroupCount: cells.length,
   },
-  lego: legoShapeSpec(),
+  lego: gridShapeSpec(),
+  meeple: gridShapeSpec({
+    boundsSize: [0.8, 0.8, 0.8],
+    halfExtents: [0.4, 0.4, 0.4],
+    centerOffset: [0, 0.02, 0],
+  }),
+  pawn: gridShapeSpec({
+    boundsSize: [0.8, 0.8, 0.8],
+    halfExtents: [0.4, 0.4, 0.4],
+    centerOffset: [0, 0.02, 0],
+  }),
   d20: d20ShapeSpec(),
   d4: d4ShapeSpec(),
 };
@@ -632,7 +648,7 @@ function closestPointOnTriangle(p, a, b, c) {
 }
 function shapeContact(dst, d0, d1, d2) {
   const shape = dst.rigid ? 'cube' : dst.shapeName;
-  if (shape === 'cube') {
+  if (shape === 'cube' || shape === 'meeple' || shape === 'pawn') {
     const half = dst.half,
       rounding = dst.rounding,
       q0 = Math.abs(d0) - half,

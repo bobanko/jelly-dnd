@@ -54,7 +54,7 @@ const smoothstep = (a, b, x) => {
 // Collider kinds that are level masonry: cubes, floor tiles (also under belts), walls.
 const STONE_COLLIDERS = new Set(['block', 'floor', 'conveyor', 'wall']);
 const SKIN_MATERIALS = ['jelly', 'plastic', 'metal', 'wood', 'stone', 'cmyk'];
-const SKIN_SHAPES = ['cube', 'd20', 'd4', 'lego'];
+const SKIN_SHAPES = ['cube', 'd20', 'd4', 'lego', 'meeple', 'pawn'];
 class Renderer {
   constructor(canvas, soft) {
     this.canvas = canvas;

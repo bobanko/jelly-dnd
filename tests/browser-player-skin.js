@@ -74,7 +74,7 @@ async function diffFraction(page, before, after) {
       .locator('#player1-skin-shape input[type=radio]')
       .evaluateAll((nodes) => nodes.map((n) => n.value));
     assert.deepEqual(materialValues, ['jelly', 'plastic', 'metal', 'wood', 'stone', 'cmyk']);
-    assert.deepEqual(shapeValues, ['cube', 'd20', 'd4', 'lego']);
+    assert.deepEqual(shapeValues, ['cube', 'd20', 'd4', 'lego', 'meeple', 'pawn']);
     assert.deepEqual(await page.evaluate(() => ({ ...sceneRenderer.playerSkin })), {
       material: 'jelly',
       shape: 'cube',
@@ -116,7 +116,7 @@ async function diffFraction(page, before, after) {
     }
     await page.locator('#mesh').check();
     await page.locator('#object-colliders').check();
-    for (const shape of ['d20', 'd4', 'lego']) {
+    for (const shape of ['d20', 'd4', 'lego', 'meeple', 'pawn']) {
       await page.locator(`[name="player1-skin-shape"][value="${shape}"]`).check();
       await waitFrames(page, 4);
     }

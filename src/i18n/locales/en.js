@@ -129,6 +129,8 @@ export default {
   Камень: 'Stone',
   CMYK: 'CMYK',
   Кубик: 'Cube',
+  Мипл: 'Meeple',
+  Пешка: 'Pawn',
   'Сила грейна': 'Grain strength',
   'Размер грейна': 'Grain size',
   'Количество пыли': 'Dust amount',

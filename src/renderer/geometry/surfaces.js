@@ -1,6 +1,6 @@
 import { cross, dot, normalize } from '../math.js';
 import { createSkinGeometry, SKIN_VERTEX_STRIDE } from '../../demo/skin-geometry.js';
-import { shapeSpec } from '../../world/soft-body.js';
+import { GRID_SHAPES, shapeSpec } from '../../world/soft-body.js';
 function boxCorners(b, hx, minY, maxY, hz, cy = 0) {
   const points = [];
   for (let y = 0; y < 2; y++)
@@ -191,7 +191,8 @@ export function customShapeBindings(shape, half = 0.38) {
       t2 = 0,
       t3 = 0;
 
-    if (shape === 'lego') {
+    const grid = GRID_SHAPES.has(shape);
+    if (grid) {
       p0 = Math.max(0, Math.min(1, (cx - spec.boundsMin[0]) / spec.boundsSize[0]));
       p1 = Math.max(0, Math.min(1, (cy - spec.boundsMin[1]) / spec.boundsSize[1]));
       p2 = Math.max(0, Math.min(1, (cz - spec.boundsMin[2]) / spec.boundsSize[2]));
@@ -237,9 +238,9 @@ export function customShapeBindings(shape, half = 0.38) {
     f32[dst + 1] = p1;
     f32[dst + 2] = p2;
     f32[dst + 3] = p3;
-    f32[dst + 4] = shape === 'lego' ? cx : x;
-    f32[dst + 5] = shape === 'lego' ? cy : y;
-    f32[dst + 6] = shape === 'lego' ? cz : z;
+    f32[dst + 4] = grid ? cx : x;
+    f32[dst + 5] = grid ? cy : y;
+    f32[dst + 6] = grid ? cz : z;
     f32[dst + 7] = 0;
     f32[dst + 8] = geometry.vertices[src + 3];
     f32[dst + 9] = geometry.vertices[src + 4];
