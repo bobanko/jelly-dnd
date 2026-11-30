@@ -92,6 +92,7 @@ async function toggle(sound, button) {
       const audio = new Audio('./assets/audio/' + sound.file);
       audio.volume = sound.volume;
       audio.loop = sound.loop;
+      audio.currentTime = sound.trim ?? 0;
       state.stop = () => {
         audio.pause();
         audio.currentTime = 0;

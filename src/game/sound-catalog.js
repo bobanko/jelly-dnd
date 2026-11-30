@@ -1,6 +1,6 @@
 // `loop` is true to loop the whole file, or [start, end] in seconds to loop only that part
-// (a recording whose ends fade in or out).
-const sample = (id, file, volume, category, title, description, loop = false) => ({
+// (a recording whose ends fade in or out). `trim` skips that many seconds at the start.
+const sample = (id, file, volume, category, title, description, loop = false, trim = 0) => ({
   id,
   file,
   volume,
@@ -9,6 +9,7 @@ const sample = (id, file, volume, category, title, description, loop = false) =>
   description,
   loop: !!loop,
   ...(Array.isArray(loop) ? { loopRegion: loop } : {}),
+  ...(trim ? { trim } : {}),
   type: 'sample',
 });
 
@@ -51,7 +52,11 @@ export const soundCatalog = [
     0.24,
     'jelly',
     'Желейный шлепок',
-    'Мягкий слой, который дополняет основной звук приземления.',
+    'Мягкий шлепок желейки о пол при приземлении и перевороте.',
+    false,
+    // The recording opens with a faint first knock 60 ms before the slap itself, which made
+    // a late double "ta-dum": it starts in the quiet just before the slap.
+    0.122,
   ),
   sample(
     'jellyWobble',
@@ -245,9 +250,13 @@ export const soundCatalog = [
 ];
 
 export const soundClips = Object.fromEntries(
-  soundCatalog.map(({ id, file, volume, loopRegion }) => [
+  soundCatalog.map(({ id, file, volume, loopRegion, trim }) => [
     id,
-    loopRegion ? [file, volume, loopRegion] : [file, volume],
+    trim
+      ? [file, volume, loopRegion ?? null, trim]
+      : loopRegion
+        ? [file, volume, loopRegion]
+        : [file, volume],
   ]),
 );
 

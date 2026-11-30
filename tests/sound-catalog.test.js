@@ -21,7 +21,11 @@ test('sound gallery lists every active sample once with its game volume and exis
     assert.ok(fs.existsSync('assets/audio/' + sound.file), sound.file);
     assert.deepEqual(
       soundClips[sound.id],
-      sound.loopRegion ? [sound.file, sound.volume, sound.loopRegion] : [sound.file, sound.volume],
+      sound.trim
+        ? [sound.file, sound.volume, sound.loopRegion ?? null, sound.trim]
+        : sound.loopRegion
+          ? [sound.file, sound.volume, sound.loopRegion]
+          : [sound.file, sound.volume],
     );
   }
   assert.deepEqual(Object.keys(soundClips).sort(), soundCatalog.map((sound) => sound.id).sort());

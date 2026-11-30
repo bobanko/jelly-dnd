@@ -310,7 +310,7 @@ export class GameAudio {
       gain.disconnect();
       panner?.disconnect();
     };
-    source.start(context.currentTime + Math.max(0, delay));
+    source.start(context.currentTime + Math.max(0, delay), clips[name][3] ?? 0);
     return source;
   }
 }

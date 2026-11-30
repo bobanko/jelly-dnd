@@ -167,8 +167,9 @@ test('samples preload once, deduplicate simultaneous traps, and stop on mute or 
           return gain;
         },
         disconnect() {},
-        start(when) {
+        start(when, offset = 0) {
           this.when = when;
+          this.offset = offset;
           started.push(this);
         },
         stop() {
@@ -197,6 +198,10 @@ test('samples preload once, deduplicate simultaneous traps, and stop on mute or 
   audio.play('bridge', 1, 0.14);
   assert.equal(started.length, 3);
   assert.ok(Math.abs(started[2].when - 1.14) < 1e-9);
+  assert.equal(started[2].offset, 0);
+  // The slap skips the faint knock that opens its recording.
+  audio.play('jellySlap');
+  assert.equal(started.at(-1).offset, 0.122);
   [2.55, 2.15, 1.75].forEach((delay) =>
     audio.playUI('skullCrack', 1, delay, { allowOverlap: true }),
   );
