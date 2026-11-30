@@ -124,8 +124,8 @@ function triangularFace(corners, value) {
 
 // A D4 face split into three corner regions, each carrying its corner's number near the
 // corner and upright towards it, as on a classic tetrahedral die.
-const D4_NUMERAL_AT = 0.48,
-  D4_NUMERAL_HALF = 0.27;
+const D4_NUMERAL_AT = 0.42,
+  D4_NUMERAL_HALF = 0.54;
 function cornerNumerals(mesh, corners, normal, values) {
   const center = corners[0].map(
     (_, axis) => (corners[0][axis] + corners[1][axis] + corners[2][axis]) / 3,
