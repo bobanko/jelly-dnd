@@ -8,6 +8,12 @@ import { jellySkullMesh, jellyBoneGeometry } from './geometry/skull.js';
 import { CHUNK_MELT, JELLY_REMAINS_FADE } from '../game/game-effects.js';
 
 const boneMesh = [];
+// The player skin materials in the shader's order (see customSkinFS).
+const SKIN_MATERIALS = ['jelly', 'plastic', 'metal', 'wood', 'stone', 'cmyk'];
+// Debris of a skin other than gel: opaque, drawn with chunkSolidFS (material 50 + slot).
+const SOLID_CHUNK = 50,
+  // Gel debris of the prism skin (material 45 + slot) next to plain jelly (40 + slot).
+  PRISM_CHUNK = 45;
 jellyBoneGeometry(boneMesh, [0, 0, 0], 0, lowSphere);
 
 function boneRotation(part) {
@@ -50,7 +56,7 @@ function drawJellyRemains(mesh, part) {
 
 export const effectsMethods = {
   effects(system, view) {
-    this.remainsCount = this.gelCount = 0;
+    this.remainsCount = this.gelCount = this.solidChunkCount = 0;
     if (
       !system ||
       (!system.particles.length &&
@@ -65,6 +71,9 @@ export const effectsMethods = {
       up = normalize(cross(view, across)),
       mesh = [],
       gel = [],
+      solid = [],
+      // Only the first player wears a skin (see renderer.js).
+      skinOf = (item) => (item.owner === 0 && this.playerSkin ? this.playerSkin.material : 'jelly'),
       items = [
         ...(system?.particles || []),
         ...(system?.rings || []),
@@ -85,8 +94,89 @@ export const effectsMethods = {
             : item.kind === 'chunk'
               ? 1 - Math.max(0, (item.age - item.life) / CHUNK_MELT + 1)
               : 1 - t * t * (3 - 2 * t),
-        from = mesh.length;
-      if (item.kind === 'chunk') {
+        from = mesh.length,
+        skin = item.slot === undefined ? 'jelly' : skinOf(item),
+        rigid = skin !== 'jelly' && skin !== 'cmyk';
+      if (item.kind === 'chunk' && item.piece && (skin !== 'jelly' || item.shape !== 'cube')) {
+        // A piece of the figure itself. Gel still wobbles and melts as below; a rigid skin
+        // holds its form and shrinks away at the end.
+        const melt = 1 - fade,
+          wobble = rigid
+            ? 0
+            : item.squash * Math.exp(-item.squashAge * 7) * Math.cos(item.squashAge * 24),
+          up = rigid ? fade : (1 - wobble) * (1 - 0.7 * melt),
+          wide = rigid ? fade : (1 + wobble * 0.5) * (1 + 0.35 * melt),
+          r = item.rotation,
+          bottom =
+            Math.abs(r[3]) * item.half[0] +
+            Math.abs(r[4]) * item.half[1] +
+            Math.abs(r[5]) * item.half[2],
+          scale = [wide, up, wide],
+          { mesh: shape, offset, rest } = item.piece,
+          target = rigid ? solid : mesh;
+        for (let k = 0; k < shape.length; k += 6) {
+          const p = [0, 1, 2].map((a) => shape[k + a] + offset[a]),
+            n = [shape[k + 3], shape[k + 4], shape[k + 5]],
+            place = [0, 0, 0],
+            normal = [0, 0, 0];
+          for (let axis = 0; axis < 3; axis++) {
+            const turned = r[axis * 3] * p[0] + r[axis * 3 + 1] * p[1] + r[axis * 3 + 2] * p[2];
+            place[axis] =
+              item.position[axis] + (axis === 1 ? (turned + bottom) * up - bottom : turned * wide);
+            normal[axis] =
+              (r[axis * 3] * n[0] + r[axis * 3 + 1] * n[1] + r[axis * 3 + 2] * n[2]) /
+              Math.max(scale[axis], 0.05);
+          }
+          const length = Math.hypot(...normal) || 1;
+          target.push(...place, ...normal.map((v) => v / length));
+          if (rigid)
+            // Where the point sat in the body's rest frame, so grain and pips run on.
+            target.push(
+              rest[0] + shape[k],
+              rest[1] + shape[k + 1],
+              rest[2] + shape[k + 2],
+              SOLID_CHUNK + item.slot,
+              item.shape === 'cube' ? 1 : 0,
+              SKIN_MATERIALS.indexOf(skin),
+            );
+          else target.push(...item.color, 0, 0, 0);
+        }
+        if (rigid) continue;
+      } else if ((item.kind === 'jelly' || item.kind === 'chunk') && rigid) {
+        // Splash droplets of a rigid skin are crumbs of it, tumbling about two axes.
+        const size = (item.size ?? Math.min(...item.half)) * (0.4 + 0.6 * fade),
+          a = (item.phase ?? 0) + item.age * (item.spin ?? 0),
+          b = (item.phase ?? 0) * 1.7 + item.age * (item.spin ?? 0) * 0.6,
+          rotation = [
+            [Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a) * Math.sin(b)],
+            [0, Math.cos(a), -Math.sin(a)],
+            [-Math.sin(b), Math.sin(a) * Math.cos(b), Math.cos(a) * Math.cos(b)],
+          ],
+          crumb = [];
+        box(crumb, [0, 0, 0], [size, size * 0.8, size], item.color, size * 0.15, 0, 1);
+        for (let k = 0; k < crumb.length; k += 12) {
+          const p = crumb.slice(k, k + 3),
+            n = crumb.slice(k + 3, k + 6);
+          for (const [v, offset] of [
+            [p, 1],
+            [n, 0],
+          ])
+            for (let axis = 0; axis < 3; axis++)
+              solid.push(
+                item.position[axis] * offset +
+                  rotation[axis][0] * v[0] +
+                  rotation[axis][1] * v[1] +
+                  rotation[axis][2] * v[2],
+              );
+          solid.push(
+            ...p.map((v, axis) => v + (item.phase ?? 0) * (axis + 1) * 0.13),
+            SOLID_CHUNK + item.slot,
+            0,
+            SKIN_MATERIALS.indexOf(skin),
+          );
+        }
+        continue;
+      } else if (item.kind === 'chunk') {
         // A broken-off piece of jelly: it wobbles flat after a landing and slumps into a
         // puddle as it melts, both about its lowest point.
         const melt = 1 - fade,
@@ -238,7 +328,7 @@ export const effectsMethods = {
             ? ((item.half[0] + item.half[1] + item.half[2]) * 2) / 3
             : item.size * 3;
         for (let k = 0; k < piece.length; k += 12) {
-          piece[k + 9] = 40 + item.slot;
+          piece[k + 9] = (skin === 'cmyk' ? PRISM_CHUNK : 40) + item.slot;
           piece[k + 10] = fade;
           piece[k + 11] = depth;
         }
@@ -269,10 +359,17 @@ export const effectsMethods = {
         mesh[k + 11] = 0;
       }
     }
+    // Rigid debris goes right after the remains, drawn with them in the opaque pass.
+    this.solidChunkCount = solid.length / 12;
     this.gelCount = gel.length / 12;
-    for (const value of gel) mesh.push(value);
-    if (!mesh.length) return 0;
-    const data = new Float32Array(mesh);
+    const total = mesh.length + solid.length + gel.length;
+    if (!total) return 0;
+    const data = new Float32Array(total),
+      remains = this.remainsCount * 12;
+    data.set(mesh.slice(0, remains));
+    data.set(solid, remains);
+    data.set(mesh.slice(remains), remains + solid.length);
+    data.set(gel, mesh.length + solid.length);
     // Concurrent bursts can exceed the usual upload size, especially with detailed skulls.
     if (data.byteLength > this.effectBuffer?.size) {
       const previous = this.effectBuffer;
@@ -283,7 +380,7 @@ export const effectsMethods = {
       previous.destroy();
     }
     this.device.queue.writeBuffer(this.effectBuffer, 0, data);
-    return mesh.length / 12;
+    return total / 12;
   },
   updateRunes(system, level) {
     const runes = [...(system?.runes || [])];
@@ -437,9 +534,11 @@ export const effectsMethods = {
       const gel = this.gelCount || 0,
         first = effectCount - gel;
       pass.setVertexBuffer(0, this.effectBuffer);
-      if (first > this.remainsCount) {
+      // Remains and rigid debris went with the opaque pass.
+      const start = this.remainsCount + (this.solidChunkCount || 0);
+      if (first > start) {
         pass.setPipeline(this.effectPipeline);
-        pass.draw(first - this.remainsCount, 1, this.remainsCount);
+        pass.draw(first - start, 1, start);
       }
       if (gel) {
         pass.setPipeline(this.chunkTintPipeline);

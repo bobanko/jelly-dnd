@@ -338,6 +338,8 @@ class Renderer {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
       alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
     });
+    // Debris of a rigid player skin: opaque, in the skin's own material.
+    this.chunkSolidPipeline = pipeline('solidVS', 'chunkSolidFS');
     // Jelly chunks: multiply the scene behind by the gel's transmission, then add its light.
     this.chunkTintPipeline = pipeline('solidVS', 'chunkTintFS', 'back', 4, 'less', false, {
       color: { srcFactor: 'zero', dstFactor: 'src', operation: 'add' },
@@ -1305,6 +1307,11 @@ class Renderer {
       opaque.setVertexBuffer(0, this.effectBuffer);
       opaque.draw(this.remainsCount);
     }
+    if (this.solidChunkCount) {
+      opaque.setPipeline(this.chunkSolidPipeline);
+      opaque.setVertexBuffer(0, this.effectBuffer);
+      opaque.draw(this.solidChunkCount, 1, this.remainsCount);
+    }
     const torchCount = assembling ? 0 : Math.min(8, (level.world.torches || []).length);
     if (torchCount) {
       opaque.setPipeline(this.flamePipeline);
@@ -1467,7 +1474,7 @@ class Renderer {
     }
     if (
       !order.length &&
-      (effectCount > this.remainsCount ||
+      (effectCount > this.remainsCount + (this.solidChunkCount || 0) ||
         this.beamCount ||
         (this.dust && this.dustCount) ||
         level.world.portals.length ||

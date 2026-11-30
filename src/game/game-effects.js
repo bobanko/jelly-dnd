@@ -1,5 +1,6 @@
 import Levels from '../world/levels.js';
 import { cells as LATTICE_CELLS, NODE_COUNT, RES, WIDTH } from '../world/soft-body.js';
+import { shapeChunk } from './chunk-shapes.js';
 import {
   JELLY_BONE_CENTER,
   JELLY_BONE_TILT,
@@ -404,31 +405,46 @@ class System {
     }
     return pieces;
   }
-  shatter(body, slot) {
+  shatter(body, slot, owner) {
     const random = () => this.random(),
       nodes = body.positions,
       lattice = nodes.length === NODE_COUNT,
+      shape = body.shapeName || 'cube',
+      cube = shape === 'cube',
       r = body.r || IDENTITY,
       core =
         body.core || [0, 1, 2].map((k) => nodes.reduce((sum, q) => sum + q[k], 0) / nodes.length),
+      // Other figures break along their own rest frame: world = node mean + r (rest - rest mean).
+      rest = body.shapeDef?.rest,
+      mean = [0, 1, 2].map((k) => nodes.reduce((sum, q) => sum + q[k], 0) / nodes.length),
+      restMean = rest && [0, 1, 2].map((k) => rest.reduce((sum, q) => sum + q[k], 0) / rest.length),
       // A falling body keeps its fall; sideways drift is capped so chunks stay near.
       carry = (body.coreVelocity || [0, 0, 0]).map((v, k) =>
         k === 1 ? Math.min(v, 2) : Math.max(-1.5, Math.min(1.5, v)) * 0.6,
       ),
       cell = WIDTH / RES;
     for (const piece of this.splitCells()) {
+      // The figure's own piece of these cells; the cube keeps its rounded boxes as jelly and
+      // wears this piece only in another material (see effects.js).
+      const part = shapeChunk(shape, piece.cell, piece.size);
+      if (!part && !cube) continue;
       // Offset of the piece's centre in the jelly's own frame.
-      const local = piece.cell.map((v, k) => (v + piece.size[k] / 2) * cell - WIDTH / 2);
+      const local = cube
+        ? piece.cell.map((v, k) => (v + piece.size[k] / 2) * cell - WIDTH / 2)
+        : part.centre.map((v, k) => v - restMean[k]);
       let center;
-      if (lattice) {
+      if (cube && lattice) {
         // Follow the deformed lattice: the mean of the piece's cell nodes.
         const ids = new Set(piece.ids.flatMap((i) => LATTICE_CELLS[i]));
         center = [0, 0, 0];
         for (const id of ids) for (let k = 0; k < 3; k++) center[k] += nodes[id][k] / ids.size;
-      } else
+      } else {
+        const origin = cube ? core : mean;
         center = [0, 1, 2].map(
-          (k) => core[k] + r[k * 3] * local[0] + r[k * 3 + 1] * local[1] + r[k * 3 + 2] * local[2],
+          (k) =>
+            origin[k] + r[k * 3] * local[0] + r[k * 3 + 1] * local[1] + r[k * 3 + 2] * local[2],
         );
+      }
       let out = center.map((v, k) => v - core[k]);
       const distance = Math.hypot(...out);
       if (distance < 0.05) {
@@ -446,9 +462,20 @@ class System {
         velocity: out.map((v, k) => carry[k] + v * speed + (k === 1 ? 1.8 + random() * 1.5 : 0)),
         rotation: r.slice(),
         omega: axis.map((v) => (v / axisLength) * spin),
-        half: piece.size.map((v) => v * cell * (0.42 + random() * 0.05)),
+        half: cube
+          ? piece.size.map((v) => v * cell * (0.42 + random() * 0.05))
+          : part.half.map((v) => v * 0.97),
         color: palettes[slot],
         slot,
+        owner,
+        shape,
+        // The figure's piece about its own centre, which sits `offset` from the chunk's, and
+        // where that centre lies in the body's rest frame (for the skin's texture).
+        piece: part && {
+          mesh: part.mesh,
+          offset: cube ? part.centre.map((v, k) => v - local[k]) : [0, 0, 0],
+          rest: part.centre,
+        },
         squash: 0,
         squashAge: 0,
         age: 0,
@@ -958,7 +985,7 @@ class System {
         color = palettes[slot],
         count = this.reducedMotion ? 6 : 10;
       if (event.beam) this.laserImpact(event.beam, player, this.reducedMotion ? 2 : 10);
-      if (!this.reducedMotion) this.shatter(body, slot);
+      if (!this.reducedMotion) this.shatter(body, slot, event.player);
       const life = this.reducedMotion ? Math.min(0.3, player.respawnTimer || 0.3) : 0.55;
       for (let i = 0; i < count; i++) {
         const q = body.positions[Math.floor(random() * body.positions.length)],
@@ -977,6 +1004,7 @@ class System {
           spin: (random() < 0.5 ? -1 : 1) * (5 + random() * 9),
           color,
           slot,
+          owner: event.player,
           age: 0,
           life: life * (0.7 + random() * 0.3),
         });

@@ -4,6 +4,7 @@ import * as JellyGPU from './renderer/index.js';
 import * as JellySoftBody from './world/soft-body.js';
 import * as JellyPhysics from './world/physics.js';
 import * as JellyEffects from './game/game-effects.js';
+import { prepareShapeChunks } from './game/chunk-shapes.js';
 import {
   GameAudio,
   JellyCollisionSounds,
@@ -2243,6 +2244,8 @@ function applyPlayer1Shape(shape = sceneRenderer?.playerSkin?.shape || 'cube') {
   if (!players?.[0]) return;
   players[0].shape = shape;
   soft.get(players[0]).setShape?.(shape);
+  // Cut the figure's debris pieces now, between frames, rather than on its first break.
+  globalThis.setTimeout?.(() => prepareShapeChunks(shape), 0);
 }
 for (const radio of document.querySelectorAll('[name=player1-skin-material]'))
   radio.addEventListener('change', (e) =>

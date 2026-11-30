@@ -58,18 +58,30 @@ export const skin = `
  // local.x fades the piece out, local.z is its depth.
  struct Gel { transmission:vec3f, glow:vec3f };
  fn chunkGel(o:Out)->Gel{
-  let slot=o.material-40.;let pigment=gelPigment(slot);
+  // The prism skin's pieces (45 + slot) split the light like the body does (cmykPrismSkin).
+  let prism=o.material>44.5;let slot=o.material-select(40.,45.,prism);let pigment=gelPigment(slot);
   let n=normalize(o.normal);let ray=select(normalize(vec3f(scene.vp[0].z,scene.vp[1].z,scene.vp[2].z)),normalize(o.world-scene.eye.xyz),scene.eye.w>.5);
   let facing=max(0.,dot(n,-ray));
   // Grazing views cross more gel, as at the jelly's own edges.
   let thick=max(.03,o.local.z*(.7+.8*(1.-facing)));
-  let transmission=exp(-gelAbsorption(2.+slot)*thick*1.2);
+  var transmission=exp(-gelAbsorption(2.+slot)*thick*1.2);
   let f=.025+.975*pow(1.-facing,5.);let mirror=min(.85,f*.78+.025);
   var glow=pigment*(1.-transmission)*.55*(1.-mirror)+environment(reflect(ray,n))*mirror;
   glow+=pigment*pow(1.-facing,3.)*.34;
   let l=normalize(scene.light.xyz-o.world);let h=normalize(l-ray);
   glow+=(vec3f(1.25,1.15,.95)+pigment*.3)*pow(max(0.,dot(n,h)),260.);
   glow+=pigment*.07+pigment*.28*pow(max(0.,dot(-n,l)),2.)*exp(-thick*2.);
+  if(prism){
+   let w=pow(abs(n),vec3f(1.4));let axisW=w/max(dot(w,vec3f(1.)),.001);
+   let phase=dot(o.world,ray)*5.2+facing*3.1+thick*2.4;
+   let cFilter=mix(vec3f(1.),vec3f(.05,.96,1.),clamp(axisW.x*1.15+.24*sin(phase),0.,1.));
+   let mFilter=mix(vec3f(1.),vec3f(1.,.06,.92),clamp(axisW.y*1.15+.24*sin(phase+2.094),0.,1.));
+   let yFilter=mix(vec3f(1.),vec3f(1.,.95,.06),clamp(axisW.z*1.15+.24*sin(phase+4.188),0.,1.));
+   let spectrum=.5+.5*cos(phase*1.35+vec3f(0.,2.094,4.188));
+   transmission=cFilter*mFilter*yFilter;
+   glow=transmission*.16+spectrum*(.12+.38*pow(1.-facing,2.1))+environment(reflect(ray,n))*mirror
+    +(vec3f(1.25,1.2,1.15)+spectrum*.45)*pow(max(0.,dot(n,h)),240.);
+  }
   let fog=smoothstep(.05,1.2,scene.finish.y-o.world.y)*.96;let fade=clamp(o.local.x,0.,1.);
   var g:Gel;
   g.transmission=mix(vec3f(1.),transmission*(1.-mirror)*(1.-fog),fade);
@@ -217,6 +229,58 @@ export const skin = `
   color+=(vec3f(1.25,1.2,1.15)+spectrum*.45)*pow(max(0.,dot(bn,h)),240.);
   return color;
  }
+ // Plastic, metal, wood and stone: the opaque skins, lit like the dungeon. Pip terms come in
+ // from the caller, which takes their derivatives in uniform control flow.
+ struct SkinShade { color:vec3f, marks:vec3f };
+ fn opaqueSkin(o:Out,mat:f32,isCube:bool,pip:vec3f,pipXDeriv:f32,pipBn:vec3f)->SkinShade{
+  let n=normalize(o.normal);
+  let ray=select(normalize(vec3f(scene.vp[0].z,scene.vp[1].z,scene.vp[2].z)),normalize(o.world-scene.eye.xyz),scene.eye.w>.5);
+  let l=normalize(scene.light.xyz-o.world);let h=normalize(l-ray);
+  var color:vec3f;var marks=vec3f(0.);
+  let lit=dungeonLightOn(o.world,n,n.y,1.,o.material-2.);
+  let refl=environment(normalize(reflect(ray,n)+o.local*.41));
+  let grazing=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
+  let glint=pow(max(0.,dot(n,h)),68.);
+  marks=lit.marks;
+  if(mat<1.5){
+   color=vec3f(.88,.89,.86)*lit.light+refl*(.025+.13*grazing)+vec3f(1.,.88,.71)*glint*.38;
+  }else if(mat<2.5){
+   let axis=o.local.y+.29*o.local.z+.08*o.local.x;
+   let brush=sin(1120.*axis+1.6*sin(axis*139.))+.5*sin(823.*axis);
+   color=vec3f(.83,.88,.96)*refl*(.72+.038*brush)+lit.light*.24+vec3f(.68,.82,1.)*pow(max(0.,dot(n,h)),23.)*.35;
+  }else{
+   // Grain is painted in rest space (o.local), so it blends by the rest-space normal too:
+   // the world normal turns with the body and would project a face along itself.
+   let blend=pow(abs(normalize(o.restNormal)),vec3f(7.));let weight=blend/max(dot(blend,vec3f(1.)),.001);
+   if(mat<3.5){
+    color=skinWoodGrain(o.local,weight)*lit.light*1.45+vec3f(1.,.88,.71)*pow(max(0.,dot(n,h)),30.)*.065;
+   }else{
+    color=skinStoneGrain(o.local*1.16,weight)*lit.light*1.65+vec3f(.014,.018,.024)*(1.+grazing);
+   }
+  }
+  color+=marks;
+  if(isCube){
+   let x=length(pip.yz);let aa=max(.02,pipXDeriv*.8);
+   let paintMask=max(pip.x,1.-smoothstep(1.13-aa,1.13+aa,x));
+   let rim=.60+.4*smoothstep(.005,.14,1.-x);
+   let pipColor=skinInlayShade(o.color,pipBn,rim,o.world,normalize(l-ray),ray,marks,o.material-2.);
+   color=mix(color,pipColor,paintMask);
+  }
+  return SkinShade(color,marks);
+ }
+ // Debris of an opaque skin (material 50 + slot): color carries the rest-frame position, so
+ // grain and pips carry on from the body; local.y marks the cube's, local.z the material.
+ @fragment fn chunkSolidFS(o:Out)->@location(0) vec4f{
+  let slot=o.material-50.;var s=o;s.local=o.color;s.color=gelPigment(slot);s.material=2.+slot;
+  let flat=cross(dpdx(o.color),dpdy(o.color));
+  s.restNormal=select(vec3f(0.,1.,0.),flat,dot(flat,flat)>1e-24);
+  let pip=pipShape(s.local);let pipXDeriv=fwidth(length(pip.yz));
+  let pipBn=bumpNormal(normalize(o.normal),o.world,pipSlope(s.local,pip),s.local);
+  // Pips only on what was the cube's outside, not on the faces it broke along.
+  let a=abs(s.local);let outside=max(a.x,max(a.y,a.z))>.34;
+  let shade=opaqueSkin(s,o.local.z,o.local.y>.5&&outside,pip,pipXDeriv,pipBn);
+  return vec4f(voidFog(o.world,shade.color),1.);
+ }
  @fragment fn customSkinFS(o:Out)->@location(0) vec4f{
   let uvDeriv=max(length(dpdx(o.skinUV)),length(dpdy(o.skinUV)));
   let pip=pipShape(o.local);let pipXDeriv=fwidth(length(pip.yz));let pipSlopeVec=pipSlope(o.local,pip);
@@ -232,35 +296,7 @@ export const skin = `
   }else if(mat>4.5){
    color=cmykPrismSkin(o,isCube);
   }else{
-   let lit=dungeonLightOn(o.world,n,n.y,1.,o.material-2.);
-   let refl=environment(normalize(reflect(ray,n)+o.local*.41));
-   let grazing=pow(1.-clamp(dot(n,-ray),0.,1.),3.);
-   let glint=pow(max(0.,dot(n,h)),68.);
-   marks=lit.marks;
-   if(mat<1.5){
-    color=vec3f(.88,.89,.86)*lit.light+refl*(.025+.13*grazing)+vec3f(1.,.88,.71)*glint*.38;
-   }else if(mat<2.5){
-    let axis=o.local.y+.29*o.local.z+.08*o.local.x;
-    let brush=sin(1120.*axis+1.6*sin(axis*139.))+.5*sin(823.*axis);
-    color=vec3f(.83,.88,.96)*refl*(.72+.038*brush)+lit.light*.24+vec3f(.68,.82,1.)*pow(max(0.,dot(n,h)),23.)*.35;
-   }else{
-    // Grain is painted in rest space (o.local), so it blends by the rest-space normal too:
-    // the world normal turns with the body and would project a face along itself.
-    let blend=pow(abs(normalize(o.restNormal)),vec3f(7.));let weight=blend/max(dot(blend,vec3f(1.)),.001);
-    if(mat<3.5){
-     color=skinWoodGrain(o.local,weight)*lit.light*1.45+vec3f(1.,.88,.71)*pow(max(0.,dot(n,h)),30.)*.065;
-    }else{
-     color=skinStoneGrain(o.local*1.16,weight)*lit.light*1.65+vec3f(.014,.018,.024)*(1.+grazing);
-    }
-   }
-   color+=marks;
-   if(isCube){
-    let x=length(pip.yz);let aa=max(.02,pipXDeriv*.8);
-    let paintMask=max(pip.x,1.-smoothstep(1.13-aa,1.13+aa,x));
-    let rim=.60+.4*smoothstep(.005,.14,1.-x);
-    let pipColor=skinInlayShade(o.color,pipBn,rim,o.world,normalize(l-ray),ray,marks,o.material-2.);
-    color=mix(color,pipColor,paintMask);
-   }
+   let shade=opaqueSkin(o,mat,isCube,pip,pipXDeriv,pipBn);color=shade.color;marks=shade.marks;
   }
   if(region>=10u){
    let idx=region-10u;

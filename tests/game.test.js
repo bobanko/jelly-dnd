@@ -4,6 +4,7 @@ import * as LevelCamera from '../src/camera/level-camera.js';
 import { CameraShake } from '../src/camera/camera-shake.js';
 import Levels from '../src/world/levels.js';
 import * as GameEffects from '../src/game/game-effects.js';
+import * as ChunkShapes from '../src/game/chunk-shapes.js';
 import * as GameAudio from '../src/game/game-audio.js';
 import * as SoundCatalog from '../src/game/sound-catalog.js';
 import * as Physics from '../src/world/physics.js';
@@ -90,6 +91,7 @@ async function game(options = {}) {
     './world/physics.js': Physics,
     './world/soft-body.js': SoftBody,
     './game/game-effects.js': GameEffects,
+    './game/chunk-shapes.js': ChunkShapes,
     './game/game-audio.js': { ...GameAudio, GameAudio: options.audioClass || GameAudio.GameAudio },
     './game/sound-catalog.js': SoundCatalog,
     './renderer/index.js': sandbox.JellyGPU,
