@@ -41,6 +41,18 @@ function multiply(a, b, out) {
       out[j * 3 + k] = 0 + a[j * 3] * b[k] + a[j * 3 + 1] * b[3 + k] + a[j * 3 + 2] * b[6 + k];
   return out;
 }
+// A body that may lie on any face (a D4): its sides are all faces but the one nearest the
+// floor, as their horizontal world normals.
+function sideFaces(r, planes) {
+  const normals = planes.map(({ normal }) => [
+    r[0] * normal[0] + r[1] * normal[1] + r[2] * normal[2],
+    r[3] * normal[0] + r[4] * normal[1] + r[5] * normal[2],
+    r[6] * normal[0] + r[7] * normal[1] + r[8] * normal[2],
+  ]);
+  let down = 0;
+  for (let f = 1; f < normals.length; f++) if (normals[f][1] < normals[down][1]) down = f;
+  return normals.filter((_, f) => f !== down).map((n) => [n[0], n[2]]);
+}
 function nearestMovementFace(r, direction, shape = 'cube') {
   const length = DMath.hypot(direction.x, direction.z);
   if (length < 1e-8) return null;
@@ -53,10 +65,12 @@ function nearestMovementFace(r, direction, shape = 'cube') {
             [r[2], r[8]],
             [-r[2], -r[8]],
           ]
-        : (SHAPES[shape]?.lateralNormals || []).map(([nx, nz]) => [
-            r[0] * nx + r[2] * nz,
-            r[6] * nx + r[8] * nz,
-          ]);
+        : SHAPES[shape]?.settlesOnFace
+          ? sideFaces(r, SHAPES[shape].facePlanes)
+          : (SHAPES[shape]?.lateralNormals || []).map(([nx, nz]) => [
+              r[0] * nx + r[2] * nz,
+              r[6] * nx + r[8] * nz,
+            ]);
   let best = null,
     bestDot = -Infinity;
   for (const face of faces) {
@@ -238,13 +252,16 @@ const SLIP_STEP = 0.008,
 // pushed over one pivots back onto its side. Rolling off sideways it simply drops, still lying.
 // A jelly's test tumble (see wantsTumble): how long the quarter turn takes, and the pause
 // before the next one.
-// A D4 on the ground turns its base face back down: angular speed per radian of tilt, and how
-// fast its turn follows that.
+// A D4 on the ground turns the face nearest the floor flat down: angular speed per radian of
+// tilt, and how fast its turn follows that.
 // Tipped further than FACE_SETTLE_FREE (radians) it is also let off the idle brake and floor
 // friction, which would otherwise hold it on the edge.
 const FACE_SETTLE_RATE = 9,
   FACE_SETTLE_RESPONSE = 18,
   FACE_SETTLE_FREE = 0.12;
+// A D4 tumbles over an edge by the supplement of its dihedral angle.
+// π − acos(1/3), written out: the simulation keeps to bit-reproducible maths.
+const D4_TUMBLE_ANGLE = 1.9106332362490184;
 const TUMBLE_TIME = 0.24,
   TUMBLE_REST = 0.04,
   TUMBLE_MODES = ['step', 'key', 'edge'];
@@ -627,8 +644,9 @@ function d4ShapeSpec() {
     innerTet: P,
     faceIdx,
     facePlanes,
-    // Too narrow a base to keep its footing on its own: step() keeps this face down.
-    baseFace: 0,
+    // Too narrow a base to keep its footing on its own: step() turns the face nearest the
+    // floor flat down, and it steers and tumbles by its faces.
+    settlesOnFace: true,
     bevel,
     skinTet: [1, 2, 3, 4],
     lateralNormals,
@@ -1495,14 +1513,55 @@ class System {
         Math.abs((q.y || 0) - y) < 0.8
       )
         return false;
-    b.tumble = {
-      from: center.slice(),
-      to: [to[0], center[1], to[1]],
-      axis: [d.z, 0, -d.x],
-      time: 0,
-      offsets: b.positions.map((n) => sub(n, center)),
-    };
+    b.tumble = b.shapeDef.settlesOnFace
+      ? this.faceTumble(b, center, input, magnitude)
+      : {
+          from: center.slice(),
+          to: [to[0], center[1], to[1]],
+          axis: [d.z, 0, -d.x],
+          time: 0,
+          offsets: b.positions.map((n) => sub(n, center)),
+        };
     return true;
+  }
+  // A D4 tips flat over the edge of the face it stands on that leads the way it goes, on to
+  // the next face. Its rounded body is the inner tetrahedron grown by the bevel, so turning
+  // about that tetrahedron's edge keeps it touching the floor all the way over: no hop.
+  faceTumble(b, center, input, magnitude) {
+    const spec = b.shapeDef,
+      r = b.r,
+      way = [input.x / magnitude, 0, input.z / magnitude];
+    spec.restMean ??= spec.rest
+      .reduce((sum, q) => add(sum, q), [0, 0, 0])
+      .map((v) => v / spec.rest.length);
+    const corner = (i) => add(center, mv(r, sub(spec.innerTet[i], spec.restMean)));
+    let down = 0;
+    for (let f = 1; f < spec.facePlanes.length; f++)
+      if (mv(r, spec.facePlanes[f].normal)[1] < mv(r, spec.facePlanes[down].normal)[1]) down = f;
+    const ids = spec.faceIdx[down],
+      corners = ids.map(corner),
+      middle = mul(add(add(corners[0], corners[1]), corners[2]), 1 / 3);
+    let best = null;
+    for (let k = 0; k < 3; k++) {
+      const a = corners[k],
+        c = corners[(k + 1) % 3],
+        out = sub(mul(add(a, c), 0.5), middle),
+        lead = (out[0] * way[0] + out[2] * way[2]) / (DMath.hypot(out[0], out[2]) || 1);
+      if (!best || lead > best.lead) best = { lead, a, c };
+    }
+    const pivot = best.a,
+      edge = sub(best.c, best.a);
+    let axis = mul(edge, 1 / (len(edge) || 1));
+    // Turned the way that carries the centre forward.
+    const swing = cross(axis, sub(center, pivot));
+    if (swing[0] * way[0] + swing[2] * way[2] < 0) axis = mul(axis, -1);
+    return {
+      pivot,
+      axis,
+      turn: D4_TUMBLE_ANGLE,
+      time: 0,
+      offsets: b.positions.map((n) => sub(n, pivot)),
+    };
   }
   // The centre follows a rolling cube: on to the next cell, rising by its half diagonal over
   // the edge, while the body turns a quarter turn; then the solver takes over again.
@@ -1510,10 +1569,11 @@ class System {
     const t = b.tumble;
     t.time = Math.min(TUMBLE_TIME, t.time + dt);
     const s = t.time / TUMBLE_TIME,
-      angle = (Math.PI / 2) * s,
+      angle = (t.turn ?? Math.PI / 2) * s,
       r = axisRotation(t.axis, angle),
       rise = 0.4 * (Math.SQRT2 * DMath.sin(angle + Math.PI / 4) - 1),
-      c = t.from.map((v, k) => v + (t.to[k] - v) * s + (k === 1 ? rise : 0));
+      // A faceted body turns about its pivot edge; the cube's centre follows its own arc.
+      c = t.pivot ?? t.from.map((v, k) => v + (t.to[k] - v) * s + (k === 1 ? rise : 0));
     b.positions.forEach((n, i) => {
       const q = t.offsets[i];
       for (let k = 0; k < 3; k++)
@@ -2003,7 +2063,7 @@ class System {
         crateGrounded = b.rigid && touchingGround,
         stableCratePush = b.pushingCrate && touchingGround;
       let omega = mv(inverse(inertia), angular),
-        // A D4 turning back onto its base (below): an extra spin about the pivot it stands on,
+        // A D4 turning back onto a face (below): an extra spin about the pivot it stands on,
         // added straight to the node velocities.
         righting = null;
       if (b.slides) omega = [0, 0, 0];
@@ -2016,13 +2076,17 @@ class System {
           omega[0] *= tiltDamping;
           omega[2] *= tiltDamping;
         }
-        // A D4 pushed along would tip onto an edge and balance there: on the ground it keeps
-        // its base face down, so it slides like the cube. It turns back pivoting on what it
-        // stands on: turned about its centre, the edge would have to slide and friction would
-        // hold it there.
+        // A D4 pushed along would tip onto an edge and balance there: on the ground it turns
+        // the face nearest the floor flat down, so it slides like the cube. It turns pivoting
+        // on what it stands on: turned about its centre, the edge would have to slide and
+        // friction would hold it there.
         b.faceSettling = false;
-        if (b.shapeDef.baseFace !== undefined && (touchingGround || b.support) && !b.tumble) {
-          const down = mv(b.r, b.shapeDef.facePlanes[b.shapeDef.baseFace].normal);
+        if (b.shapeDef.settlesOnFace && (touchingGround || b.support) && !b.tumble) {
+          let down = null;
+          for (const { normal } of b.shapeDef.facePlanes) {
+            const n = mv(b.r, normal);
+            if (!down || n[1] < down[1]) down = n;
+          }
           // Turning `down` onto -Y: about down × (0, -1, 0), by the angle between them.
           const ax = down[2],
             az = -down[0],
@@ -2044,14 +2108,22 @@ class System {
               for (let k = 0; k < 3; k++) pivot[k] += node[k];
               resting++;
             }
-            righting = { turnX, turnZ, pivot: pivot.map((v) => v / resting) };
+            righting = { turnX, turnZ, yaw: 0, pivot: pivot.map((v) => v / resting) };
           }
         }
         const face = nearestMovementFace(b.r, b.driveDirection || { x: 0, z: 0 }, b.shapeName);
         if (face) {
           const targetOmega = Math.max(-5.6, Math.min(5.6, face.angle * 14));
-          const response = stableCratePush ? 50 : 10;
-          omega[1] += (targetOmega - omega[1]) * (1 - DMath.exp(-dt * response));
+          const response = stableCratePush ? 50 : 10,
+            yaw = (targetOmega - omega[1]) * (1 - DMath.exp(-dt * response));
+          omega[1] += yaw;
+          // Friction under its narrow base swings a D4 point first, and the turn above only
+          // nudges the lattice: while it is driven, the flat face nearest the way it goes is
+          // turned to lead, straight into the node velocities, and its point trails behind.
+          if (b.shapeDef.settlesOnFace && b.driven) {
+            righting ??= { turnX: 0, turnZ: 0, yaw: 0, pivot: center };
+            righting.yaw = yaw;
+          }
         }
       }
       const damping = DMath.exp(-dt * (3 + this.decay * 10)),
@@ -2072,13 +2144,13 @@ class System {
         v[2] = rigid2 + (v[2] - rigid2) * keep;
         if (righting) {
           // turn × (node − pivot): the turn about the pivot, which stays where it is.
-          const { turnX, turnZ, pivot } = righting,
+          const { turnX, turnZ, yaw, pivot } = righting,
             r0 = node[0] - pivot[0],
             r1 = node[1] - pivot[1],
             r2 = node[2] - pivot[2];
-          v[0] -= turnZ * r1;
+          v[0] += yaw * s2 - turnZ * r1;
           v[1] += turnZ * r0 - turnX * r2;
-          v[2] += turnX * r1;
+          v[2] += turnX * r1 - yaw * s0;
         }
         energy += (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) / count;
       }

@@ -260,28 +260,43 @@ test('meeple and pawn collide by their figure, not by a box', () => {
   }
 });
 
-test('a d4 walked about keeps standing on its base instead of balancing on an edge', () => {
-  const { soft, players, step } = setup([[5, 5]]);
+test('a d4 walked about lies flat on a face, leads with a face and tumbles over an edge', () => {
+  const { world, soft, players, step } = setup([[5, 5]]);
   players[0].shape = 'd4';
   step([], 1);
   const body = soft.get(players[0]);
   body.setShape('d4');
   step([], 60);
-  const baseDown = () => {
-    body.orientation();
-    return -body.r[4];
-  };
+  const faceYs = () => {
+      body.orientation();
+      const r = body.r;
+      return body.shapeDef.facePlanes.map(
+        ({ normal: n }) => r[3] * n[0] + r[4] * n[1] + r[5] * n[2],
+      );
+    },
+    flat = () => Math.min(...faceYs()) < -0.99;
   for (const [x, z] of [
     [1, 0],
     [0, 1],
     [-1, 0],
     [0, -1],
   ]) {
-    step([{ x, z }], 30);
+    step([{ x, z }], 40);
+    // A flat face leads the way it goes, the point trails behind.
+    body.orientation();
+    const r = body.r,
+      lead = Math.max(
+        ...body.shapeDef.facePlanes.map(({ normal: n }) => {
+          const wx = r[0] * n[0] + r[1] * n[1] + r[2] * n[2],
+            wz = r[6] * n[0] + r[7] * n[1] + r[8] * n[2];
+          return (wx * x + wz * z) / Math.hypot(wx, wz);
+        }),
+      );
+    assert.ok(lead > 0.95, `a face leads towards ${x},${z}: ${lead}`);
     step([], 120);
-    assert.ok(baseDown() < -0.99, `base face down after moving ${x},${z}: ${baseDown()}`);
+    assert.ok(flat(), `flat on a face after moving ${x},${z}`);
   }
-  // Knocked well over, it rights itself.
+  // Knocked well over, it settles flat on a face again.
   const c = body.summarize(),
     cos = Math.cos(1.9),
     sin = Math.sin(1.9);
@@ -294,6 +309,22 @@ test('a d4 walked about keeps standing on its base instead of balancing on an ed
   body.old = body.positions.map((p) => p.slice());
   body.velocities.forEach((v) => v.fill(0));
   step([], 120);
-  assert.ok(baseDown() < -0.99);
+  assert.ok(flat());
   assert.equal(players[0].state, 'alive');
+  // A tumble tips it flat over an edge on to another face, without a hop.
+  world.rollMode = 'key';
+  const before = faceYs().indexOf(Math.min(...faceYs())),
+    start = body.summarize()[0];
+  let lowest = Infinity;
+  for (let i = 0; i < 40; i++) {
+    step([{ x: 1, z: 0, roll: true }], 1);
+    lowest = Math.min(lowest, ...body.positions.map((n) => n[1]));
+  }
+  step([], 60);
+  const after = faceYs();
+  assert.ok(Math.min(...after) < -0.99);
+  assert.notEqual(after.indexOf(Math.min(...after)), before);
+  assert.ok(body.summarize()[0] > start + 0.3, 'it went the way it was sent');
+  assert.ok(Math.abs(Math.min(...body.positions.map((n) => n[1])) - 0.035) < 0.01, 'on the floor');
+  assert.ok(lowest > 0.02, 'never pressed into the floor');
 });
