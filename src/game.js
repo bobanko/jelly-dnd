@@ -788,8 +788,11 @@ function stepWorld(input) {
       resumeHeldKeys(event.player);
       gameAudio.play('land');
       gameAudio.play('jellySlap');
-    } else if (event.type === 'tumble') gameAudio.play('land');
-    else if (event.type === 'pickup') tone(720);
+    } else if (event.type === 'tumble') {
+      // Setting down on the next face sounds like a landing: the thud and its gel slap.
+      gameAudio.play('land');
+      gameAudio.play('jellySlap');
+    } else if (event.type === 'pickup') tone(720);
     else if (event.type === 'archerShot') gameAudio.play('arrow');
     else if (event.type === 'arrowBlock' && event.durability > 0) woodHit();
     else if (event.type === 'shieldBreak') woodHit(true);
