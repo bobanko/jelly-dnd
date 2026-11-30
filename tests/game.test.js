@@ -112,17 +112,23 @@ async function game(options = {}) {
   const source =
     fs.readFileSync('src/game.js', 'utf8') +
     '\nexport function evaluateTest(source){return eval(source);}';
-  const entry = new vm.SourceTextModule(source, { context });
+  const entry = new vm.SourceTextModule(source, { context }),
+    // Every linked module stays reachable from here: Node crashes (SIGSEGV in its synthetic
+    // module evaluation) when a SyntheticModule's wrapper is collected before the entry
+    // evaluates it, and nothing else holds the ones returned from link().
+    linked = [];
   await entry.link((specifier) => {
     const api = dependencies[specifier];
     if (!api) throw Error('Unexpected game dependency: ' + specifier);
-    return new vm.SyntheticModule(
+    const module = new vm.SyntheticModule(
       Object.keys(api),
       function () {
         for (const [key, value] of Object.entries(api)) this.setExport(key, value);
       },
       { context },
     );
+    linked.push(module);
+    return module;
   });
   await entry.evaluate();
   if (!options.intro)
@@ -152,6 +158,7 @@ async function game(options = {}) {
       listeners.keydown({ key, code, preventDefault: noop, ...options }),
     up: (key, code = codeFor(key)) => listeners.keyup({ key, code, preventDefault: noop }),
     blur: () => listeners.blur(),
+    modules: linked,
   };
 }
 

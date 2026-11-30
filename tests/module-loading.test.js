@@ -5,18 +5,19 @@ import { instrumentModule } from './browser-harness.js';
 
 async function loadInstrumented(context, entry, start) {
   const source = "import {start} from './fixture.js'; let counter=start;";
-  const module = new vm.SourceTextModule(instrumentModule(source, entry), { context });
-  await module.link(
-    () =>
-      new vm.SyntheticModule(
-        ['start'],
-        function () {
-          this.setExport('start', start);
-        },
-        { context },
-      ),
-  );
+  const module = new vm.SourceTextModule(instrumentModule(source, entry), { context }),
+    // Held until it is evaluated: Node crashes if the SyntheticModule's wrapper is collected
+    // before the entry evaluates it (see game.test.js).
+    fixture = new vm.SyntheticModule(
+      ['start'],
+      function () {
+        this.setExport('start', start);
+      },
+      { context },
+    );
+  await module.link(() => fixture);
   await module.evaluate();
+  return fixture;
 }
 
 test('browser inspection can read and change private ES module state without globalizing it', async () => {
