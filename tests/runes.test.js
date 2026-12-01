@@ -45,7 +45,7 @@ test('runes and sigils round-trip through the level format with defaults', () =>
 
 test('a rune group without a sigil or a number is reported', () => {
   const m = map({ sigils: [] });
-  assert.ok(Levels.issues(m).some((s) => s.includes('индикатор')));
+  assert.ok(Levels.issues(m).some((s) => s.includes('сигил')));
   const lone = map({ runes: [{ x: 4, z: 4, color: 'red' }], sigils: [] });
   assert.ok(Levels.issues(lone).some((s) => s.includes('число')));
 });
@@ -77,6 +77,24 @@ test('a rune group fires only when every rune holds a cube whose faces meet the 
   // The lone red rune wants more than three.
   assert.equal(world.runeState(red, [jelly(4, 4, 3)]).state, 'partial');
   assert.equal(world.runeState(red, [jelly(4, 4, 4)]).state, 'active');
+});
+
+test('a sigil without runes of its colour still forms a group, which never fires', () => {
+  const m = map({ sigils: [...map().sigils, { x: 0, z: 3, color: 'blue', op: '<', value: 5 }] }),
+    world = Levels.instantiate(m, Physics, Soft).world,
+    groups = world.runeGroups,
+    blue = groups.at(-1);
+  // Groups with runes keep their order; the lone sigil's group comes after them.
+  assert.deepEqual(
+    groups.map((g) => g.color),
+    ['violet', 'red', 'blue'],
+  );
+  assert.equal(blue.sigil.id, 'sigil-2');
+  assert.deepEqual(blue.runes, []);
+  // An empty sum (0) is below 5, yet a group with no runes is never complete.
+  assert.equal(world.runeState(blue, []).state, 'idle');
+  assert.ok(!world.active(world.triggerIndex('blue'), []));
+  assert.ok(Levels.issues(m).some((s) => s.includes('нет рун его цвета')));
 });
 
 test('rune conditions and labels', () => {

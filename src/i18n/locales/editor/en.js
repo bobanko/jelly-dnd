@@ -333,7 +333,7 @@ export default {
   'нужен каменный блок крепления.': 'needs a stone attachment block.',
   'выбранная цель не участвует в уровне.': 'the selected target is not in the level.',
   'находится внутри камня.': 'is inside stone.',
-  'Индикатор рун': 'Rune sigil',
+  'Сигил рун': 'Rune sigil',
   Руна: 'Rune',
   Группа: 'Group',
   'Условие суммы граней': 'Face sum condition',
@@ -346,16 +346,15 @@ export default {
   'механизмов:': 'mechanisms:',
   'Кубики-желейки встают на все руны группы; когда сумма верхних граней выполняет условие, группа срабатывает как кнопка.':
     'Cube jellies stand on every rune of the group; when the sum of their top faces meets the condition, the group fires like a pressure plate.',
-  'Условие группы задаёт индикатор её цвета.': 'The sigil of its colour sets the group condition.',
-  'группе из нескольких рун нужен индикатор условия.':
+  'Условие группы задаёт сигил её цвета.': 'The sigil of its colour sets the group condition.',
+  'группе из нескольких рун нужен сигил с условием.':
     'a group of several runes needs a condition sigil.',
   'не задано число условия.': 'no condition number set.',
   'нет рун его цвета.': 'no runes of its colour.',
   Руны: 'Runes',
-  Индикатор: 'Sigil',
-  'У каждого цвета рун может быть только один индикатор.':
-    'Each rune colour may have only one sigil.',
+  Сигил: 'Sigil',
+  'У каждого цвета рун может быть только один сигил.': 'Each rune colour may have only one sigil.',
   'Неверное условие:': 'Invalid condition:',
   руны: 'rune',
-  индикатора: 'sigil',
+  сигила: 'sigil',
 };

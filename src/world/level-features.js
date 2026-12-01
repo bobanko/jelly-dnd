@@ -456,7 +456,7 @@ function install(World) {
           return body ? body.face : 0;
         }),
         sum = faces.reduce((a, b) => a + b, 0),
-        full = faces.every((f) => f > 0),
+        full = faces.length > 0 && faces.every((f) => f > 0),
         state =
           full && runeConditionMet(group.op, group.value, sum)
             ? 'active'

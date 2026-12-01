@@ -32,11 +32,12 @@ const triggerList = (map) => [
   ...(map.sigils || []),
 ];
 // The rune groups of a map, one per colour: its runes, its sigil (if any) and the condition,
-// with every id a mechanism may use to name it.
+// with every id a mechanism may use to name it. A sigil with no runes of its colour yet still
+// makes a group (after the others, so their trigger indices stay put): it shows, but never fires.
 function runeGroups(map) {
-  const colors = [...new Set((map.runes || []).map((r) => r.color))];
+  const colors = [...new Set([...(map.runes || []), ...(map.sigils || [])].map((r) => r.color))];
   return colors.map((color) => {
-    const runes = map.runes.filter((r) => r.color === color),
+    const runes = (map.runes || []).filter((r) => r.color === color),
       sigil = (map.sigils || []).find((s) => s.color === color) || null,
       source = sigil || (runes.length === 1 ? runes[0] : null);
     return {
@@ -468,11 +469,11 @@ function read(input) {
     ...runeCondition(p, 'руны'),
   }));
   list('sigils', (p, i) => {
-    const condition = runeCondition({ op: '=', value: 7, ...p }, 'индикатора');
+    const condition = runeCondition({ op: '=', value: 7, ...p }, 'сигила');
     return { id: id(p.id, `sigil-${i + 1}`), color: runeColor(p), ...condition };
   });
   if (new Set(map.sigils.map((p) => p.color)).size !== map.sigils.length)
-    fail('У каждого цвета рун может быть только один индикатор.');
+    fail('У каждого цвета рун может быть только один сигил.');
   list('beholders', (p, i) => {
     const dx = number(p.dx, 0, -1, 1),
       dz = number(p.dz, 1, -1, 1);
@@ -696,12 +697,12 @@ function issues(map) {
   for (const group of runeGroups(map)) {
     const name = `Руны (${group.color})`;
     if (group.runes.length > 1 && !group.sigil)
-      result.push(`${name}: группе из нескольких рун нужен индикатор условия.`);
+      result.push(`${name}: группе из нескольких рун нужен сигил с условием.`);
     if (group.value === null) result.push(`${name}: не задано число условия.`);
   }
   for (const s of map.sigils || [])
     if (!(map.runes || []).some((r) => r.color === s.color))
-      result.push(`Индикатор ${s.x}, ${s.z}: нет рун его цвета.`);
+      result.push(`Сигил ${s.x}, ${s.z}: нет рун его цвета.`);
   const features = [
     'plates',
     'runes',
