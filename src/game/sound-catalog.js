@@ -24,11 +24,12 @@ export const soundCatalog = [
   ),
   sample(
     'uiConfirm',
-    'ui-confirm-2026-10-31T04-08-21-298Z.mp3',
-    0.28,
+    // The menu's move click played at 0.6 speed: the same family, lower and a little longer.
+    'ui-confirm-low-click.wav',
+    0.16,
     'interface',
     'Подтверждение',
-    'Низкий приглушённый звук нажатия кнопки.',
+    'Тот же микроклик, что и навигация по меню, но ниже: нажатие кнопки.',
   ),
   sample(
     'skullCrack',
