@@ -703,7 +703,9 @@ export const shared = `
    return vec4f(result,1.);
   }
   let glow=vec3f(2.4,2.35,2.2)*(.8+.2*max(0.,dot(n,v)));
-  return vec4f(voidFog(o.world,mix(glow,result+marks,smoothstep(.45,1.,appear))),1.);
+  // Rune threads (36) fade in and out through the dither alone, in their own colour.
+  let settled=select(smoothstep(.45,1.,appear),1.,o.material>35.5&&o.material<36.5);
+  return vec4f(voidFog(o.world,mix(glow,result+marks,settled)),1.);
  }
  fn energyRune(p:vec2f,glyph:u32)->f32{
   if(glyph==4u){return runeDistance(p*.45,4u)/.45;}

@@ -47,6 +47,7 @@ import {
   sigilNode,
   sigilFace,
   runeThread,
+  sigilStem,
   SIGIL_FACE_MAX,
   SIGIL_RING_CENTER,
   SIGIL_LEAN,
@@ -227,13 +228,23 @@ export const propsMethods = {
           sigilFace(mesh, k, group.runes.length, face);
           append('sigilFace', i, mesh, { rune: k, face });
         }
-        const thread = [];
-        runeThread(thread, group.color, [rune.x - s.x, floor(rune) - floor(s), rune.z - s.z]);
-        append('runeThread', i, thread, { rune: k });
+        // Along the floor when the stone runs flat and clear from the rune to the sigil.
+        const thread = [],
+          height = floor(s),
+          steps = Math.ceil(Math.hypot(rune.x - s.x, rune.z - s.z) * 4),
+          flat =
+            floor(rune) === height &&
+            Array.from({ length: steps + 1 }, (_, n) => n / steps).every(
+              (t) =>
+                level.world.heightAt(rune.x + (s.x - rune.x) * t, rune.z + (s.z - rune.z) * t) ===
+                height,
+            );
+        runeThread(thread, group.color, [rune.x - s.x, floor(rune) - height, rune.z - s.z], flat);
+        append('runeThread', i, thread, { rune: k, floor: flat });
       });
-      // A stream rising from the sigil's mark on the floor to the node, lit like the sigil.
+      // The stem carries the energy from the sigil's mark on the floor up to the node.
       const stem = [];
-      runeThread(stem, group.color, [0, 0, 0]);
+      sigilStem(stem, group.color);
       append('runeThread', i, stem, { rune: -1 });
     });
     for (let i = 0; i < level.world.lifts.length; i++) {
@@ -656,11 +667,19 @@ export const propsMethods = {
           state = runeStates[i],
           light = runeLights[i];
         if (piece.kind === 'sigilFace' && state.faces[piece.rune] !== piece.face) continue;
+        // A rune's thread shows only once a jelly stands on it (the stem once one stands on
+        // any), fading in and out as it warms; while the group holds, all of them burn.
+        const presence =
+          piece.kind === 'runeThread'
+            ? Math.max(piece.rune >= 0 ? light.runes[piece.rune] : light.sigil, light.lit)
+            : 1;
+        if (presence < 0.02) continue;
+        if (presence < 1) appearing = 1 - presence;
         x = tile.x;
-        // The sigil and its threads drift gently up and down together.
+        // The sigil and its threads in the air drift gently up and down together.
         y =
           (tile.y ?? level.world.heightAt(tile.x, tile.z) ?? 0) +
-          (level.reducedMotion ? 0 : Math.sin(motionTime * 1.6 + i * 2.1) * 0.03);
+          (level.reducedMotion || piece.floor ? 0 : Math.sin(motionTime * 1.6 + i * 2.1) * 0.03);
         z = tile.z;
         if (piece.kind === 'sigil') {
           // The ring turns to the camera, leans back to face it and swells as the group lights.

@@ -480,10 +480,42 @@ export function sigilFace(mesh, slot, count, face) {
   standUp(mesh, from, 0);
 }
 
-// A thread of energy from a rune to its sigil's node, in the sigil's frame (offset is the
-// rune's floor centre relative to the sigil's). Material 36: uv.x carries the distance along
-// the thread, so the shader can run pulses from the rune to the sigil.
-export function runeThread(mesh, color, [ox, oy, oz]) {
+// A thread of energy from a rune to its sigil, in the sigil's frame (offset is the rune's floor
+// centre relative to the sigil's). Material 36: uv.x carries the distance along the thread, so
+// the shader can run pulses from the rune to the sigil.
+// Over a flat clear floor it crackles along the stone, from the rune's frame to the sigil's
+// mark, where the stem (sigilStem) carries it up; otherwise it arcs through the air to the node.
+export function runeThread(mesh, color, [ox, oy, oz], onFloor = false) {
+  const reach = Math.hypot(ox, oz);
+  if (onFloor && reach > 0.9) {
+    const glow = RUNE_GLOW[color] || RUNE_GLOW.violet,
+      [ux, uz] = [-ox / reach, -oz / reach],
+      start = 0.4,
+      end = reach - 0.32,
+      count = Math.max(3, Math.round((end - start) / 0.13)),
+      // A jagged bolt: fixed kinks across the line, none at its ends.
+      points = Array.from({ length: count + 1 }, (_, i) => {
+        const d = start + ((end - start) * i) / count,
+          kink =
+            i === 0 || i === count
+              ? 0
+              : (Math.sin(i * 12.9898 + ox * 78.233 + oz * 37.719) * 43758.5453) % 1,
+          side = kink * 0.07;
+        return [ox + ux * d - uz * side, 0.012, oz + uz * d + ux * side];
+      });
+    let along = 0;
+    for (let i = 1; i < points.length; i++) {
+      const length = Math.hypot(...points[i].map((v, k) => v - points[i - 1][k]));
+      segment(mesh, points[i - 1], points[i], 0.024, glow, along, along + length);
+      along += length;
+    }
+    return;
+  }
+  airThread(mesh, color, [ox, oy, oz]);
+}
+// The stem: from the sigil's mark on the floor up to the node.
+export const sigilStem = (mesh, color) => airThread(mesh, color, [0, 0, 0]);
+function airThread(mesh, color, [ox, oy, oz]) {
   const glow = RUNE_GLOW[color] || RUNE_GLOW.violet,
     start = [ox, oy + 0.04, oz],
     end = [SIGIL_NODE[0], SIGIL_NODE[1] - 0.05, SIGIL_NODE[2]],
