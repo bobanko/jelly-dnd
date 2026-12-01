@@ -797,12 +797,21 @@ function stepWorld(input) {
     else if (event.type === 'archerDeath') tone(180);
   }
   if (inLobby()) recolorOnPads();
+  // The finish plates' hum also sounds while a number rune group holds (its sigil blazes).
+  const runesHeld = (world.runeGroups || []).some(
+    (group) => world.runeState(group, players).state === 'active',
+  );
   gameAudio.setRuneLevel(
-    goals.reduce((charge, goal, index) => {
-      const slot = goal.slot ?? index,
-        player = players.find((candidate, playerIndex) => (candidate.slot ?? playerIndex) === slot);
-      return Math.max(charge, world.goalCharge(goal, player));
-    }, 0),
+    goals.reduce(
+      (charge, goal, index) => {
+        const slot = goal.slot ?? index,
+          player = players.find(
+            (candidate, playerIndex) => (candidate.slot ?? playerIndex) === slot,
+          );
+        return Math.max(charge, world.goalCharge(goal, player));
+      },
+      runesHeld ? 1 : 0,
+    ),
   );
   // The lobby is done when everybody who drives a jelly (two at least) stands on their pad.
   const finishing = inLobby() ? players.filter((_, i) => drivenInLobby(i)) : players;
