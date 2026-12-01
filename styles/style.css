@@ -3009,7 +3009,25 @@ body:has(#win:not([hidden])) #run-skulls {
 .run-skull.dark .skull-crack path {
   stroke: #c9a2ff;
 }
-/* A lost dark skull loses its light but must still read against the dark menu. */
+/* A lost dark skull: its light goes out (skull-dark-out.svg laid over the lit one, shown with
+ * the crack) and it greys, a little lighter so it still reads against the dark menu. */
+.run-skull .skull-out {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.run-skull.cracked .skull-out {
+  opacity: 1;
+}
+#win:not([hidden]) #win-skulls .cracked .skull-out {
+  animation: win-crack-line 0.12s linear var(--crack) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  #win:not([hidden]) #win-skulls .cracked .skull-out {
+    animation: none;
+  }
+}
 .run-skull.dark.cracked,
 .level-skulls .run-skull.dark.cracked {
   filter: grayscale(1) brightness(1.35) drop-shadow(0 1px 0 #0008);

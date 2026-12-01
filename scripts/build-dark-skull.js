@@ -1,5 +1,6 @@
-// Builds assets/icons/skull-dark.svg, the Dark World skull, from assets/icons/skull.svg:
-// the bone goes near-black with a violet cast and the eye sockets burn violet.
+// Builds the Dark World skulls from assets/icons/skull.svg: skull-dark.svg, the bone gone
+// near-black with a violet cast and the eye sockets burning violet, and skull-dark-out.svg,
+// the same skull with its light gone out (a skull lost in the run).
 // Run after redrawing the skull: node scripts/build-dark-skull.js
 import fs from 'node:fs';
 import path from 'node:path';
@@ -62,12 +63,17 @@ const haze = PUPILS.map(
   pupils = PUPILS.map(
     ([x, y]) => `<ellipse cx="${x}" cy="${y + 4}" rx="54" ry="46" fill="url(#pupil)"/>`,
   ).join('');
-body = body
-  .replace(
-    '<!-- Generator',
-    '<!-- Dark World skull, generated from skull.svg by scripts/build-dark-skull.js -->\n<!-- Generator',
-  )
-  .replace(/(<svg[^>]*>)/, `$1${defs}`)
-  .replace('</svg>', `<g filter="url(#glow)" opacity=".75">${haze}</g>${pupils}</svg>`);
-fs.writeFileSync(path.join(root, 'assets/icons/skull-dark.svg'), body);
-console.log('Wrote assets/icons/skull-dark.svg');
+const note = (what) =>
+  `<!-- Dark World skull${what}, generated from skull.svg by scripts/build-dark-skull.js -->\n<!-- Generator`;
+const lit = body
+    .replace('<!-- Generator', note(''))
+    .replace(/(<svg[^>]*>)/, `$1${defs}`)
+    .replace('</svg>', `<g filter="url(#glow)" opacity=".75">${haze}</g>${pupils}</svg>`),
+  out = body.replace('<!-- Generator', note(', its eyes gone out'));
+for (const [file, svg] of [
+  ['skull-dark.svg', lit],
+  ['skull-dark-out.svg', out],
+]) {
+  fs.writeFileSync(path.join(root, 'assets/icons', file), svg);
+  console.log('Wrote assets/icons/' + file);
+}

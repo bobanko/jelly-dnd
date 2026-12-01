@@ -2590,12 +2590,19 @@ function statIcon(kind, slot) {
 }
 // Shared SVG asset for the title, death statistics and skull counters.
 // Keep the crack overlay separate so intact and broken icons use the same drawing.
-// `dark`: the Dark World skull, blackened with burning violet sockets.
+// `dark`: the Dark World skull, blackened with burning violet sockets. A cracked one shows
+// its twin with the light gone out, laid over it (see .skull-out in style.css).
 function skullMarkup(crack = false, dark = false) {
+  const image = (name, extra = '') =>
+    '<img class="skull-image' +
+    extra +
+    '" src="assets/icons/' +
+    name +
+    '.svg" alt="" aria-hidden="true" draggable="false">';
   return (
-    '<img class="skull-image" src="assets/icons/' +
-    (dark ? 'skull-dark' : 'skull') +
-    '.svg" alt="" aria-hidden="true" draggable="false">' +
+    (dark
+      ? image('skull-dark') + (crack ? image('skull-dark-out', ' skull-out') : '')
+      : image('skull')) +
     (crack
       ? '<svg class="skull-crack" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M35 3 29 15l7 7-9 9 4 6" fill="none" stroke="#151819" stroke-width="3.5" stroke-linejoin="round"/></svg>'
       : '')
