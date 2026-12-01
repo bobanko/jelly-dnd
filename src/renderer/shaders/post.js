@@ -1,4 +1,4 @@
-import { VOID_COLOR } from './shared.js';
+import { VOID_COLOR, DARK_VOID_COLOR } from './shared.js';
 export const post = `
  @group(0) @binding(0) var image:texture_2d<f32>;
  @group(0) @binding(1) var linearSampler:sampler;
@@ -8,9 +8,10 @@ export const post = `
  const VOID_COLOR=vec3f(${VOID_COLOR});
  // Indigo haze behind the diorama. The scene clears to zero alpha, so the sky only
  // shows where nothing was drawn and stays out of the MSAA and refraction buffers.
+ // film.w: how dark the level is (Dark World), which turns the haze violet.
  fn skyColor(uv:vec2f,aspect:f32)->vec3f{
-  let p=(uv-vec2f(.5,.38))*vec2f(aspect,1.);let falloff=max(0.,1.-dot(p,p)*.9);
-  return mix(vec3f(.0038,.0049,.0088),VOID_COLOR,uv.y)+vec3f(.0036,.0056,.0118)*falloff*falloff;
+  let p=(uv-vec2f(.5,.38))*vec2f(aspect,1.);let falloff=max(0.,1.-dot(p,p)*.9);let dark=film.w;
+  return mix(mix(vec3f(.0038,.0049,.0088),vec3f(.0052,.0026,.0098),dark),mix(VOID_COLOR,vec3f(${DARK_VOID_COLOR}),dark),uv.y)+mix(vec3f(.0036,.0056,.0118),vec3f(.0074,.0028,.0135),dark)*falloff*falloff;
  }
  @vertex fn postVS(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{let p=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));return vec4f(p[i],0,1);}
  fn tone(input:vec3f)->vec3f{var c=max(input,vec3f(0));let x=min(c.r,min(c.g,c.b));c-=vec3f(select(.04,x-6.25*x*x,x<.08));let peak=max(c.r,max(c.g,c.b));if(peak<.76){return c;}let newPeak=1.-.0576/(peak+.24-.76);c*=newPeak/peak;return mix(c,vec3f(newPeak),1.-1./(.15*(peak-newPeak)+1.));}
@@ -18,7 +19,7 @@ export const post = `
   let size=vec2f(textureDimensions(image));let uv=p.xy/size;let scene=textureSampleLevel(image,linearSampler,uv,0.);
   var hdr=scene.rgb;let cover=clamp(scene.a,0.,1.);if(cover<.999){hdr+=skyColor(uv,size.x/size.y)*(1.-cover);}
   hdr+=textureSampleLevel(bloomImage,linearSampler,uv,0.).rgb*BLOOM_STRENGTH;
-  let vignette=1.-.24*smoothstep(.22,.8,length((uv-vec2f(.5))*vec2f(1.,.86)));hdr*=vignette;
+  let vignette=1.-(.24+.14*film.w)*smoothstep(.22,.8,length((uv-vec2f(.5))*vec2f(1.,.86)));hdr*=vignette;
   var c=tone(hdr);c=pow(max(c,vec3f(0)),vec3f(1./2.2));
   var q=fract(vec3f(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);let noise=fract((q.x+q.y)*q.z)-.5;
   // Monochrome film grain at 24 Hz, independent of the subtle static output dither.

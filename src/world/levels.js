@@ -293,6 +293,8 @@ function read(input) {
       ? data.name.trim().slice(0, 80) || 'Без названия'
       : 'Без названия';
   if (typeof data.subcat === 'string') map.subcat = data.subcat.trim();
+  // A Dark World map: the same dungeon in violet witch-light (see levelMood in the renderer).
+  if (data.theme === 'dark') map.theme = 'dark';
   if (data.names && typeof data.names === 'object' && !Array.isArray(data.names))
     map.names = Object.fromEntries(
       Object.entries(data.names)

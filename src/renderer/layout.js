@@ -22,7 +22,9 @@ export const PORTAL_LIMIT = Levels.limits.portals,
   LAVA_LIGHT_LIMIT = 16,
   // Spark emitters over lava (see lavaSparks): two vec4s each, in an instance buffer.
   LAVA_SPARK_LIMIT = 256,
-  SCENE_FLOATS = LAVA_LIGHTS_OFFSET + 4 + LAVA_LIGHT_LIMIT * 8;
+  // The level's mood: x is how dark (Dark World) it is, 0..1 (see levelMood in renderer.js).
+  MOOD_OFFSET = LAVA_LIGHTS_OFFSET + 4 + LAVA_LIGHT_LIMIT * 8,
+  SCENE_FLOATS = MOOD_OFFSET + 4;
 // Labels in the floor key atlas, 8 per row; arrows share the first one and are turned.
 export const KEY_GLYPHS = [
   '↑',

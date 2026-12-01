@@ -17,6 +17,7 @@ import {
   KEY_LIMIT,
   KEY_GLYPHS,
   LAVA_LIGHTS_OFFSET,
+  MOOD_OFFSET,
   LAVA_SPARK_LIMIT,
   DUST_MOTES,
 } from './layout.js';
@@ -53,6 +54,8 @@ const MATERIALS = [
   { name: 'textureBarrel', file: 'barrel-atlas.png' },
   { name: 'textureCrate', file: 'crate-atlas.png' },
 ];
+// How dark a level looks: 1 for a Dark World map (theme "dark"), 0 for the usual dungeon.
+const levelMood = (level) => (level.definition?.theme === 'dark' ? 1 : 0);
 const smoothstep = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -1070,9 +1073,12 @@ class Renderer {
     if (Math.abs(sealTarget - this.goalSealVisibility) < 0.001)
       this.goalSealVisibility = sealTarget;
     uniforms[FINISH_OFFSET + 3] = this.goalSealVisibility;
+    const dark = levelMood(level);
+    uniforms[MOOD_OFFSET] = dark;
     uniforms.set(
       [
-        ...(DEPTH_GLOW_COLORS[this.depthGlowColor] || DEPTH_GLOW_COLORS.warm),
+        // The light from the depths of a Dark World level is always arcane violet.
+        ...(DEPTH_GLOW_COLORS[dark ? 'arcane' : this.depthGlowColor] || DEPTH_GLOW_COLORS.warm),
         this.underglow ? this.depthGlowStrength : 0,
       ],
       DEPTH_GLOW_OFFSET,
@@ -1168,7 +1174,7 @@ class Renderer {
       time,
       this.grain ? 0.045 * this.grainStrength : 0,
       1.35 * this.grainSize,
-      0,
+      dark,
     ]);
     d.queue.writeBuffer(this.filmUniform, 0, this.filmData);
     const nodes = new Float32Array(320 * 4);

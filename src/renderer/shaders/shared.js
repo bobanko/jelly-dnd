@@ -6,10 +6,12 @@ import { CURB } from '../geometry/lava.js';
 import { LEVEL_BEAM_FADE } from '../../world/beam-reach.js';
 // Linear HDR colour of the void at the bottom of the screen, shared by fog and sky.
 export const VOID_COLOR = '.0026,.0034,.0068';
+// The void of a Dark World level: the same depth, gone violet.
+export const DARK_VOID_COLOR = '.0036,.0016,.0074';
 export const shared = `
  struct Portal { position:vec4f, color:vec4f, animation:vec4f };
  struct Goal { position:vec4f, color:vec4f };
- struct Scene { vp:mat4x4f, lightVP:mat4x4f, eye:vec4f, light:vec4f, body0:vec4f, body1:vec4f, body2:vec4f, options:vec4f, portals:array<Portal,${PORTAL_LIMIT}>, goals:array<Goal,5>, torches:array<vec4f,8>, body3:vec4f, body4:vec4f, bodySlots:array<vec4f,2>, finish:vec4f, goalSlots:array<vec4f,2>, depthGlow:vec4f, reveal:array<vec4f,5>, fog:vec4f, keyCount:vec4f, keys:array<vec4f,${KEY_LIMIT * 2}>, lavaCount:vec4f, lava:array<vec4f,${LAVA_LIGHT_LIMIT * 2}> };
+ struct Scene { vp:mat4x4f, lightVP:mat4x4f, eye:vec4f, light:vec4f, body0:vec4f, body1:vec4f, body2:vec4f, options:vec4f, portals:array<Portal,${PORTAL_LIMIT}>, goals:array<Goal,5>, torches:array<vec4f,8>, body3:vec4f, body4:vec4f, bodySlots:array<vec4f,2>, finish:vec4f, goalSlots:array<vec4f,2>, depthGlow:vec4f, reveal:array<vec4f,5>, fog:vec4f, keyCount:vec4f, keys:array<vec4f,${KEY_LIMIT * 2}>, lavaCount:vec4f, lava:array<vec4f,${LAVA_LIGHT_LIMIT * 2}>, mood:vec4f };
  @group(0) @binding(0) var<uniform> scene:Scene;
  struct Out { @builtin(position) clip:vec4f, @location(0) world:vec3f, @location(1) normal:vec3f, @location(2) color:vec3f, @location(3) material:f32, @location(4) local:vec3f, @location(5) skinUV:vec2f, @location(6) skinInfo:vec2f, @location(7) restNormal:vec3f };
  struct Vertex { position:vec4f, normal:vec4f, info:vec4f, restNormal:vec4f };
@@ -169,7 +171,7 @@ export const shared = `
   let right=normalize(vec3f(scene.vp[0].x,scene.vp[1].x,scene.vp[2].x));let up=normalize(vec3f(scene.vp[0].y,scene.vp[1].y,scene.vp[2].y));
   let size=.028+.022*fract(phase*13.71);var o:Out;
   o.world=mote.xyz+jump+drift+(right*uv.x+up*uv.y)*size;o.clip=scene.vp*vec4f(o.world,1.);
-  o.normal=vec3f(0,1,0);o.color=mix(vec3f(.8,.56,.25),vec3f(1.,.85,.53),fract(phase*7.13));
+  o.normal=vec3f(0,1,0);o.color=mix(mix(vec3f(.8,.56,.25),vec3f(1.,.85,.53),fract(phase*7.13)),mix(vec3f(.55,.22,1.),vec3f(.85,.6,1.),fract(phase*7.13)),scene.mood.x);
   o.material=0.;o.local=vec3f(uv,(.28+.16*(.5+.5*sin(t*.8+phase)))*fade);return o;
  }
  @fragment fn dustFS(o:Out)->@location(0) vec4f{
@@ -290,7 +292,8 @@ export const shared = `
  }
  // The void fog below the lowest floor fades into the sky colour painted by the post pass.
  const VOID_COLOR=vec3f(${VOID_COLOR});
- fn voidFog(p:vec3f,color:vec3f)->vec3f{return mix(color,VOID_COLOR,smoothstep(.05,1.2,scene.finish.y-p.y)*.96);}
+ fn voidColor()->vec3f{return mix(VOID_COLOR,vec3f(${DARK_VOID_COLOR}),scene.mood.x);}
+ fn voidFog(p:vec3f,color:vec3f)->vec3f{return mix(color,voidColor(),smoothstep(.05,1.2,scene.finish.y-p.y)*.96);}
  // Sparks over lava: each emitter flicks one up every few seconds from a random spot on its
  // melt. It leaves fast, drag stops it within a fraction of a second and it drops back,
  // cooling from yellow to red: y(t) = (v+g/k)(1-e^(-kt))/k - g t/k. Drawn as a short streak
@@ -341,7 +344,9 @@ export const shared = `
   let core=(1.-smoothstep(.05,.55,d+max(y,0.)*1.25))*smoothstep(-.14,.04,y);
   let flicker=.9+.1*sin(t*14.3+y*4.)*sin(t*6.7);
   let r=vec2f(o.local.x,(y-.2)*.8);let halo=exp(-dot(r,r)*5.)*.2;
-  let color=vec3f(1.,.4,.05)*body+vec3f(.9,.12,.01)*edge*.6+vec3f(1.,.72,.3)*core*.62+vec3f(1.,.28,.03)*halo;
+  // A Dark World torch burns with violet witch-fire.
+  let dark=scene.mood.x;
+  let color=mix(vec3f(1.,.4,.05),vec3f(.62,.16,1.),dark)*body+mix(vec3f(.9,.12,.01),vec3f(.32,.03,.95),dark)*edge*.6+mix(vec3f(1.,.72,.3),vec3f(.92,.72,1.),dark)*core*.62+mix(vec3f(1.,.28,.03),vec3f(.5,.12,1.),dark)*halo;
   return vec4f(color*flicker,1.);
  }
  // Five translucent horizontal sheets form a shallow bank of mist below the lowest floor.
@@ -356,7 +361,7 @@ export const shared = `
   let t=scene.options.z;let q=o.world.xz;let phase=o.local.z*1.73;
   let cloud=.5+.23*sin(q.x*.43+q.y*.17+t*.045+phase)+.17*sin(q.y*.61-q.x*.11-t*.032+phase*1.7)+.1*sin((q.x+q.y)*1.07+phase*2.3);
   let density=smoothstep(.18,.9,cloud);let alpha=edge*(.085+.085*density)*(1.-o.local.z*.065);
-  let color=mix(VOID_COLOR,vec3f(.045,.06,.08),.72+.2*density);
+  let color=mix(voidColor(),mix(vec3f(.045,.06,.08),vec3f(.06,.035,.1),scene.mood.x),.72+.2*density);
   return vec4f(color,alpha);
  }
  fn neutral(input:vec3f)->vec3f{
@@ -471,16 +476,19 @@ export const shared = `
  // As dungeonLight, on the skin of the jelly in slot own.
  fn dungeonLightOn(p:vec3f,n:vec3f,up:f32,occlusion:f32,own:f32)->Lighting{
   let l=normalize(scene.light.xyz-p);
-  let ambient=mix(vec3f(.04,.034,.032),vec3f(.092,.11,.165),n.y*.5+.5);
+  // A Dark World level (scene.mood.x): dimmer violet sky light, a pale cold moon, violet torches.
+  let dark=scene.mood.x;
+  let ambient=mix(mix(vec3f(.04,.034,.032),vec3f(.092,.11,.165),n.y*.5+.5),mix(vec3f(.026,.022,.034),vec3f(.06,.054,.1),n.y*.5+.5),dark);
   let sun=shadow(p,n);
-  var light=(ambient+vec3f(.08,.13,.27)*max(0.,dot(n,normalize(vec3f(-.6,.4,-.6)))))*occlusion+vec3f(.98,.85,.69)*max(0.,dot(n,l))*sun;
+  var light=(ambient+mix(vec3f(.08,.13,.27),vec3f(.1,.075,.2),dark)*max(0.,dot(n,normalize(vec3f(-.6,.4,-.6)))))*occlusion+mix(vec3f(.98,.85,.69),vec3f(.44,.43,.58),dark)*max(0.,dot(n,l))*sun;
+  let torchColor=mix(vec3f(4.5,1.75,.36),vec3f(2.1,.5,4.4),dark);
   var torchLight=vec3f(0.);
   for(var i=0;i<8;i++){
    let delta=scene.torches[i].xyz-p;let reach=dot(delta,delta);
    if(scene.torches[i].w<.01||reach>13.69){continue;}
    let distance=sqrt(reach);let falloff=1.-smoothstep(.1,3.7,distance);let attenuation=falloff*falloff;
    let flicker=1.+(sin(scene.options.z*8.+f32(i)*2.)*.6+sin(scene.options.z*13.7+f32(i)*5.)*.4)*.045;
-   torchLight+=vec3f(4.5,1.75,.36)*attenuation*max(.12,dot(n,delta/distance))*flicker*scene.torches[i].w;
+   torchLight+=torchColor*attenuation*max(.12,dot(n,delta/distance))*flicker*scene.torches[i].w;
   }
   light+=torchLight*(.5+.5*occlusion);
   // Lava pools glow like a weak, slowly breathing torch spread over their surface: the
@@ -541,7 +549,16 @@ export const shared = `
   let atlas=textureSampleGrad(stoneAtlas,materialSampler,uv,dx,dy).rgb;let value=dot(atlas,vec3f(.25,.6,.15));
   let stone=stoneSurface(o.world,normal,o.color,atlas,value,vec2f(dpdxFine(value),dpdyFine(value)),uv,dp1,dp2,true,o.material/${STONE_DETAIL});
   let lit=dungeonLight(o.world,stone.normal,normal.y,stone.occlusion);
-  let result=stone.albedo*lit.light+vec3f(.045,.05,.06)*pow(max(0.,dot(stone.normal,h)),26.)*lit.sun*stone.occlusion;
+  // Dark World masonry is colder and greyer, and the painted cracks of some floor stones
+  // smoulder with violet magic that breathes slowly, each stone in its own rhythm.
+  let dark=scene.mood.x;
+  let albedo=mix(stone.albedo,vec3f(dot(stone.albedo,vec3f(.3,.55,.15)))*vec3f(.88,.86,1.),dark*.75);
+  var result=albedo*lit.light+vec3f(.045,.05,.06)*pow(max(0.,dot(stone.normal,h)),26.)*lit.sun*stone.occlusion;
+  if(dark>0.&&normal.y>.72){
+   let cell=floor(o.world.xz+.5);let seed=hash(vec3f(cell.x,cell.y,17.));
+   let crack=1.-smoothstep(.09,.17,value);let breathe=.55+.45*sin(scene.options.z*1.1+seed*6.28);
+   result+=vec3f(.7,.14,1.8)*crack*step(.4,seed)*breathe*dark*1.6;
+  }
   // Optional warm light from far below the level: deep masonry catches it through the fog,
   // most on faces turned down, so the abyss feels like something is burning there.
   let deep=scene.finish.y-o.world.y;
@@ -642,7 +659,7 @@ export const shared = `
   if(o.material>3.5&&o.material<4.5){result=color*(1.4+sin(scene.options.z*4.)*.08);}
   if(o.material>32.5&&o.material<33.5){result=color*1.4;}
   if(o.material>35.5&&o.material<36.5){let f=fract(o.local.x);result=color*(.8+3.2*exp(-pow((f-.5)*9.,2.)));}
-  if(torchEmber){result=color*(1.4+sin(scene.options.z*4.)*.08)*emberStrength;}
+  if(torchEmber){result=mix(color,vec3f(.55,.16,1.)*dot(color,vec3f(.45,.4,.15))*1.3,scene.mood.x)*(1.4+sin(scene.options.z*4.)*.08)*emberStrength;}
   if(o.material>11.5&&o.material<12.5){result+=vec3f(.56,.4,.21)*pow(max(0.,dot(n,h)),45.);}
   if(o.material>30.5&&o.material<31.5){result+=vec3f(.5,.36,.3)*pow(max(0.,dot(n,h)),40.);}
   if(o.material>34.5&&o.material<35.5){result+=environment(reflect(-v,n))*.06+vec3f(.55,.5,.45)*pow(max(0.,dot(n,h)),38.)*lit.sun;}

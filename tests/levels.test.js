@@ -274,6 +274,16 @@ test('level title translations roundtrip through editor data and fall back to th
   assert.equal(L.displayName(restored, 'fr'), 'A new title');
 });
 
+test('the dark theme roundtrips through the editor and voxels; anything else is dropped', () => {
+  const map = L.standardLevel(1);
+  map.theme = 'dark';
+  const restored = L.read(JSON.parse(JSON.stringify(new Model(map).map)));
+  assert.equal(restored.theme, 'dark');
+  assert.equal(L.voxelize(restored).theme, 'dark');
+  assert.equal(L.read({ ...restored, theme: 'gloomy' }).theme, undefined);
+  assert.equal(L.standardLevel(1).theme, undefined);
+});
+
 test('original map roundtrips without live state and produces the existing scene', () => {
   const map = L.read(JSON.stringify(L.copy(sunkenSanctum)));
   assert.deepEqual(L.issues(map), []);
