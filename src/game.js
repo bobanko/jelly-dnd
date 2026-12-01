@@ -384,7 +384,11 @@ function updateTorches(dt) {
         s.out = true;
         effects.burst({ type: 'torchOut', position: flame }, players, soft);
         gameAudio.play('torchOut');
-        if (torchStates.every((state) => state.out)) torchGongCountdown = TORCH_GONG_DELAY;
+        if (torchStates.every((state) => state.out)) {
+          torchGongCountdown = TORCH_GONG_DELAY;
+          // The necromancer's eyes in the room go blind: his dungeon holds its breath.
+          gameAudio.setWindLevel(DARK_WIND);
+        }
       }
     }
     const target = s.out ? 0 : 1;
@@ -397,12 +401,22 @@ function updateTorches(dt) {
     torchGongCountdown -= dt;
     if (torchGongCountdown <= 0) {
       torchGongCountdown = null;
-      if (torchStates.length && torchStates.every((state) => state.out)) gong();
+      if (torchStates.length && torchStates.every((state) => state.out)) {
+        gong();
+        // The first time ever he only wonders where they went; after that he knows.
+        necromancerSays(
+          JellyProgress && !JellyProgress.discovered && !torchesWentOut
+            ? 'necroWhere'
+            : NECRO_DARK[torchesWentOut % NECRO_DARK.length],
+        );
+        torchesWentOut++;
+      }
     }
   }
 }
 function relightTorches() {
-  const torches = (world.torches || []).slice(0, 8);
+  const torches = (world.torches || []).slice(0, 8),
+    wasDark = torchesOut();
   let relit = false;
   torchStates.forEach((state, i) => {
     if (!state.out || !torches[i]) return;
@@ -417,7 +431,43 @@ function relightTorches() {
   if (relit) {
     torchGongCountdown = null;
     gameAudio.play('torchLight');
+    gameAudio.setWindLevel(1);
+    // Every torch burns again: he sees the room, and them, once more.
+    if (wasDark) necromancerSays('necroThere');
   }
+  return relit && wasDark;
+}
+// The dungeon talks back: a line under the run's skulls, fading after a few seconds. The
+// necromancer watches through the torches (dry, mock-caring, a game master amused by his
+// dice); the skeleton and the beholder may speak here too one day (data-speaker). Lines are
+// picked from what happened (counts, never chance), so every screen in a network game shows
+// the same one.
+const NECRO_DARK = ['necroDark1', 'necroDark2', 'necroDark3'],
+  NECRO_DEATH = ['necroDeath1', 'necroDeath2', 'necroDeath3', 'necroDeath4', 'necroDeath5'],
+  // The wind's loudness while every torch is out.
+  DARK_WIND = 0.3;
+let torchesWentOut = 0;
+function necromancerSays(key) {
+  speak('necromancer', key);
+}
+function speak(speaker, key) {
+  if (!JellyI18n || menuOnly || netReplaying) return;
+  const line = document.querySelector('#speech-line');
+  line.dataset.speaker = speaker;
+  line.textContent = '«' + tr(key) + '»';
+  line.hidden = false;
+  // Restart the fade for a line that follows another.
+  line.classList.remove('speaking');
+  void line.offsetWidth;
+  line.classList.add('speaking');
+}
+// A remark on the first death of a run and on every third after it, unless the torches
+// relighting already drew one.
+function necromancerOnDeath() {
+  const total = runDeaths.reduce((sum, deaths) => sum + deaths, 0);
+  if (inLobby() || (total !== 1 && total % 3)) return;
+  const seed = [...levelKey()].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  necromancerSays(NECRO_DEATH[(seed + Math.floor(total / 3)) % NECRO_DEATH.length]);
 }
 // Whether this run has put out every torch of the level (one at least).
 function torchesOut() {
@@ -426,6 +476,7 @@ function torchesOut() {
 function reset(replayAssembly = false) {
   torchStates = [];
   torchGongCountdown = null;
+  gameAudio.setWindLevel(1);
   players.forEach((p, i) =>
     Object.assign(p, start[i], {
       spawn: { ...start[i] },
@@ -775,7 +826,7 @@ function stepWorld(input) {
       runDeaths[event.player]++;
       if (!netReplaying) cameraShake.trigger();
       updateRunSkulls();
-      relightTorches();
+      if (!relightTorches()) necromancerOnDeath();
     }
     if (event.type === 'fall' || event.type === 'death') {
       for (const key of heldKeys) if (movementKeys[key][0] === event.player) heldKeys.delete(key);
@@ -988,6 +1039,7 @@ function restoreNet({ world: picture, game }) {
   runDeaths.splice(0, runDeaths.length, ...game.runDeaths);
   torchStates = game.torches;
   torchGongCountdown = null;
+  gameAudio.setWindLevel(torchesOut() ? DARK_WIND : 1);
   history = [];
   if (level.assembly) {
     stopLevelAssemblySound();

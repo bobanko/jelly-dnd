@@ -124,6 +124,7 @@ export class GameAudio {
     this.loopLevels = new Map();
     this.loopStates = new Map();
     this.runeLevel = 0;
+    this.windLevel = 1;
   }
   setEnabled(enabled) {
     this.enabled = enabled;
@@ -182,7 +183,20 @@ export class GameAudio {
     this.presentationSources.delete(source);
   }
   updateWind() {
-    if (this.enabled && this.active && !this.wind) this.wind = this.play('wind');
+    if (this.enabled && this.active && !this.wind) {
+      this.wind = this.play('wind');
+      if (this.wind?.gainNode) this.wind.gainNode.gain.value = clips.wind[1] * this.windLevel;
+    }
+  }
+  // The dungeon's wind, 0..1 of its usual loudness: it hushes while every torch is out and
+  // swells back as they relight, over a second or two.
+  setWindLevel(level) {
+    this.windLevel = Math.max(0, Math.min(1, Number(level) || 0));
+    const gain = this.wind?.gainNode?.gain;
+    if (!gain) return;
+    const target = clips.wind[1] * this.windLevel;
+    if (gain.setTargetAtTime) gain.setTargetAtTime(target, this.context().currentTime, 0.6);
+    else gain.value = target;
   }
   setRuneLevel(level) {
     this.runeLevel = Math.max(0, Math.min(1, Number(level) || 0));
@@ -301,6 +315,8 @@ export class GameAudio {
       panner.pan.value = Math.max(-1, Math.min(1, pan));
       source.connect(gain).connect(panner).connect(context.destination);
     } else source.connect(gain).connect(context.destination);
+    // Kept for loops whose loudness changes while they play (the wind).
+    source.gainNode = gain;
     this.sources.add(source);
     if (!activeOnly) this.presentationSources.add(source);
     source.onended = () => {

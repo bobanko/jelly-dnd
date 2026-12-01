@@ -217,6 +217,10 @@ test('snuffed torches stay dark until a jelly dies, then all relight', async () 
     torchStates=[];
     globalThis.gongCount=0;
     gong=()=>gongCount++;
+    globalThis.said=[];
+    necromancerSays=(key)=>said.push(key);
+    globalThis.wind=[];
+    gameAudio.setWindLevel=(level)=>wind.push(level);
     for(const torch of world.torches){
       const flame=JellyLevels.torchFrame(torch).light;
       Object.assign(players[0],{x:flame[0],y:flame[1]-.42,z:flame[2],state:'alive'});
@@ -232,6 +236,8 @@ test('snuffed torches stay dark until a jelly dies, then all relight', async () 
   assert.equal(g.run('gongCount'), 0, 'the last extinguished torch starts a quiet delay');
   g.run('updateTorches(.11)');
   assert.equal(g.run('gongCount'), 1, 'the gong sounds two seconds after every torch goes dark');
+  assert.equal(g.run('JSON.stringify(wind)'), '[0.3]', 'the wind hushes once every torch is out');
+  assert.equal(g.run('said[0]'), 'necroDark1', 'the necromancer wonders with the gong');
   g.run(`
     effects.clear();
     const step=world.step.bind(world);
@@ -247,6 +253,8 @@ test('snuffed torches stay dark until a jelly dies, then all relight', async () 
     updateTorches(.05);
   `);
   assert.equal(g.run('runDeaths[0]'), 1, 'the relight is triggered by a real death event');
+  assert.equal(g.run('said.at(-1)'), 'necroThere', 'he sees them again, instead of a death quip');
+  assert.equal(g.run('wind.at(-1)'), 1);
   assert.ok(g.run('torchStates.every(state=>!state.out&&state.lit>0)'));
   assert.equal(
     g.run("effects.particles.filter(p=>p.kind==='spark').length"),
@@ -260,6 +268,27 @@ test('snuffed torches stay dark until a jelly dies, then all relight', async () 
     updateTorches(2);
   `);
   assert.equal(g.run('gongCount'), 1, 'relighting the torches cancels a pending gong');
+});
+
+test('the necromancer remarks on the first death of a run and on every third after it', async () => {
+  const g = await game({ map: partyMap([0, 1]) });
+  g.run(`
+    globalThis.said=[];
+    necromancerSays=(key)=>said.push(key);
+    const step=world.step.bind(world);
+    for(let n=0;n<6;n++){
+      let died=false;
+      world.step=()=>{if(died)return [];died=true;players[0].state='dead';return [{type:'death',player:0}];};
+      simulate(.05);
+      world.step=step;
+      players[0].state='alive';
+    }
+  `);
+  assert.equal(g.run('runDeaths[0]'), 6);
+  const said = JSON.parse(g.run('JSON.stringify(said)'));
+  assert.equal(said.length, 3, 'deaths 1, 3 and 6');
+  assert.ok(said.every((key) => /^necroDeath\d$/.test(key)));
+  assert.notEqual(said[1], said[2], 'the remarks vary');
 });
 
 test('solo and duo levels assign controls by active order, keeping undo/reset and victory', async () => {

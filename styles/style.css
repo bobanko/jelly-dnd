@@ -3075,3 +3075,63 @@ body:has(#win:not([hidden])) #run-skulls {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3h7v7M21 3l-9 9M18 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }
+/* What the dungeon says: a line under the run's skulls that rises out of the dark, holds for
+ * a few seconds and fades (game.js: speak). Each speaker has a colour of their own. */
+#speech-line {
+  position: fixed;
+  top: 92px;
+  left: 50%;
+  z-index: 6;
+  max-width: min(640px, 86vw);
+  margin: 0;
+  transform: translateX(-50%);
+  font-family: Georgia, serif;
+  font-size: clamp(17px, 1.7vw, 22px);
+  font-style: italic;
+  text-align: center;
+  --speaker: #d9c9f2;
+  --speaker-glow: #7d45d699;
+  color: var(--speaker);
+  text-shadow:
+    0 0 14px var(--speaker-glow),
+    0 2px 6px #000;
+  pointer-events: none;
+  opacity: 0;
+}
+#speech-line.speaking {
+  animation: speech-line 4.4s ease-in-out both;
+}
+body.menu-open #speech-line,
+body:has(#win:not([hidden])) #speech-line {
+  display: none;
+}
+@keyframes speech-line {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+    filter: blur(3px);
+  }
+  12%,
+  78% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+    filter: blur(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes speech-line {
+    from,
+    to {
+      opacity: 0;
+    }
+    10%,
+    80% {
+      opacity: 1;
+    }
+  }
+}
