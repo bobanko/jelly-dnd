@@ -1561,9 +1561,30 @@ function renderPanels() {
         .reduce((n, k) => n + model.map[k].length, 0)} объектов`,
     ),
   );
+  renderTheme();
   renderStartCamera();
   renderProperties();
   renderIssues();
+}
+// The level's look: the usual dungeon, or a Dark World twin's violet witch-light.
+function renderTheme() {
+  const host = $('level-theme');
+  host.replaceChildren();
+  colorRadios(
+    host,
+    'Атмосфера',
+    model.map.theme || 'light',
+    [
+      ['light', 'Обычная', '#d39a45'],
+      ['dark', 'Тёмная (Dark World)', '#9b5cff'],
+    ],
+    (value) =>
+      edit((map) => {
+        if (value === 'dark') map.theme = 'dark';
+        else delete map.theme;
+      }),
+    'level-theme',
+  );
 }
 function renderStartCamera() {
   const view = LevelCamera.settings(model.map);
@@ -2794,8 +2815,31 @@ openCatalogMap.onclick = async () => {
     toast('Карту не удалось открыть: ' + error.message);
   }
 };
+// A copy of the open map under a file name of its own, e.g. to start its Dark World twin:
+// export it to levels/ and pair the two in levels/catalog.js (dark).
+const duplicateMap = element('button', 'Копия');
+duplicateMap.id = 'duplicate-map';
+duplicateMap.title = 'Копия текущей карты под новым именем файла';
+duplicateMap.onclick = () => {
+  const taken = new Set([...catalogSelect.options].map((option) => option.value)),
+    base =
+      (sourceFilename || model.map.name)
+        .replace(/\.json$/i, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'level';
+  let file = base + '-copy.json';
+  for (let n = 2; taken.has(file); n++) file = `${base}-copy-${n}.json`;
+  const copy = L.copy(model.map);
+  copy.name = `${model.map.name} (copy)`.slice(0, 80);
+  if (copy.names)
+    for (const [language, name] of Object.entries(copy.names))
+      copy.names[language] = `${name} (${language === 'ru' ? 'копия' : 'copy'})`.slice(0, 80);
+  replaceMap(copy, file);
+  toast(`Создана копия ${file}. Экспортируйте её в levels/.`);
+};
 const mapActions = element('div', undefined, 'header-map-actions');
-mapActions.append(catalogPicker, openCatalogMap, $('new'));
+mapActions.append(catalogPicker, openCatalogMap, $('new'), duplicateMap);
 $('import').before(mapActions);
 $('validate').onclick = () => {
   expandedIssues = !expandedIssues;

@@ -357,4 +357,11 @@ export default {
   'Неверное условие:': 'Invalid condition:',
   руны: 'rune',
   сигила: 'sigil',
+  'Копия текущей карты под новым именем файла': 'Copy of this map under a new file name',
+  Копия: 'Copy',
+  Атмосфера: 'Atmosphere',
+  Обычная: 'Ordinary',
+  'Тёмная (Dark World)': 'Dark (Dark World)',
+  'Создана копия': 'Created a copy:',
+  'Экспортируйте её в levels/.': 'Export it to levels/.',
 };
