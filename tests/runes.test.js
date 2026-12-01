@@ -124,6 +124,37 @@ test('a cube jelly reports the die face on top as it is turned', () => {
   assert.equal(Soft.topFace([1, 0, 0, 0, c, c, 0, -c, c]), 0);
 });
 
+test('each shape counts on a rune: D20 and D4 by their numbers, the figures always one', () => {
+  const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1],
+    // Half a turn about z: what lay on the floor is on top.
+    over = [-1, 0, 0, 0, -1, 0, 0, 0, 1];
+  assert.equal(Soft.faceValue('cube', identity), 1);
+  assert.equal(Soft.faceValue('cube', over), 6);
+  // A D20 rests on its 1, so 20 faces up; upside down the 1 does.
+  assert.equal(Soft.faceValue('d20', identity), 20);
+  assert.equal(Soft.faceValue('d20', over), 1);
+  // A D4 is read at its upper corner, the apex with the 4; on its tip nothing reads.
+  assert.equal(Soft.faceValue('d4', identity), 4);
+  assert.equal(Soft.faceValue('d4', over), 0);
+  for (const shape of ['meeple', 'pawn', 'lego']) {
+    assert.equal(Soft.faceValue(shape, identity), 1);
+    assert.equal(Soft.faceValue(shape, over), 1);
+  }
+  // Each D4 corner reads its own number when it points up (only the up row of r matters).
+  const h = Math.SQRT1_2,
+    w = Math.sqrt(3) / 2,
+    corners = [
+      [0, -h / 2, -1],
+      [-w, -h / 2, 0.5],
+      [w, -h / 2, 0.5],
+      [0, 1.5 * h, 0],
+    ];
+  corners.forEach((c, i) => {
+    const l = Math.hypot(...c);
+    assert.equal(Soft.faceValue('d4', [0, 0, 0, ...c.map((v) => v / l), 0, 0, 0]), i + 1);
+  });
+});
+
 // A 7×7 block floor with a raised block at (3, 1, 3), for test rolling with the roll key.
 function rollLevel(rollByKey, spawns = [{ x: 1, z: 1 }]) {
   const m = Levels.blank();

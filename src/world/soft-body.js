@@ -1,5 +1,5 @@
 import * as DMath from './det-math.js';
-import { meepleFigure, pawnFigure } from './figures.js';
+import { meepleFigure, pawnFigure, D20_FACE_VALUES } from './figures.js';
 // CPU XPBD tetrahedral solids. No rendering code or graphics-library dependency.
 const RES = 3,
   WIDTH = 0.76,
@@ -32,6 +32,28 @@ function topFace(r) {
   if (Math.abs(up[axis]) < 0.8) return 0;
   const positive = up[axis] > 0;
   return [positive ? 3 : 4, positive ? 1 : 6, positive ? 2 : 5][axis];
+}
+// What a jelly counts on a number rune: the cube's top face, the D20's top face, the D4's
+// upper corner (a classic D4 is read at the top); meeple, pawn and LEGO always count one.
+// 0 while a die is tipped between faces.
+function faceValue(shape, r) {
+  if (shape === 'cube') return topFace(r);
+  if (shape === 'd20' || shape === 'd4') {
+    const directions =
+      shape === 'd20' ? SHAPES.d20.facePlanes.map((p) => p.normal) : SHAPES.d4.cornerDirections;
+    let best = 0,
+      height = -Infinity;
+    directions.forEach((n, i) => {
+      const y = r[3] * n[0] + r[4] * n[1] + r[5] * n[2];
+      if (y > height) {
+        height = y;
+        best = i;
+      }
+    });
+    if (height < 0.9) return 0;
+    return shape === 'd20' ? D20_FACE_VALUES[best] : best + 1;
+  }
+  return 1;
 }
 // Shapes skinned onto a box lattice by trilinear weights; they roll and turn like the cube.
 export const GRID_SHAPES = new Set(['lego', 'meeple', 'pawn']);
@@ -641,6 +663,8 @@ function d4ShapeSpec() {
     lift: -minY + 0.035,
     centerOffset: [0, -0.38 - minY, 0],
     innerTet: P,
+    // Each corner's direction from the centre, numbered 1–4 in this order as on the skin.
+    cornerDirections: P.map(normVec),
     faceIdx,
     facePlanes,
     // Too narrow a base to keep its footing on its own: step() turns the face nearest the
@@ -2013,8 +2037,8 @@ class System {
           this.stackContact(players[i], players[j], lattices[i], lattices[j]);
     players.forEach((p, i) => {
       const b = lattices[i];
-      // The die value a cube jelly shows on top, for the number runes (0 while tipped).
-      if (!b.rigid) p.face = p.state === 'dead' || b.shapeName !== 'cube' ? 0 : topFace(b.r);
+      // The value a jelly shows for the number runes (see faceValue).
+      if (!b.rigid) p.face = p.state === 'dead' ? 0 : faceValue(b.shapeName, b.r);
       if (p.state === 'dead' || b.sleeping) return;
       const center = b.summarize(),
         count = b.nodeCount,
@@ -2218,6 +2242,7 @@ class System {
 }
 export {
   topFace,
+  faceValue,
   System,
   bodyLift,
   LARGE_WIDTH,

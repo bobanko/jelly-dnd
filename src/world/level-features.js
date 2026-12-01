@@ -441,7 +441,7 @@ function install(World) {
         (p) => p.id === ref || p.color === ref || p.ids?.includes(ref),
       );
     },
-    // A rune group's state: each rune's die face (0 when no cube jelly stands on it), their
+    // A rune group's state: each rune's value (0 when no jelly shows one on it), their
     // sum, and 'idle' (nobody on it), 'partial' (someone, but the sum misses) or 'active'.
     runeState(group, bodies) {
       const faces = group.runes.map((rune) => {

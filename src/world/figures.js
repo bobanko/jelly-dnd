@@ -268,3 +268,9 @@ export function pawnFigure() {
   });
   return figure(points, contact, { vertices, edges }, 0.12);
 }
+
+// The numbers on a D20's faces, in the order of its face list (the skin paints them, the
+// number runes read them): opposite faces sum to 21.
+export const D20_FACE_VALUES = [
+  1, 19, 3, 17, 5, 15, 7, 13, 9, 11, 4, 18, 2, 20, 16, 12, 10, 6, 14, 8,
+];

@@ -344,8 +344,8 @@ export default {
   'Рун в группе:': 'Runes in group:',
   'условие не задано': 'no condition set',
   'механизмов:': 'mechanisms:',
-  'Кубики-желейки встают на все руны группы; когда сумма верхних граней выполняет условие, группа срабатывает как кнопка.':
-    'Cube jellies stand on every rune of the group; when the sum of their top faces meets the condition, the group fires like a pressure plate.',
+  'Желейки встают на все руны группы; когда сумма их значений выполняет условие, группа срабатывает как кнопка. Кубик и D20 считают верхнюю грань, D4 — верхний угол, мипл, пешка и лего — 1.':
+    'Jellies stand on every rune of the group; when the sum of their values meets the condition, the group fires like a pressure plate. A cube and a D20 count their top face, a D4 its top corner, a meeple, pawn or LEGO brick 1.',
   'Условие группы задаёт сигил её цвета.': 'The sigil of its colour sets the group condition.',
   'группе из нескольких рун нужен сигил с условием.':
     'a group of several runes needs a condition sigil.',

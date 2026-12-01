@@ -1,6 +1,11 @@
 import { cross, dot, normalize } from '../renderer/math.js';
 import { box } from '../renderer/mesh.js';
-import { MEEPLE_HALF_DEPTH, meepleOutline, pawnProfile } from '../world/figures.js';
+import {
+  MEEPLE_HALF_DEPTH,
+  meepleOutline,
+  pawnProfile,
+  D20_FACE_VALUES,
+} from '../world/figures.js';
 
 export { meepleOutline, pawnProfile };
 
@@ -208,8 +213,7 @@ function icosahedron(mesh) {
     [right, up, forward].map((axis) => dot(axis, point) * radius),
   );
   // Opposite faces sum to 21. The support triangle is one, making twenty visible on top.
-  const values = [1, 19, 3, 17, 5, 15, 7, 13, 9, 11, 4, 18, 2, 20, 16, 12, 10, 6, 14, 8];
-  return polyhedralBody(mesh, rotated, ICOSAHEDRON_FACES, values);
+  return polyhedralBody(mesh, rotated, ICOSAHEDRON_FACES, D20_FACE_VALUES);
 }
 
 function tetrahedron(mesh) {
