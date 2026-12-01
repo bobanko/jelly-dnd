@@ -71,12 +71,14 @@ export const shared = `
   let position=place.xyz+vec3f(dot(row0.xyz,q),dot(row1.xyz,q),dot(row2.xyz,q))*place.w;
   var tint=color;var surface=material;
   if(extra.w>.5&&material.x>32.5&&material.x<33.5){tint*=1.+max(extra.y,0.)*(.65+select(0.,.1*sin(extra.z*12.),extra.w>1.5));}
-  // Number runes and sigils (extra.w < 0): the inlays smoulder while idle, burn white-gold where a
-  // jelly stands but the sum misses, and pulse bright once the group's condition holds.
-  if(extra.w<-.5&&material.x>32.5&&material.x<33.5){
-   if(extra.y>1.5){tint*=1.25+.25*sin(extra.z*3.);}
-   else if(extra.y>.5){tint=vec3f(1.,.74,.36)*(.85+.08*sin(extra.z*5.));}
-   else{tint*=.2;}
+  // Number runes and sigils (extra.w < 0): the inlays glow softly while idle, burn white-gold
+  // where a jelly stands but the sum misses, and blaze and pulse once the group's condition
+  // holds. Their threads (36) brighten the same way but keep the group's colour.
+  let runeThread=material.x>35.5&&material.x<36.5;
+  if(extra.w<-.5&&((material.x>32.5&&material.x<33.5)||runeThread)){
+   if(extra.y>1.5){tint*=2.4+.6*sin(extra.z*3.);}
+   else if(extra.y>.5){tint=select(vec3f(1.,.74,.36)*(.85+.08*sin(extra.z*5.)),tint*.75,runeThread);}
+   else{tint*=select(.5,.3,runeThread);}
   }
   // A sleeping beholder's eyes (glowing 33, dark 1) dim into hide-coloured lids, then become hide.
   let sleep=select(0.,max(-extra.y,0.),extra.w>.5);
@@ -85,7 +87,11 @@ export const shared = `
   }
   var o=solid(position,vec3f(dot(row0.xyz,m),dot(row1.xyz,m),dot(row2.xyz,m)),tint,surface);
   // local.y is free for props: what is left of a materialisation (see solidFS).
-  o.local.y=extra.x;return o;
+  o.local.y=extra.x;
+  // A thread's local.x is its pulse phase: distance along it (uv.x) less time, so the energy
+  // runs from the rune to the sigil.
+  if(runeThread){o.local.x=material.y*2.6-extra.z*1.4;}
+  return o;
  }
  fn solid(p:vec3f,n:vec3f,color:vec3f,material:vec3f)->Out{
   var position=p;let torchEmber=material.x>31.5&&material.x<32.5;var emberStrength=1.;
@@ -633,6 +639,7 @@ export const shared = `
   if(o.material>25.5&&o.material<26.5){let rim=pow(1.-max(0.,dot(n,v)),1.6);result=o.color*(.22+rim*1.25)+vec3f(1.5,1.5,1.4)*pow(max(0.,dot(n,h)),36.);}
   if(o.material>3.5&&o.material<4.5){result=color*(1.4+sin(scene.options.z*4.)*.08);}
   if(o.material>32.5&&o.material<33.5){result=color*1.4;}
+  if(o.material>35.5&&o.material<36.5){let f=fract(o.local.x);result=color*(.8+3.2*exp(-pow((f-.5)*9.,2.)));}
   if(torchEmber){result=color*(1.4+sin(scene.options.z*4.)*.08)*emberStrength;}
   if(o.material>11.5&&o.material<12.5){result+=vec3f(.56,.4,.21)*pow(max(0.,dot(n,h)),45.);}
   if(o.material>30.5&&o.material<31.5){result+=vec3f(.5,.36,.3)*pow(max(0.,dot(n,h)),40.);}

@@ -42,7 +42,10 @@ import {
 import { goalRune } from './geometry/runes.js';
 import {
   runeTile,
-  sigilTile,
+  sigilBase,
+  sigil,
+  sigilFace,
+  runeThread,
   RUNE_IDLE,
   RUNE_PARTIAL,
   RUNE_ACTIVE,
@@ -191,6 +194,8 @@ export const propsMethods = {
       append('pressureButton', i, mesh);
     }
     // Number runes and their sigils: one piece per tile, lit each frame by its group's state.
+    // The sigil floats over its cell: its ring, the die faces on its runes (one piece per
+    // rune and face, the matching one shown) and a thread from each rune.
     (level.world.runeGroups || []).forEach((group, i) => {
       const lone = group.runes.length === 1 && !group.sigil && group.value !== null;
       group.runes.forEach((rune, k) => {
@@ -203,11 +208,29 @@ export const propsMethods = {
         );
         append('rune', i, mesh, { rune: k });
       });
-      if (group.sigil) {
-        const mesh = [];
-        sigilTile(mesh, [0, 0, 0], group.color, runeLabel(group.op, group.value ?? 0));
-        append('sigil', i, mesh);
-      }
+      if (!group.sigil) return;
+      const s = group.sigil,
+        floor = (p) => p.y ?? level.world.heightAt(p.x, p.z) ?? 0,
+        base = [];
+      sigilBase(base, [0, 0, 0], group.color);
+      append('sigilBase', i, base);
+      const ring = [];
+      sigil(ring, group.color, runeLabel(group.op, group.value ?? 0, true));
+      append('sigil', i, ring);
+      group.runes.forEach((rune, k) => {
+        for (let face = 0; face <= 6; face++) {
+          const mesh = [];
+          sigilFace(mesh, k, group.runes.length, face);
+          append('sigilFace', i, mesh, { rune: k, face });
+        }
+        const thread = [];
+        runeThread(thread, group.color, [rune.x - s.x, floor(rune) - floor(s), rune.z - s.z]);
+        append('runeThread', i, thread, { rune: k });
+      });
+      // A stream rising from the sigil's mark on the floor to the node, lit like the sigil.
+      const stem = [];
+      runeThread(stem, group.color, [0, 0, 0]);
+      append('runeThread', i, stem, { rune: -1 });
     });
     for (let i = 0; i < level.world.lifts.length; i++) {
       // A metal-bound slab of the same masonry as the blocks: a bronze band round its top,
@@ -304,7 +327,14 @@ export const propsMethods = {
       level.world.pickups.length,
       (level.world.drones || []).map((d) => d.color).join('.'),
       (level.world.runeGroups || [])
-        .map((g) => [g.color, g.runes.length, !!g.sigil, g.op, g.value].join(':'))
+        .map((g) =>
+          [
+            g.color,
+            g.op,
+            g.value,
+            ...[...g.runes, ...(g.sigil ? [g.sigil] : [])].map((p) => `${p.x}/${p.y}/${p.z}`),
+          ].join(':'),
+        )
         .join('.'),
     ].join(',');
     if (this.propGeometryKey !== key) {
@@ -550,7 +580,7 @@ export const propsMethods = {
           BUTTON_REST -
           this.platePress[i] * BUTTON_TRAVEL;
         z = p.z;
-      } else if (piece.kind === 'rune' || piece.kind === 'sigil') {
+      } else if (piece.kind === 'rune' || piece.kind === 'sigilBase') {
         const group = level.world.runeGroups[i],
           tile = piece.kind === 'rune' ? group.runes[piece.rune] : group.sigil,
           state = runeStates[i];
@@ -569,6 +599,34 @@ export const propsMethods = {
             : (piece.kind === 'rune' ? state.faces[piece.rune] > 0 : state.state === 'partial')
               ? RUNE_PARTIAL
               : RUNE_IDLE;
+      } else if (
+        piece.kind === 'sigil' ||
+        piece.kind === 'sigilFace' ||
+        piece.kind === 'runeThread'
+      ) {
+        const group = level.world.runeGroups[i],
+          tile = group.sigil,
+          state = runeStates[i];
+        if (piece.kind === 'sigilFace' && state.faces[piece.rune] !== piece.face) continue;
+        x = tile.x;
+        // The sigil and its threads drift gently up and down together.
+        y =
+          (tile.y ?? level.world.heightAt(tile.x, tile.z) ?? 0) +
+          (level.reducedMotion ? 0 : Math.sin(motionTime * 1.6 + i * 2.1) * 0.03);
+        z = tile.z;
+        // Ring and faces turn to the camera; the threads keep their world course.
+        rotate = piece.kind !== 'runeThread';
+        if (piece.kind !== 'sigilFace')
+          runeLight =
+            state.state === 'active'
+              ? RUNE_ACTIVE
+              : (
+                    piece.kind === 'runeThread' && piece.rune >= 0
+                      ? state.faces[piece.rune] > 0
+                      : state.state === 'partial'
+                  )
+                ? RUNE_PARTIAL
+                : RUNE_IDLE;
       } else if (piece.kind === 'lift') {
         const lift = level.world.lifts[i];
         x = lift.x;
