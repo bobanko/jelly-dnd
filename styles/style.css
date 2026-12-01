@@ -2503,11 +2503,15 @@ body:has(#win:not([hidden])) #run-skulls {
   display: none;
 }
 .run-skull {
+  /* Bone skulls glow amber; a Dark World skull (.dark) glows violet. */
+  --skull-glow: #e9a83a88;
+  --skull-flash: #ffd27a;
+  --skull-ring: #ffe7a8cc;
   position: relative;
   display: block;
   width: 52px;
   height: 58px;
-  filter: drop-shadow(0 0 6px #e9a83a88) drop-shadow(0 2px 0 #0008);
+  filter: drop-shadow(0 0 6px var(--skull-glow)) drop-shadow(0 2px 0 #0008);
   transition:
     filter 0.3s,
     opacity 0.3s;
@@ -2535,7 +2539,7 @@ body:has(#win:not([hidden])) #run-skulls {
 @keyframes skull-break {
   0% {
     transform: scale(1.35);
-    filter: brightness(1.5) drop-shadow(0 0 14px #ffd27a);
+    filter: brightness(1.5) drop-shadow(0 0 14px var(--skull-flash));
   }
   25% {
     transform: scale(1.2) rotate(-12deg);
@@ -2566,7 +2570,7 @@ body:has(#win:not([hidden])) #run-skulls {
 .level-skulls .run-skull {
   width: 0.88em;
   height: 1em;
-  filter: drop-shadow(0 0 3px #e9a83a55);
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--skull-glow) 60%, transparent));
 }
 .level-skulls .run-skull.cracked {
   opacity: 0.65;
@@ -2628,7 +2632,7 @@ body:has(#win:not([hidden])) #run-skulls {
   70% {
     opacity: 1;
     transform: scale(0.86);
-    filter: brightness(1.9) drop-shadow(0 0 14px #ffd27a);
+    filter: brightness(1.9) drop-shadow(0 0 14px var(--skull-flash));
     animation-timing-function: ease-out;
   }
   86% {
@@ -2649,8 +2653,8 @@ body:has(#win:not([hidden])) #run-skulls {
   background: radial-gradient(
     circle,
     transparent 0 34%,
-    #ffe7a8cc 42%,
-    #ffd27a44 52%,
+    var(--skull-ring) 42%,
+    color-mix(in srgb, var(--skull-flash) 27%, transparent) 52%,
     transparent 64%
   );
   opacity: 0;
@@ -2670,12 +2674,12 @@ body:has(#win:not([hidden])) #run-skulls {
 @keyframes win-skull-crack {
   /* No opacity here: before it starts it must not override the drop-in fade. */
   from {
-    filter: drop-shadow(0 0 6px #e9a83a88) drop-shadow(0 2px 0 #0008);
+    filter: drop-shadow(0 0 6px var(--skull-glow)) drop-shadow(0 2px 0 #0008);
   }
   20% {
     opacity: 1;
     transform: scale(1.25) rotate(-10deg);
-    filter: brightness(1.5) drop-shadow(0 0 14px #ffd27a);
+    filter: brightness(1.5) drop-shadow(0 0 14px var(--skull-flash));
   }
   45% {
     transform: scale(1.1) rotate(8deg);
@@ -2959,4 +2963,19 @@ body:has(#win:not([hidden])) #run-skulls {
   box-shadow:
     0 0 22px #a46cff30,
     inset 0 1px #d9c2ff33;
+}
+/* Dark World skulls: blackened bone with burning violet sockets (assets/icons/skull-dark.svg),
+ * kept on a dark level's run, its win screen and its row in the level list. */
+.run-skull.dark {
+  --skull-glow: #a46cffaa;
+  --skull-flash: #c9a2ff;
+  --skull-ring: #dcc4ffcc;
+}
+.run-skull.dark .skull-crack path {
+  stroke: #c9a2ff;
+}
+/* A lost dark skull loses its light but must still read against the dark menu. */
+.run-skull.dark.cracked,
+.level-skulls .run-skull.dark.cracked {
+  filter: grayscale(1) brightness(1.35) drop-shadow(0 1px 0 #0008);
 }

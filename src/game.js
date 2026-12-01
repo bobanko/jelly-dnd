@@ -2566,7 +2566,7 @@ function statIcon(kind, slot) {
   icon.className = 'stat-icon stat-' + kind;
   icon.setAttribute('aria-hidden', 'true');
   if (kind === 'skull') {
-    icon.innerHTML = skullMarkup();
+    icon.innerHTML = skullMarkup(false, darkRun());
     return icon;
   }
   if (kind === 'jelly') icon.style.color = colors[slot];
@@ -2590,9 +2590,12 @@ function statIcon(kind, slot) {
 }
 // Shared SVG asset for the title, death statistics and skull counters.
 // Keep the crack overlay separate so intact and broken icons use the same drawing.
-function skullMarkup(crack = false) {
+// `dark`: the Dark World skull, blackened with burning violet sockets.
+function skullMarkup(crack = false, dark = false) {
   return (
-    '<img class="skull-image" src="assets/icons/skull.svg" alt="" aria-hidden="true" draggable="false">' +
+    '<img class="skull-image" src="assets/icons/' +
+    (dark ? 'skull-dark' : 'skull') +
+    '.svg" alt="" aria-hidden="true" draggable="false">' +
     (crack
       ? '<svg class="skull-crack" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M35 3 29 15l7 7-9 9 4 6" fill="none" stroke="#151819" stroke-width="3.5" stroke-linejoin="round"/></svg>'
       : '')
@@ -2607,15 +2610,21 @@ function winSkullCrackDelay(index, count = RUN_SKULLS) {
 function skullsLeft() {
   return Math.max(0, RUN_SKULLS - runDeaths.reduce((sum, deaths) => sum + deaths, 0));
 }
-function skullIcon(intact) {
+// A Dark World level (its own twin, or a map with the dark theme) is played for dark skulls.
+function darkRun() {
+  return (
+    !menuOnly && (definition?.theme === 'dark' || JellyLevels.levelKind(levelKey()) === 'dark')
+  );
+}
+function skullIcon(intact, dark = false) {
   const icon = document.createElement('span');
-  icon.className = 'run-skull' + (intact ? '' : ' cracked');
+  icon.className = 'run-skull' + (intact ? '' : ' cracked') + (dark ? ' dark' : '');
   icon.setAttribute('aria-hidden', 'true');
-  icon.innerHTML = skullMarkup(true);
+  icon.innerHTML = skullMarkup(true, dark);
   return icon;
 }
-function skullRow(host, kept) {
-  host.replaceChildren(...Array.from({ length: RUN_SKULLS }, (_, i) => skullIcon(i < kept)));
+function skullRow(host, kept, dark = false) {
+  host.replaceChildren(...Array.from({ length: RUN_SKULLS }, (_, i) => skullIcon(i < kept, dark)));
   host.setAttribute('aria-label', tr('skullsKept') + ': ' + kept + ' / ' + RUN_SKULLS);
 }
 function updateRunSkulls() {
@@ -2623,7 +2632,7 @@ function updateRunSkulls() {
   const host = document.querySelector('#run-skulls'),
     left = skullsLeft();
   host.hidden = menuOnly;
-  if (host.children.length !== RUN_SKULLS) skullRow(host, left);
+  if (host.children.length !== RUN_SKULLS) skullRow(host, left, darkRun());
   [...host.children].forEach((skull, i) => {
     const cracked = i >= left;
     // Rightmost skulls crack first, with a short shake and flash.
@@ -2655,7 +2664,7 @@ function refreshWin() {
   document.querySelector('#win-level-name').textContent = currentLevelTitle();
   // Skulls appear one by one, then the lost ones crack from right to left.
   const kept = skullsLeft();
-  skullRow(document.querySelector('#win-skulls'), kept);
+  skullRow(document.querySelector('#win-skulls'), kept, darkRun());
   const winSkulls = [...document.querySelector('#win-skulls').children];
   winSkulls.forEach((skull, i) => {
     const crackDelay = winSkullCrackDelay(i, winSkulls.length);
@@ -2791,7 +2800,7 @@ function updateLevelLocks() {
       stats.append(skulls);
     }
     skulls.hidden = kept === null;
-    if (kept !== null) skullRow(skulls, kept);
+    if (kept !== null) skullRow(skulls, kept, !!JellyLevels.lightOf(levelId));
     button.disabled = !!locked;
     button.classList.toggle('locked', !!locked);
     let icon = stats.querySelector('.level-lock');

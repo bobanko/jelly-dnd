@@ -645,6 +645,7 @@ test('finishing Candle Crypt with all three torches out opens its Dark World twi
   assert.equal(progress.canPlay('claude-candle-crypt-dark'), false);
   const g = await game({ search: '?level=claude-candle-crypt&play=1', progress }),
     { travel, wait, out, finish } = router(g);
+  assert.equal(g.run('darkRun()'), false, 'an ordinary level keeps bone skulls');
   // Green brushes the wall torch on its way round the crate, then pushes it on to the plate.
   travel(0, 'z', 1);
   travel(0, 'x', 1);
@@ -685,6 +686,7 @@ test('Candle Crypt in the Dark is won by the watcher gaze and the far plate', as
     { travel, wait, out, finish } = router(g);
   assert.equal(g.run('levelKey()'), 'claude-candle-crypt-dark');
   assert.equal(g.run('definition.theme'), 'dark');
+  assert.equal(g.run('darkRun()'), true, 'a Dark World level is played for dark skulls');
   // Red stands in the watcher's gaze: the bridge rises while it is seen.
   travel(1, 'z', 5);
   travel(0, 'z', 1);
