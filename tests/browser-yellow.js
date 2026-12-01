@@ -46,11 +46,17 @@ import L from '../src/world/levels.js';
     );
     await page.evaluate(() => setMenu(false));
     assert.equal(await page.evaluate(() => players.length), 5);
-    assert.equal(await page.evaluate(() => movementKeys.Numpad6[0]), 4);
-    const x = await page.evaluate(() => players[4].x);
+    // Five in a row: the middle jelly takes the numpad, yellow on the right the arrows.
+    assert.equal(await page.evaluate(() => movementKeys.Numpad6[0]), 2);
+    assert.equal(await page.evaluate(() => movementKeys.ArrowRight[0]), 4);
+    const middleX = await page.evaluate(() => players[2].x);
     await page.keyboard.down('Numpad6');
-    await page.waitForFunction((x) => players[4].x > x + 0.1, x);
+    await page.waitForFunction((x) => players[2].x > x + 0.1, middleX);
     await page.keyboard.up('Numpad6');
+    const x = await page.evaluate(() => players[4].x);
+    await page.keyboard.down('ArrowRight');
+    await page.waitForFunction((x) => players[4].x > x + 0.1, x);
+    await page.keyboard.up('ArrowRight');
     assert.equal(await page.evaluate(() => sceneRenderer.exits.length), 5);
     await page.screenshot({ path: 'artifacts/game-yellow.png' });
     await page.evaluate(() => {

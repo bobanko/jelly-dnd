@@ -18,6 +18,7 @@ import { CameraShake } from './camera/camera-shake.js';
 import { createMenuScene } from './game/menu-scene.js';
 import { syncBeholderGlyphs } from './game/beholder-glyphs.js';
 import { TouchSticks } from './game/touch-sticks.js';
+import { seatsBySide } from './game/control-seats.js';
 import { menuOnly as JellyMenuOnly, progress as JellyProgress } from './runtime-context.js';
 import { createNet, newRoomCode, parseRoomCode, inviteLink } from './net/index.js';
 import { pace, CHECK_EVERY } from './net/lockstep.js';
@@ -189,9 +190,10 @@ const keySets = {
 // play the roster is the jellies this machine drives; the others have no keys here.
 let controlOwners, movementKeys;
 // Hotseat seats: seat 0 is WASD, 1 the arrows, 2 IJKL, 3 TFGH, 4 the numpad (two jellies share
-// them as WASD+TFGH and arrows+IJKL+numpad). This machine's jellies take seats in the order
-// of their colours here, as they were walked onto the lobby's pads; others keep the roster
-// order after them.
+// them as WASD+TFGH and arrows+IJKL+numpad). Off line the seats go by where the jellies stand
+// on screen (see control-seats.js). In network play this machine's jellies take seats in the
+// order of their colours here, as they were walked onto the lobby's pads; others keep the
+// roster order after them.
 const SEAT_KEY = 'jelly-dnd.controls.seats';
 function readSeats() {
   try {
@@ -235,7 +237,14 @@ function assignControls() {
     controlOwners = [-1, -1, -1, -1, -1];
     for (const i of fixed) controlOwners[keysOf(i)] = i;
     controlOwners = controlOwners.map((owner) => (owner < 0 && rest.length ? rest.shift() : owner));
-  } else
+  } else if (!net)
+    // One keyboard: key sets by where the jellies stand in the level's own view at the start.
+    controlOwners = seatsBySide(
+      players,
+      LevelCamera.angle(definition),
+      LevelCamera.settings(definition).pitch,
+    );
+  else
     controlOwners =
       local.length === 1
         ? [0, 0, 0, 0, 0].map(() => local[0])

@@ -72,20 +72,23 @@ import fs from 'node:fs';
       await page.waitForFunction(() => sceneRenderer.ready && !loadingActive); // input is ignored while loading
       assert.equal(await page.evaluate(() => playerHints.length), slots.length);
       assert.deepEqual(await page.evaluate(() => players.map((p) => p.slot)), slots);
-      // Each jelly's key hint shows its first assigned control set.
+      // Each jelly's key hint shows its first assigned control set. The spawns run from left
+      // to right on screen (slot 3's is nearer the camera than slot 2's, so further right).
       assert.deepEqual(
         await page.evaluate(() =>
           playerHints.map((h) =>
             [...h.node.querySelectorAll('kbd')].map((k) => k.textContent).join(''),
           ),
         ),
-        ['WASD', '↑←↓→', 'IJKL', 'TFGH'].slice(0, slots.length),
+        slots.length === 4
+          ? ['WASD', 'TFGH', 'IJKL', '↑←↓→']
+          : ['WASD', '↑←↓→'].slice(0, slots.length),
       );
       assert.deepEqual(
         await page.evaluate(() =>
           ['KeyW', 'ArrowUp', 'KeyI', 'KeyT'].map((k) => movementKeys[k]?.[0] ?? -1),
         ),
-        slots.length === 1 ? [0, 0, 0, 0] : slots.length === 2 ? [0, 1, 1, 0] : [0, 1, 2, 3],
+        slots.length === 1 ? [0, 0, 0, 0] : slots.length === 2 ? [0, 1, 1, 0] : [0, 3, 2, 1],
       );
       assert.equal(await page.evaluate(() => bodies.length), slots.length);
       assert.equal(await page.evaluate(() => mapError), null);
@@ -93,7 +96,7 @@ import fs from 'node:fs';
       await page.evaluate(() => focusPlayer(players.findIndex((p) => p.slot === 3)));
       assert.equal(await page.evaluate(() => players[followedPlayer].slot), 3);
       const before = await page.evaluate(() => players.find((p) => p.slot === 3).x),
-        moveKey = slots.length === 1 ? 'KeyD' : slots.length === 2 ? 'KeyL' : 'KeyH';
+        moveKey = slots.length === 1 ? 'KeyD' : slots.length === 2 ? 'KeyL' : 'ArrowRight';
       await page.keyboard.down(moveKey);
       await page.waitForFunction((x) => players.find((p) => p.slot === 3).x > x + 0.06, before);
       await page.keyboard.up(moveKey);

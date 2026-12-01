@@ -13,6 +13,7 @@ import * as GPU from '../src/renderer/index.js';
 import sunkenSanctum from '../levels/05-sunken-sanctum.json' with { type: 'json' };
 import * as Net from '../src/net/index.js';
 import * as TouchSticksModule from '../src/game/touch-sticks.js';
+import * as ControlSeats from '../src/game/control-seats.js';
 import * as Lockstep from '../src/net/lockstep.js';
 import * as StateHash from '../src/net/state-hash.js';
 import * as Snapshot from '../src/net/snapshot.js';
@@ -108,6 +109,7 @@ async function game(options = {}) {
       syncBeholderGlyphs: (layer, particles, project, nodes = new Map()) => nodes,
     },
     './game/touch-sticks.js': TouchSticksModule,
+    './game/control-seats.js': ControlSeats,
     './i18n/i18n.js': { i18n: null },
     './runtime-context.js': { menuOnly: !!options.menuOnly, progress: options.progress ?? null },
     './net/index.js': Net,
@@ -400,7 +402,7 @@ test('two players split all four sets as WASD/TFGH and arrows/IJKL, irrespective
   g.key('', 'KeyZ');
   assert.equal(g.run('heldKeys.size'), 0);
 });
-test('three and four players receive primary control sets in roster order', async () => {
+test('three and four players receive control sets from left to right on screen', async () => {
   for (const slots of [
     [0, 1, 2],
     [0, 1, 3],
@@ -408,27 +410,29 @@ test('three and four players receive primary control sets in roster order', asyn
     [1, 2, 3],
     [0, 1, 2, 3],
   ]) {
-    const g = await game({ map: partyMap(slots) });
-    for (let i = 0; i < slots.length; i++) {
-      const key = ['KeyW', 'ArrowUp', 'KeyI', 'KeyT'][i];
+    // partyMap lines the jellies up from left to right in the default view.
+    const g = await game({ map: partyMap(slots) }),
+      keys = slots.length === 3 ? ['KeyW', 'KeyT', 'ArrowUp'] : ['KeyW', 'KeyT', 'KeyI', 'ArrowUp'];
+    keys.forEach((key, i) => {
       g.key('', key);
       assert.equal(g.run('followedPlayer'), i);
       g.up('', key);
-    }
+    });
     if (slots.length === 3) {
-      g.key('', 'KeyT');
+      g.key('', 'KeyI');
       assert.equal(g.run('heldKeys.size'), 0);
     }
   }
 });
-test('fourth purple jelly uses physical TFGH, participates in victory, and respawns normally', async () => {
+test('purple jelly second from the left uses physical TFGH, participates in victory, and respawns normally', async () => {
   for (const [code, axis, sign] of [
     ['KeyT', 'z', -1],
     ['KeyF', 'x', -1],
     ['KeyG', 'z', 1],
     ['KeyH', 'x', 1],
   ]) {
-    const g = await game({ map: partyMap([0, 1, 2, 3]) }),
+    // Purple stands second from the left: TFGH.
+    const g = await game({ map: partyMap([0, 3, 1, 2]) }),
       before = g.run('players[3].' + axis);
     g.key('русская раскладка', code);
     g.run('simulate(.05)');
