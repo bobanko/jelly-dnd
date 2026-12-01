@@ -98,7 +98,8 @@ export function createTextTranslator(t, sources) {
       .map(
         (key) =>
           (word(key[0]) ? '(?<![\\p{L}\\p{N}_])' : '') +
-          key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
+          // A space also matches a line break and indent: page text wraps in the HTML.
+          key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ +/g, '\\s+') +
           (word(key.at(-1)) ? '(?![\\p{L}\\p{N}_])' : ''),
       )
       .join('|'),
@@ -106,8 +107,10 @@ export function createTextTranslator(t, sources) {
   );
   return (text) =>
     text.replace(pattern, (match) => {
-      const key = dictionary.get(match),
+      // Found in upper case (a heading set in capitals in the source), it stays upper case.
+      const plain = match.replace(/\s+/g, ' '),
+        key = dictionary.get(plain),
         value = t(key);
-      return match !== key ? value.toUpperCase() : value;
+      return plain !== key ? value.toUpperCase() : value;
     });
 }

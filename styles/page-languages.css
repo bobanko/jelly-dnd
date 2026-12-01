@@ -1,0 +1,27 @@
+/* The EN / RU switcher of the dev pages (src/i18n/page-i18n.js), beside the way back. */
+.page-actions {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 14px;
+}
+.page-languages {
+  display: flex;
+  gap: 3px;
+}
+.page-languages button {
+  padding: 4px 7px;
+  border: 1px solid #d8c7a844;
+  border-radius: 4px;
+  background: transparent;
+  color: #d8c7a8;
+  font:
+    600 11px/1 system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.page-languages button[aria-pressed='true'] {
+  border-color: #d8b26f;
+  background: #d8b26f;
+  color: #151719;
+}

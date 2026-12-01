@@ -1,3 +1,5 @@
+import { initPageI18n } from './i18n/page-i18n.js';
+import { devMessages } from './i18n/locales/dev/index.js';
 import { createStoneStage } from './demo/stone-stage.js';
 // Demo page: the same jelly rendered side by side with different treatments of its rounded
 // edges. Every tile uses the production skin shader (src/renderer/shaders/skin.js); only the
@@ -11,6 +13,18 @@ import { cross, dot, normalize } from './renderer/math.js';
 import { SCENE_FLOATS, FINISH_OFFSET } from './renderer/layout.js';
 import * as soft from './world/soft-body.js';
 
+// The page's text is English; Russian comes from the dev pages' dictionary.
+initPageI18n({
+  dictionaries: devMessages,
+  place: (switcher) => {
+    const back = document.querySelector('.edge-back'),
+      actions = document.createElement('div');
+    actions.className = 'page-actions';
+    back.replaceWith(actions);
+    actions.append(switcher, back);
+  },
+});
+
 // The block of skinFS that the variants replace: from the edge comment to the base glow.
 const EDGE_START = '// Glassy rounded edges',
   EDGE_END = '// Light scattered inside the gel';
@@ -22,28 +36,28 @@ const EDGE_START = '// Glassy rounded edges',
 const VARIANTS = [
   {
     id: 'current',
-    title: 'Сейчас',
-    text: 'Белёсая полоса вдоль всех рёбер, как в игре.',
+    title: 'Current',
+    text: 'A whitish band along every edge, as in the game.',
     code: null,
   },
   {
     id: 'none',
-    title: 'Без рёбер',
-    text: 'Только материал: преломление, френель и блик. Точка отсчёта.',
+    title: 'No edges',
+    text: 'Material only: refraction, Fresnel and a highlight. The baseline.',
     code: '',
   },
   {
     id: 'subtle',
-    title: 'Тоньше и тише',
-    text: 'Та же идея, но узкая полоса по гребню скругления и вдвое слабее.',
+    title: 'Thinner and quieter',
+    text: 'The same idea, but a narrow band on the crest of the rounding, half as strong.',
     code: `
       let band=1.-smoothstep(R*.15,R*.6,edge);
       color+=(vec3f(1.,.98,.93)*(.04+.4*smoothstep(-.1,.9,n.y))+pigment*.18)*band*(.3+.35*pow(1.-view,1.4)+.3*max(0.,dot(n,l)));`,
   },
   {
     id: 'glint',
-    title: 'Блик на скруглении',
-    text: 'Скругление отражает комнату и свет: блики бегут по рёбрам при повороте.',
+    title: 'Highlight on the rounding',
+    text: 'The rounding reflects the room and the light: highlights run along the edges as it turns.',
     code: `
       let bevel=1.-smoothstep(R*.45,R*1.1,edge);
       let spec=pow(max(0.,dot(n,h)),40.);
@@ -51,16 +65,16 @@ const VARIANTS = [
   },
   {
     id: 'glow',
-    title: 'Светящаяся кромка',
-    text: 'Тонкий край пропускает больше света: рёбра светятся цветом желе, без белого.',
+    title: 'Glowing rim',
+    text: 'The thin edge lets more light through: the edges glow in the jelly’s colour, with no white.',
     code: `
       let bevel=1.-smoothstep(R*.3,R*1.15,edge);
       color+=pigment*bevel*(.5+.5*max(0.,dot(n,l)))*(.35+.45*(1.-view));`,
   },
   {
     id: 'glass',
-    title: 'Стеклянный кант',
-    text: 'Скругление темнеет, как у толстого стекла, по гребню идёт тонкая светлая линия.',
+    title: 'Glass piping',
+    text: 'The rounding darkens like thick glass, with a thin light line along the crest.',
     code: `
       let bevel=1.-smoothstep(R*.25,R*1.05,edge);
       color=mix(color,color*.5+pigment*.04,bevel*.65);
@@ -69,15 +83,15 @@ const VARIANTS = [
   },
   {
     id: 'rim',
-    title: 'Френель-ободок',
-    text: 'Подсветка зависит от угла взгляда, а не от граней: светится силуэт.',
+    title: 'Fresnel rim',
+    text: 'The light depends on the viewing angle, not on the faces: the silhouette glows.',
     code: `
       color+=(pigment*.5+vec3f(.18,.18,.17))*pow(1.-view,2.2)*.9;`,
   },
   {
     id: 'toon',
-    title: 'Мультяшный контур',
-    text: 'Чёткий тёмный кант цвета желе и белый блик по верхним рёбрам.',
+    title: 'Cartoon outline',
+    text: 'A crisp dark piping in the jelly’s colour and a white highlight on the top edges.',
     code: `
       let w=max(fwidth(edge),.002);
       let outline=1.-smoothstep(R*.35-w,R*.35+w,edge);
@@ -87,8 +101,8 @@ const VARIANTS = [
   },
   {
     id: 'top',
-    title: 'Кант сверху',
-    text: 'Светлая линия только по верхним рёбрам, будто свет сверху; боковые чуть тонируются.',
+    title: 'Piping on top',
+    text: 'A light line on the top edges only, as if lit from above; the side edges are slightly tinted.',
     code: `
       let crest=1.-smoothstep(0.,R*.7,edge);let up=smoothstep(.35,.85,n.y);
       let spec=pow(max(0.,dot(n,h)),24.);
@@ -96,8 +110,8 @@ const VARIANTS = [
   },
   {
     id: 'soft',
-    title: 'Мягкий градиент',
-    text: 'Широкий плавный переход к краю без чёткой границы, как у мармелада.',
+    title: 'Soft gradient',
+    text: 'A wide smooth fade to the edge with no hard border, like a gummy sweet.',
     code: `
       let wide=1.-smoothstep(0.,R*2.2,edge);
       color+=(pigment*.2+vec3f(.05,.05,.045))*wide*wide*(.6+.4*max(0.,dot(n,l)));`,
@@ -105,26 +119,26 @@ const VARIANTS = [
 ];
 
 const COLORS = [
-  [0, 'Мох', '#2fbf4a'],
-  [1, 'Иней', '#2f6cf0'],
-  [2, 'Уголёк', '#ee4027'],
-  [3, 'Аметист', '#a64bea'],
-  [4, 'Янтарь', '#f0b322'],
+  [0, 'Moss', '#2fbf4a'],
+  [1, 'Frost', '#2f6cf0'],
+  [2, 'Ember', '#ee4027'],
+  [3, 'Amethyst', '#a64bea'],
+  [4, 'Amber', '#f0b322'],
 ];
 const RADII = [
-  [0.085, '0,085 — сейчас'],
+  [0.085, '0.085 — current'],
   [0.12, '0,12'],
   [0.16, '0,16'],
 ];
 const MESHES = [
-  [0, 'Равномерная — сейчас'],
-  [3, 'Гуще на скруглениях'],
+  [0, 'Even — current'],
+  [3, 'Denser on the rounding'],
 ];
 // Camera distance: close up, and the size of a jelly in the game's default view.
 const ZOOMS = [
-  [4.25, 'Крупно'],
-  [5.3, 'Средне'],
-  [7, 'Как в игре'],
+  [4.25, 'Big'],
+  [5.3, 'Medium'],
+  [7, 'As in the game'],
 ];
 const FLOOR = -0.38;
 
@@ -144,7 +158,7 @@ const state = {
 function skinVariant(variant, radius) {
   const start = skin.lastIndexOf('\n', skin.indexOf(EDGE_START)),
     end = skin.lastIndexOf('\n', skin.indexOf(EDGE_END));
-  if (start < 0 || end <= start) throw Error('Блок рёбер в skin.js не найден.');
+  if (start < 0 || end <= start) throw Error('The edge block was not found in skin.js.');
   const original = skin.slice(start, end),
     body =
       variant.code === null
@@ -284,9 +298,9 @@ function nodes(time) {
 
 let device, rebuild;
 async function start() {
-  if (!navigator.gpu) throw Error('Этот браузер не поддерживает WebGPU.');
+  if (!navigator.gpu) throw Error('This browser does not support WebGPU.');
   const adapter = await navigator.gpu.requestAdapter();
-  if (!adapter) throw Error('WebGPU недоступен: адаптер не найден.');
+  if (!adapter) throw Error('WebGPU is unavailable: no adapter found.');
   device = await adapter.requestDevice();
   device.addEventListener('uncapturederror', (e) => console.error(e.error.message));
   const d = device,

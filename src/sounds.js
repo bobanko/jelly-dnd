@@ -1,13 +1,27 @@
+import { initPageI18n } from './i18n/page-i18n.js';
+import { devMessages } from './i18n/locales/dev/index.js';
 import { playProceduralSound, proceduralSoundCatalog, soundCatalog } from './game/sound-catalog.js';
 
+// The page's text is English; Russian comes from the dev pages' dictionary.
+initPageI18n({
+  dictionaries: devMessages,
+  place: (switcher) => {
+    const back = document.querySelector('.sound-back'),
+      actions = document.createElement('div');
+    actions.className = 'page-actions';
+    back.replaceWith(actions);
+    actions.append(switcher, back);
+  },
+});
+
 const categories = [
-  ['interface', 'Интерфейс'],
-  ['jelly', 'Желейки'],
-  ['mechanisms', 'Механизмы'],
-  ['magic', 'Магия'],
-  ['combat', 'Бой и экипировка'],
-  ['ambience', 'Сцена и атмосфера'],
-  ['signals', 'Процедурные сигналы'],
+  ['interface', 'Interface'],
+  ['jelly', 'Jellies'],
+  ['mechanisms', 'Mechanisms'],
+  ['magic', 'Magic'],
+  ['combat', 'Combat and gear'],
+  ['ambience', 'Scene and atmosphere'],
+  ['signals', 'Procedural signals'],
 ];
 const sounds = [...soundCatalog, ...proceduralSoundCatalog];
 const catalog = document.querySelector('#sound-catalog');
@@ -41,7 +55,7 @@ function createCard(sound) {
   const button = document.createElement('button');
   button.className = 'sound-play';
   button.type = 'button';
-  button.setAttribute('aria-label', 'Воспроизвести: ' + sound.title);
+  button.setAttribute('aria-label', 'Play: ' + sound.title);
   button.innerHTML = '<span aria-hidden="true">▶</span>';
   button.addEventListener('click', () => toggle(sound, button));
   const content = document.createElement('div');
@@ -54,12 +68,12 @@ function createCard(sound) {
   meta.className = 'sound-meta';
   if (sound.type === 'sample') {
     meta.append(tag(sound.id), tag('gain ' + sound.volume.toFixed(2)));
-    if (sound.loop) meta.append(tag('петля'));
+    if (sound.loop) meta.append(tag('loop'));
     const file = document.createElement('code');
     file.textContent = sound.file;
     content.append(heading, description, meta, file);
   } else {
-    meta.append(tag(sound.id), tag('процедурный'));
+    meta.append(tag(sound.id), tag('procedural'));
     if (sound.frequency) meta.append(tag(sound.frequency + ' Hz'));
     content.append(heading, description, meta);
   }
@@ -119,7 +133,7 @@ async function toggle(sound, button) {
     if (current === state) {
       setPlaying(state, false);
       current = null;
-      status.textContent = 'Не удалось воспроизвести «' + sound.title + '»';
+      status.textContent = 'Could not play ' + sound.title;
     }
   }
 }
@@ -138,7 +152,7 @@ function finish(state) {
   if (current !== state) return;
   setPlaying(state, false);
   current = null;
-  status.textContent = 'Прослушивание завершено';
+  status.textContent = 'Playback finished';
 }
 
 function stopCurrent() {
@@ -148,7 +162,7 @@ function stopCurrent() {
   clearTimeout(state.timer);
   state.stop();
   setPlaying(state, false);
-  status.textContent = 'Воспроизведение остановлено';
+  status.textContent = 'Playback stopped';
 }
 
 function setPlaying(state, playing) {
@@ -159,12 +173,9 @@ function setPlaying(state, playing) {
   }
   state.button.classList.toggle('playing', playing);
   state.button.innerHTML = `<span aria-hidden="true">${playing ? '■' : '▶'}</span>`;
-  state.button.setAttribute(
-    'aria-label',
-    (playing ? 'Остановить: ' : 'Воспроизвести: ') + state.sound.title,
-  );
+  state.button.setAttribute('aria-label', (playing ? 'Stop: ' : 'Play: ') + state.sound.title);
   state.button.closest('.sound-card').classList.toggle('playing', playing);
-  if (playing) status.textContent = 'Играет: ' + state.sound.title;
+  if (playing) status.textContent = 'Playing: ' + state.sound.title;
 }
 
 addEventListener('pagehide', stopCurrent);

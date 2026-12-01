@@ -1,3 +1,5 @@
+import { initPageI18n } from './i18n/page-i18n.js';
+import { devMessages } from './i18n/locales/dev/index.js';
 import { createStoneStage } from './demo/stone-stage.js';
 import { characters } from './world/levels.js';
 import { cross, normalize, viewMatrix } from './renderer/math.js';
@@ -6,29 +8,41 @@ import { createSkinGeometry, SKIN_VERTEX_STRIDE } from './demo/skin-geometry.js'
 import { createNumeralAtlas } from './demo/numeral-atlas.js';
 import { skinStudio } from './demo/skin-shaders.js';
 
+// The page's text is English; Russian comes from the dev pages' dictionary.
+initPageI18n({
+  dictionaries: devMessages,
+  place: (switcher) => {
+    const back = document.querySelector('.skin-back'),
+      actions = document.createElement('div');
+    actions.className = 'page-actions';
+    back.replaceWith(actions);
+    actions.append(switcher, back);
+  },
+});
+
 const materials = [
-  ['jelly', 'Желе', 'Прозрачная оболочка, светлые точки и череп внутри.'],
-  ['plastic', 'Белый пластик', 'Гладкие белые грани с цветными точками.'],
-  ['metal', 'Металл', 'Матовая шлифовка и холодные отражения на скруглениях.'],
-  ['wood', 'Дерево', 'Дубовые волокна и сучки проходят под цветными точками.'],
-  ['stone', 'Камень', 'Шероховатые грани со сколами и прожилками.'],
+  ['jelly', 'Jelly', 'A clear shell, light pips and a skull inside.'],
+  ['plastic', 'White plastic', 'Smooth white faces with coloured pips.'],
+  ['metal', 'Metal', 'A brushed matte finish and cold reflections on the rounded edges.'],
+  ['wood', 'Wood', 'Oak grain and knots run under the coloured pips.'],
+  ['stone', 'Stone', 'Rough faces with chips and veins.'],
   [
     'cmyk',
-    'CMYK-призма',
-    'Преломляющие грани C, M, Y и чёрный K причудливо расслаивают и искажают цвета.',
+    'CMYK prism',
+    'Refracting C, M and Y faces and a black K split and bend the colours in odd ways.',
   ],
 ];
 const shapes = [
-  ['d20', 'Икосаэдр · D20', 'Двадцать треугольных граней с цифрами 1–20.'],
-  ['d4', 'Тетраэдр · D4', 'Четыре треугольные грани с цифрами 1–4.'],
-  ['lego', 'Кирпичики LEGO', 'Два кирпичика 2 × 2 с четырьмя шипами сверху.'],
-  ['meeple', 'Мипл', 'Фишка из настольных игр: голова, руки в стороны и широкие ноги.'],
-  ['pawn', 'Пешка', 'Шахматная пешка: широкое основание, колокол, воротник и шар-голова.'],
+  ['d20', 'Icosahedron · D20', 'Twenty triangular faces numbered 1–20.'],
+  ['d4', 'Tetrahedron · D4', 'Four triangular faces numbered 1–4.'],
+  ['lego', 'LEGO bricks', 'Two 2 × 2 bricks with four studs on top.'],
+  ['meeple', 'Meeple', 'The board-game token: a head, arms out and wide legs.'],
+  ['pawn', 'Pawn', 'A chess pawn: a wide base, a bell, a collar and a ball for a head.'],
 ];
 const pipSizes = [
-  [0.7, 'Мелкие'],
-  [1, 'Обычные'],
-  [1.35, 'Крупные'],
+  [0.7, 'Small'],
+  [1, 'Regular'],
+  [1.35, 'Large'],
 ];
 const initialView = { azimuth: 0.55, pitch: 0.4, zoom: 1 };
 const state = {
@@ -383,9 +397,9 @@ function showError(error) {
 }
 
 async function start(tiles) {
-  if (!navigator.gpu) throw Error('Для просмотра моделей нужен браузер с поддержкой WebGPU.');
+  if (!navigator.gpu) throw Error('Viewing the models needs a browser with WebGPU.');
   const adapter = await navigator.gpu.requestAdapter();
-  if (!adapter) throw Error('WebGPU не нашёл графический адаптер для просмотра моделей.');
+  if (!adapter) throw Error('WebGPU found no graphics adapter to show the models.');
   const device = await adapter.requestDevice();
   let failed = false;
   function fail(error) {
@@ -395,7 +409,7 @@ async function start(tiles) {
   }
   device.addEventListener('uncapturederror', (e) => fail(e.error));
   device.lost.then((info) =>
-    fail(Error('Соединение с графическим устройством потеряно. ' + info.message)),
+    fail(Error('The connection to the graphics device was lost. ' + info.message)),
   );
   const baseFormat = navigator.gpu.getPreferredCanvasFormat(),
     format = baseFormat + '-srgb';
@@ -498,7 +512,7 @@ async function start(tiles) {
     tile.uniform = studio.uniformGroup();
     tile.stage = studio.stage.createView();
     tile.context = tile.canvas.getContext('webgpu');
-    if (!tile.context) throw Error('Не удалось создать холст WebGPU.');
+    if (!tile.context) throw Error('Could not create a WebGPU canvas.');
     tile.context.configure({
       device,
       format: baseFormat,
@@ -514,7 +528,7 @@ async function start(tiles) {
     requestFrame();
   });
   // The user can reveal the lower gallery first on a restored or anchored page.
-  status.textContent = 'Модели готовы.';
+  status.textContent = 'Models ready.';
   status.hidden = true;
   requestFrame();
 }

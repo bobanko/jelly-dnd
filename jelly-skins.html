@@ -1,81 +1,82 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="assets/icons/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="icon" href="assets/icons/skull.svg" type="image/svg+xml" />
-    <title>Скины желе — Jelly & Bones</title>
+    <title>Jelly skins — Jelly & Bones</title>
     <link rel="stylesheet" href="styles/controls.css" />
     <link rel="stylesheet" href="styles/jelly-skins.css" />
+    <link rel="stylesheet" href="styles/page-languages.css" />
   </head>
   <body>
     <header class="skin-header">
-      <a class="skin-brand" href="./" aria-label="Вернуться в Jelly & Bones">
+      <a class="skin-brand" href="./" aria-label="Back to Jelly & Bones">
         <img src="assets/icons/skull.svg" width="26" height="26" alt="" />
         JELLY <i>&</i> BONES
       </a>
-      <span class="skin-page-label">МАСТЕРСКАЯ</span>
-      <a class="skin-back" href="./">В игру</a>
+      <span class="skin-page-label">WORKSHOP</span>
+      <a class="skin-back" href="./">To the game</a>
     </header>
     <main>
       <section class="skin-intro" aria-labelledby="skin-title">
-        <p class="skin-eyebrow">МАТЕРИАЛЫ И ФОРМЫ</p>
-        <h1 id="skin-title">Скины желе</h1>
+        <p class="skin-eyebrow">MATERIALS AND SHAPES</p>
+        <h1 id="skin-title">Jelly skins</h1>
         <p>
-          Знакомые герои в новых оболочках. Сравните материалы, размер пипсов и формы: метки на
-          гранях сохраняют цвет игрока.
+          Familiar heroes in new shells. Compare materials, pip sizes and shapes: the marks on the
+          faces keep the player’s colour.
         </p>
       </section>
-      <section class="skin-toolbar" aria-label="Настройки сравнения">
+      <section class="skin-toolbar" aria-label="Comparison settings">
         <fieldset>
-          <legend>Цвет игрока</legend>
+          <legend>Player colour</legend>
           <div id="skin-colors" class="skin-options"></div>
         </fieldset>
         <fieldset>
-          <legend>Размер пипсов</legend>
+          <legend>Pip size</legend>
           <div id="skin-pip-size" class="skin-options"></div>
         </fieldset>
         <fieldset>
-          <legend>Материал форм</legend>
+          <legend>Shape material</legend>
           <div id="skin-shape-material" class="skin-options"></div>
         </fieldset>
         <fieldset>
-          <legend>Движение</legend>
+          <legend>Motion</legend>
           <div class="skin-options">
             <label class="skin-choice">
               <input id="skin-spin" type="checkbox" />
-              <span>Вращение</span>
+              <span>Spin</span>
             </label>
             <label class="skin-choice">
               <input id="skin-wobble" type="checkbox" />
-              <span>Колыхание</span>
+              <span>Wobble</span>
             </label>
           </div>
         </fieldset>
-        <button id="skin-reset" class="skin-reset" type="button">Сбросить вид</button>
+        <button id="skin-reset" class="skin-reset" type="button">Reset view</button>
       </section>
       <p id="skin-status" class="skin-status" role="status" aria-live="polite">
-        Подготавливаем мастерскую…
+        Preparing the workshop…
       </p>
       <section class="skin-section" aria-labelledby="skin-material-title">
         <div class="skin-section-heading">
-          <h2 id="skin-material-title">Материалы</h2>
-          <p>Один кубик, четыре новые поверхности и желе для сравнения.</p>
+          <h2 id="skin-material-title">Materials</h2>
+          <p>One cube, four new surfaces and jelly to compare.</p>
         </div>
         <div id="skin-material-grid" class="skin-grid"></div>
       </section>
       <section class="skin-section" aria-labelledby="skin-shape-title">
         <div class="skin-section-heading">
-          <h2 id="skin-shape-title">Другие формы</h2>
-          <p>Поменяйте материал выше, чтобы сравнить одну форму в разных оболочках.</p>
+          <h2 id="skin-shape-title">Other shapes</h2>
+          <p>Change the material above to compare one shape in different shells.</p>
         </div>
         <div id="skin-shape-grid" class="skin-grid"></div>
       </section>
-      <footer class="controls-footer skin-footer" aria-label="Управление просмотром">
-        <span>Потяните модель <span>Поворот всех дайсов</span></span>
-        <span>Колесо мыши <span>Масштаб</span></span>
-        <span><kbd>R</kbd> Сбросить вид</span>
+      <footer class="controls-footer skin-footer" aria-label="View controls">
+        <span>Drag a model <span>Turn every die</span></span>
+        <span>Mouse wheel <span>Scale</span></span>
+        <span><kbd>R</kbd> Reset view</span>
       </footer>
     </main>
     <script type="module" src="src/jelly-skins.js"></script>

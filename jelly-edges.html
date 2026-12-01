@@ -1,62 +1,62 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link rel="icon" href="assets/icons/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="icon" href="assets/icons/skull.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="assets/icons/app-180.png" />
-    <title>Рёбра желе — Jelly & Bones</title>
+    <title>Jelly edges — Jelly & Bones</title>
     <link rel="stylesheet" href="styles/jelly-edges.css" />
+    <link rel="stylesheet" href="styles/page-languages.css" />
   </head>
   <body>
     <header class="edge-header">
-      <a class="edge-brand" href="./" aria-label="Вернуться в Jelly & Bones">
+      <a class="edge-brand" href="./" aria-label="Back to Jelly & Bones">
         <span aria-hidden="true">✦</span> JELLY <i>&</i> BONES
       </a>
-      <span class="edge-page-label">РЁБРА ЖЕЛЕ</span>
-      <a class="edge-back" href="./">← В игру</a>
+      <span class="edge-page-label">JELLY EDGES</span>
+      <a class="edge-back" href="./">← To the game</a>
     </header>
     <main>
       <section class="edge-intro" aria-labelledby="edge-title">
-        <p class="edge-eyebrow">ДЕМО ОТРИСОВКИ</p>
-        <h1 id="edge-title">Рёбра желе</h1>
+        <p class="edge-eyebrow">RENDERING DEMO</p>
+        <h1 id="edge-title">Jelly edges</h1>
         <p>
-          Один и тот же кубик с игровым шейдером кожи: в каждой плитке заменён только блок, который
-          подсвечивает скруглённые рёбра. Потяните любую плитку, чтобы повернуть камеру во всех
-          сразу.
+          The same cube with the game’s skin shader: each tile swaps only the block that lights the
+          rounded edges. Drag any tile to turn the camera in all of them at once.
         </p>
       </section>
-      <section class="edge-toolbar" aria-label="Настройки">
+      <section class="edge-toolbar" aria-label="Settings">
         <fieldset>
-          <legend>Цвет</legend>
+          <legend>Color</legend>
           <div id="edge-colors" class="edge-options"></div>
         </fieldset>
         <fieldset>
-          <legend>Радиус скругления</legend>
+          <legend>Rounding radius</legend>
           <div id="edge-radius" class="edge-options"></div>
         </fieldset>
         <fieldset>
-          <legend>Сетка кожи</legend>
+          <legend>Skin mesh</legend>
           <div id="edge-mesh" class="edge-options"></div>
         </fieldset>
         <fieldset>
-          <legend>Масштаб</legend>
+          <legend>Scale</legend>
           <div id="edge-zoom" class="edge-options"></div>
         </fieldset>
         <fieldset>
-          <legend>Движение</legend>
+          <legend>Motion</legend>
           <div class="edge-options">
             <label class="edge-choice"
-              ><input id="edge-wobble" type="checkbox" /><span>Колыхание</span></label
+              ><input id="edge-wobble" type="checkbox" /><span>Wobble</span></label
             >
             <label class="edge-choice"
-              ><input id="edge-spin" type="checkbox" /><span>Вращение</span></label
+              ><input id="edge-spin" type="checkbox" /><span>Spin</span></label
             >
           </div>
         </fieldset>
       </section>
-      <p id="edge-status" class="edge-status" role="status" aria-live="polite">Запуск WebGPU…</p>
+      <p id="edge-status" class="edge-status" role="status" aria-live="polite">Starting WebGPU…</p>
       <div id="edge-grid" class="edge-grid"></div>
     </main>
     <script type="module" src="src/jelly-edges.js"></script>
