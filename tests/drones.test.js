@@ -362,7 +362,7 @@ test('editor supports free hovering drones, settings, moving, history, picking, 
   m.redo();
   assert.equal(m.map.drones[0].x, 5);
   assert.deepEqual(L.read(JSON.stringify(m.map)), m.map);
-  assert.ok(L.issues(m.map).some((s) => s.includes('выбранная цель')));
+  assert.ok(L.issues(m.map).some((s) => s.includes('selected target')));
   const b = E.boxes(m.map).find((b) => b.key === 'drones');
   assert.ok(Math.abs(b.min[1] - 5.58) < 1e-9);
   assert.ok(Math.abs(b.max[1] - 6.7) < 1e-9);
@@ -399,13 +399,13 @@ test('zero hover leaves a small floor gap and shares its origin with aiming, pic
     box = E.boxes(m.map).find((b) => b.key === 'drones');
   assert.ok(Math.abs(origin[1] - 2.64) < 1e-9);
   assert.ok(Math.abs(box.min[1] - 2.08) < 1e-9);
-  assert.ok(!L.issues(m.map).some((s) => s.includes('внутри камня')));
+  assert.ok(!L.issues(m.map).some((s) => s.includes('inside stone')));
   const r = L.instantiate(m.map, P, S);
   assert.deepEqual(r.world.droneOrigin(r.world.drones[0]), origin);
   m.change((map) => {
     map.blocks.push({ x: 3, y: 3, z: 4 });
   });
-  assert.ok(L.issues(m.map).some((s) => s.includes('внутри камня')));
+  assert.ok(L.issues(m.map).some((s) => s.includes('inside stone')));
   const map = L.blank();
   map.drones = [{ x: 1, z: 1 }];
   assert.equal(L.read(map).drones[0].hover, 0);
@@ -777,7 +777,7 @@ test('beam settings survive editor history, moving, export and reset; old files 
   for (const beamMode of ['trigger-on', 'trigger-off']) {
     const map = L.copy(m.map);
     Object.assign(map.drones[0], { beamMode, plate: 'missing' });
-    assert.ok(L.issues(map).some((s) => s.startsWith('Триггер луча не найден:')));
+    assert.ok(L.issues(map).some((s) => s.startsWith('Beam trigger not found:')));
   }
   const legacy = scene();
   assert.equal(legacy.world.droneBeamEnabled(legacy.world.drones[0]), true);

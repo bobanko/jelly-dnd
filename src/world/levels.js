@@ -9,18 +9,18 @@ const DRAFT_KEY = 'jelly-dnd.editor.v1',
   EDITOR_LEVEL_KEY = 'jelly-dnd.editor.open-level';
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const characters = [
-  { name: 'Мох', color: '#9ddd56', glyph: 'ᛉ', keys: 'W A S D' },
-  { name: 'Иней', color: '#477bff', glyph: 'ᛟ', keys: '↑ ← ↓ →' },
-  { name: 'Уголёк', color: '#ef5346', glyph: 'ᛋ', keys: 'I J K L' },
-  { name: 'Аметист', color: '#bb70ef', glyph: 'ᛜ', keys: 'T F G H' },
-  { name: 'Янтарь', color: '#edc34e', glyph: 'ᛞ', keys: '8 4 5 6 (Num)' },
+  { name: 'Moss', color: '#9ddd56', glyph: 'ᛉ', keys: 'W A S D' },
+  { name: 'Frost', color: '#477bff', glyph: 'ᛟ', keys: '↑ ← ↓ →' },
+  { name: 'Ember', color: '#ef5346', glyph: 'ᛋ', keys: 'I J K L' },
+  { name: 'Amethyst', color: '#bb70ef', glyph: 'ᛜ', keys: 'T F G H' },
+  { name: 'Amber', color: '#edc34e', glyph: 'ᛞ', keys: '8 4 5 6 (Num)' },
 ];
 const portalColors = [
-  { id: 'green', name: 'Зелёный', color: characters[0].color, glow: [0.12, 0.9, 0.16] },
-  { id: 'blue', name: 'Синий', color: characters[1].color, glow: [0.025, 0.17, 1] },
-  { id: 'red', name: 'Красный', color: characters[2].color, glow: [1, 0.065, 0.035] },
-  { id: 'violet', name: 'Фиолетовый', color: characters[3].color, glow: [0.7, 0.045, 1] },
-  { id: 'amber', name: 'Янтарный', color: '#edb65b', glow: [1, 0.34, 0.025] },
+  { id: 'green', name: 'Green', color: characters[0].color, glow: [0.12, 0.9, 0.16] },
+  { id: 'blue', name: 'Blue', color: characters[1].color, glow: [0.025, 0.17, 1] },
+  { id: 'red', name: 'Red', color: characters[2].color, glow: [1, 0.065, 0.035] },
+  { id: 'violet', name: 'Violet', color: characters[3].color, glow: [0.7, 0.045, 1] },
+  { id: 'amber', name: 'Gold', color: '#edb65b', glow: [1, 0.34, 0.025] },
 ];
 const portalColor = (id) => portalColors.find((p) => p.id === id);
 const TRIGGER_COLORS = ['green', 'blue', 'red', 'violet', 'amber', 'dark'];
@@ -97,7 +97,7 @@ function droneOrigin(p, base = 0, target = null) {
 function blank() {
   return {
     version: 1,
-    name: 'Новое подземелье',
+    name: 'New dungeon',
     size: 16,
     blocks: [],
     tiles: [],
@@ -317,14 +317,12 @@ function read(input) {
     throw new Error(message);
   };
   if (!data || typeof data !== 'object' || Array.isArray(data) || data.version !== 1)
-    fail('Нужен файл уровня Jelly & Bones версии 1.');
-  if (!Number.isSafeInteger(data.size) || data.size < 8) fail('Недопустимый размер карты.');
+    fail('A Jelly & Bones version 1 level file is required.');
+  if (!Number.isSafeInteger(data.size) || data.size < 8) fail('Invalid map size.');
   const map = blank();
   map.size = data.size;
   map.name =
-    typeof data.name === 'string'
-      ? data.name.trim().slice(0, 80) || 'Без названия'
-      : 'Без названия';
+    typeof data.name === 'string' ? data.name.trim().slice(0, 80) || 'Untitled' : 'Untitled';
   if (typeof data.subcat === 'string') map.subcat = data.subcat.trim();
   // A Dark World map: the same dungeon in violet witch-light (see levelMood in the renderer).
   if (data.theme === 'dark') map.theme = 'dark';
@@ -342,12 +340,12 @@ function read(input) {
   const number = (value, fallback, min, max) => {
     if (value === undefined) return fallback;
     if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max)
-      fail('Недопустимое числовое свойство объекта.');
+      fail('Invalid numeric object property.');
     return value;
   };
   if (data.camera !== undefined) {
     if (!data.camera || typeof data.camera !== 'object' || Array.isArray(data.camera))
-      fail('Неверный стартовый ракурс.');
+      fail('Invalid starting view.');
     map.camera = {
       yaw: number(data.camera.yaw, 0, 0, 360) % 360,
       pitch: number(data.camera.pitch, 55, 20, 85),
@@ -355,19 +353,18 @@ function read(input) {
   }
   const id = (value, fallback) => {
     if (value === undefined) return fallback;
-    if (typeof value !== 'string' || !value.trim() || value.length > 64)
-      fail('Неверный идентификатор объекта.');
+    if (typeof value !== 'string' || !value.trim() || value.length > 64) fail('Invalid object ID.');
     return value;
   };
   const point = (p) => {
     if (!p || !Number.isSafeInteger(p.x) || !Number.isSafeInteger(p.z))
-      fail('Координаты X и Z должны быть целыми.');
+      fail('X and Z coordinates must be integers.');
     map.size = Math.max(map.size, Math.abs(p.x) + 1, Math.abs(p.z) + 1);
     return { x: p.x, z: p.z, ...(p.y === undefined ? {} : { y: number(p.y, 0, -2, 12) }) };
   };
   const list = (key, convert, max = limits[key]) => {
     const items = data[key] ?? [];
-    if (!Array.isArray(items) || items.length > max) fail(`Слишком много объектов: ${key}.`);
+    if (!Array.isArray(items) || items.length > max) fail(`Too many objects: ${key}.`);
     const cells = new Set();
     map[key] = items.map((p, i) => {
       const q = point(p),
@@ -376,20 +373,20 @@ function read(input) {
             ? grateKey({ ...p, ...q })
             : `${q.x},${q.y ?? ''},${q.z}` +
               (key === 'spikes' || key === 'torches' ? ',' + (p.face || 'top') : '');
-      if (cells.has(cell)) fail(`Два объекта одного типа в одной клетке: ${key}.`);
+      if (cells.has(cell)) fail(`Two objects of the same type in one cell: ${key}.`);
       cells.add(cell);
       return { ...q, ...convert(p, i) };
     });
   };
   list('blocks', (p) => {
-    if (!Number.isInteger(p.y)) fail('Координата Y куба должна быть целой.');
+    if (!Number.isInteger(p.y)) fail('The cube Y coordinate must be an integer.');
     if (
       p.color !== undefined &&
       (!Number.isInteger(p.color) || p.color < 0 || p.color >= characters.length)
     )
-      fail('Цвет куба должен соответствовать одному из персонажей.');
-    if (p.lava !== undefined && p.lava !== true) fail('Флаг лавы куба должен быть true.');
-    if (p.lava && p.color !== undefined) fail('Куб не может быть одновременно лавой и цветным.');
+      fail('Cube color must match a character.');
+    if (p.lava !== undefined && p.lava !== true) fail('A lava cube must have lava set to true.');
+    if (p.lava && p.color !== undefined) fail('A cube cannot be both lava and coloured.');
     return {
       y: p.y,
       ...(p.color === undefined ? {} : { color: p.color }),
@@ -403,13 +400,13 @@ function read(input) {
     height: number(p.height, 1.4, 0.1, 6),
   }));
   list('grates', (p) => {
-    if (!Number.isInteger(p.y)) fail('Координата Y решётки должна быть целой.');
+    if (!Number.isInteger(p.y)) fail('Grate Y coordinate must be an integer.');
     if (p.axis !== undefined && p.axis !== 'x' && p.axis !== 'z')
-      fail('Ось решётки должна быть x или z.');
+      fail('Grate axis must be x or z.');
     if (p.plane !== undefined && !['vertical', 'horizontal'].includes(p.plane))
-      fail('Положение решётки должно быть вертикальным или горизонтальным.');
+      fail('Grate plane must be vertical or horizontal.');
     if (p.offset !== undefined && ![-0.5, 0, 0.5].includes(p.offset))
-      fail('Решётку можно поставить в центре или на границе клетки.');
+      fail('Place a grate at the centre or boundary of a cell.');
     return {
       y: p.y,
       axis: p.axis ?? 'x',
@@ -422,10 +419,10 @@ function read(input) {
       (g) => !g.offset && map.blocks.some((b) => b.x === g.x && b.y === g.y && b.z === g.z),
     )
   )
-    fail('Решётка и каменный куб не могут занимать одну клетку.');
+    fail('A grate and a stone cube cannot occupy the same cell.');
   list('torches', (p) => {
-    if (!Number.isInteger(p.y)) fail('Для факела укажите целый Y блока крепления.');
-    if (!Object.hasOwn(wallFaces, p.face)) fail('Выберите боковую грань крепления факела.');
+    if (!Number.isInteger(p.y)) fail('Set an integer attachment block Y coordinate for the torch.');
+    if (!Object.hasOwn(wallFaces, p.face)) fail('Select a side face for the torch.');
     return { face: p.face };
   });
   // Older maps stored free-standing torches as narrow walls. Attach those lights
@@ -433,7 +430,7 @@ function read(input) {
   const oldTorches = map.walls.filter((p) => p.half < 0.4);
   map.walls = map.walls.filter((p) => p.half >= 0.4);
   if (oldTorches.length + map.torches.length > limits.torches)
-    fail('На карте может быть не более восьми факелов.');
+    fail('A map can contain at most eight torches.');
   for (const old of oldTorches) {
     const candidates = [];
     for (const b of [
@@ -471,10 +468,10 @@ function read(input) {
     if (!map.torches.some((p) => p.x === x && p.y === y && p.z === z && p.face === face))
       map.torches.push({ x, y, z, face });
   }
-  if (map.torches.length > limits.torches) fail('На карте может быть не более восьми факелов.');
+  if (map.torches.length > limits.torches) fail('A map can contain at most eight torches.');
   for (const key of ['spawns', 'goals']) {
     if (!Array.isArray(data[key]) || data[key].length < 1 || data[key].length > characters.length)
-      fail('Допустимо от одного до пяти слотов персонажей.');
+      fail('One to five character slots are allowed.');
     map[key] = Array.from({ length: characters.length }, (_, i) =>
       data[key][i] == null ? null : point(data[key][i]),
     );
@@ -484,14 +481,14 @@ function read(input) {
     color: TRIGGER_COLORS.includes(p.color) ? p.color : 'red',
   }));
   if (new Set(map.plates.map((p) => p.id)).size !== map.plates.length)
-    fail('Идентификаторы кнопок должны быть уникальными.');
+    fail('Pressure plate IDs must be unique.');
   // Number runes: a cube jelly on each rune of a colour group shows a die face on top, and the
   // group fires once their sum meets its condition. A group of several runes takes its
   // condition from the sigil of its colour; a lone rune may carry its own.
   const runeCondition = (p, what) => {
-    if (p.op !== undefined && !RUNE_OPS.includes(p.op)) fail(`Неверное условие: ${what}.`);
+    if (p.op !== undefined && !RUNE_OPS.includes(p.op)) fail(`Invalid condition: ${what}.`);
     if (p.value !== undefined && (!Number.isInteger(p.value) || p.value < 1 || p.value > 24))
-      fail(`Число ${what} должно быть от 1 до 24.`);
+      fail(`The number of ${what} must be from 1 to 24.`);
     return {
       ...(p.op !== undefined || p.value !== undefined ? { op: p.op ?? '=' } : {}),
       ...(p.value !== undefined ? { value: p.value } : {}),
@@ -501,21 +498,21 @@ function read(input) {
   list('runes', (p, i) => ({
     id: id(p.id, `rune-${i + 1}`),
     color: runeColor(p),
-    ...runeCondition(p, 'руны'),
+    ...runeCondition(p, 'rune'),
   }));
   list('sigils', (p, i) => {
-    const condition = runeCondition({ op: '=', value: 7, ...p }, 'сигила');
+    const condition = runeCondition({ op: '=', value: 7, ...p }, 'sigil');
     return { id: id(p.id, `sigil-${i + 1}`), color: runeColor(p), ...condition };
   });
   if (new Set(map.sigils.map((p) => p.color)).size !== map.sigils.length)
-    fail('У каждого цвета рун может быть только один сигил.');
+    fail('Each rune colour may have only one sigil.');
   list('beholders', (p, i) => {
     const dx = number(p.dx, 0, -1, 1),
       dz = number(p.dz, 1, -1, 1);
     if (!Number.isInteger(dx) || !Number.isInteger(dz) || Math.abs(dx) + Math.abs(dz) !== 1)
-      fail('Бехольдер должен смотреть вдоль сетки.');
+      fail('The beholder must face along the grid.');
     if (p.sleep !== undefined && typeof p.sleep !== 'string')
-      fail('Неверный триггер сна бехольдера.');
+      fail('Invalid beholder sleep trigger.');
     return {
       id: id(p.id, `beholder-${i + 1}`),
       color: ['green', 'blue', 'red', 'violet', 'amber', 'dark'].includes(p.color)
@@ -528,7 +525,7 @@ function read(input) {
   });
   const triggers = [...map.plates, ...(map.beholders || []), ...map.runes, ...map.sigils];
   if (new Set(triggers.map((p) => p.id)).size !== triggers.length)
-    fail('Идентификаторы триггеров должны быть уникальными.');
+    fail('Trigger IDs must be unique.');
   list('bridges', (p) => {
     const color =
         Number.isInteger(p.color) && p.color >= 0 && p.color < characters.length ? p.color : null,
@@ -540,7 +537,7 @@ function read(input) {
     };
   });
   list('lifts', (p) => {
-    if (p.plate !== undefined && typeof p.plate !== 'string') fail('Неверный триггер лифта.');
+    if (p.plate !== undefined && typeof p.plate !== 'string') fail('Invalid lift trigger.');
     return {
       base: number(p.base, 0, -2, 12),
       top: number(p.top, 1, -2, 12),
@@ -549,17 +546,17 @@ function read(input) {
   });
   list('spikes', (p) => {
     if (p.face !== undefined && !['top', 'north', 'east', 'south', 'west'].includes(p.face))
-      fail('Неизвестная сторона крепления шипов.');
+      fail('Unknown spike attachment face.');
     if (
       p.color !== undefined &&
       (!Number.isInteger(p.color) || p.color < 0 || p.color >= characters.length)
     )
-      fail('Неизвестный цвет шипов.');
+      fail('Unknown spike color.');
     if (p.face && p.face !== 'top' && !Number.isInteger(p.y))
-      fail('Для настенных шипов укажите целый Y блока крепления.');
+      fail('Set an integer attachment block Y coordinate for wall spikes.');
     if (p.enabled !== undefined && typeof p.enabled !== 'boolean')
-      fail('Состояние шипов должно быть вкл/выкл.');
-    if (p.plate !== undefined && typeof p.plate !== 'string') fail('Неверная кнопка шипов.');
+      fail('Spike state must be on or off.');
+    if (p.plate !== undefined && typeof p.plate !== 'string') fail('Invalid spike pressure plate.');
     return {
       offset: number(p.offset, 0, 0, 3600),
       ...(p.cycle === undefined ? {} : { cycle: number(p.cycle, 5.8, 0, 3600) }),
@@ -570,37 +567,37 @@ function read(input) {
     };
   });
   list('portals', (p) => {
-    if (!portalColor(p.color)) fail('Неизвестный цвет портала.');
+    if (!portalColor(p.color)) fail('Unknown portal color.');
     return { color: p.color };
   });
   // A barrel is a large crate lying along its axis ('x' or 'z').
   list('crates', (p) => {
     if (p.barrel !== undefined && p.barrel !== 'x' && p.barrel !== 'z')
-      fail('Ось бочки должна быть x или z.');
+      fail('A barrel axis must be x or z.');
     return p.barrel ? { large: true, barrel: p.barrel } : p.large ? { large: true } : {};
   });
   list('drones', (p) => {
     const color = p.color ?? 3,
       target = p.target ?? -1;
     if (!Number.isInteger(color) || color < 0 || color >= characters.length)
-      fail('Неизвестный цвет луча дрона.');
+      fail('Unknown drone beam color.');
     if (!Number.isInteger(target) || target < -1 || target >= characters.length)
-      fail('Неизвестная цель дрона.');
+      fail('Unknown drone target.');
     if (p.direction !== undefined && !['north', 'east', 'south', 'west'].includes(p.direction))
-      fail('Неизвестное направление луча дрона.');
+      fail('Unknown drone beam direction.');
     if (
       p.beamMode !== undefined &&
       !['always', 'off', 'trigger-on', 'trigger-off'].includes(p.beamMode)
     )
-      fail('Неизвестный режим луча дрона.');
-    if (p.plate !== undefined && typeof p.plate !== 'string') fail('Неверный триггер луча дрона.');
+      fail('Unknown drone beam mode.');
+    if (p.plate !== undefined && typeof p.plate !== 'string') fail('Invalid drone beam trigger.');
     if (
       p.follow !== undefined &&
       (!Array.isArray(p.follow) ||
         p.follow.some((axis) => !['x', 'y', 'z'].includes(axis)) ||
         new Set(p.follow).size !== p.follow.length)
     )
-      fail('Для движения дрона выберите оси X, Y или Z.');
+      fail('Choose X, Y or Z axes for drone movement.');
     return {
       color,
       target,
@@ -617,14 +614,14 @@ function read(input) {
     const dx = number(p.dx, 0, -1, 1),
       dz = number(p.dz, 1, -1, 1);
     if (Math.abs(dx) + Math.abs(dz) !== 1 || !Number.isInteger(dx) || !Number.isInteger(dz))
-      fail('Конвейер должен двигаться вдоль сетки.');
+      fail('The conveyor must move along the grid.');
     return { dx, dz, speed: number(p.speed, 0.85, 0.2, 2.5) };
   });
   list('archers', (p) => {
     const dx = number(p.dx, 0, -1, 1),
       dz = number(p.dz, 1, -1, 1);
     if (Math.abs(dx) + Math.abs(dz) !== 1 || !Number.isInteger(dx) || !Number.isInteger(dz))
-      fail('Лучник должен смотреть вдоль сетки.');
+      fail('The archer must face along the grid.');
     return {
       dx,
       dz,
@@ -633,11 +630,11 @@ function read(input) {
     };
   });
   list('pickups', (p, i) => {
-    if (!['shield', 'sword'].includes(p.kind)) fail('Неизвестный предмет.');
+    if (!['shield', 'sword'].includes(p.kind)) fail('Unknown item.');
     return { id: id(p.id, `item-${i + 1}`), kind: p.kind };
   });
   if (new Set(map.pickups.map((p) => p.id)).size !== map.pickups.length)
-    fail('Идентификаторы предметов должны быть уникальными.');
+    fail('Item IDs must be unique.');
   // Bridges and lifts fill their own cell. Older maps also kept a stone cube there, which
   // play and rendering always ignored; drop it so the editor no longer shows or counts it.
   map.blocks = map.blocks.filter(
@@ -663,23 +660,23 @@ function issues(map) {
           Math.abs((q.y ?? surfaceY(map, q.x, q.z) ?? 0) - (height(p) ?? 0)) < 0.1,
       );
   const names = characters.map((p) => p.name);
-  if (!map.spawns.some(Boolean)) result.push('Добавьте хотя бы одного персонажа.');
+  if (!map.spawns.some(Boolean)) result.push('Add at least one character.');
   for (const key of ['spawns', 'goals'])
     map[key].forEach((p, i) => {
-      const label = `${key === 'spawns' ? 'Спавн' : 'Финиш'}: ${names[i]}`;
+      const label = `${key === 'spawns' ? 'Spawn' : 'Goal'}: ${names[i]}`;
       if (!p) {
-        if (key === 'goals' && map.spawns[i]) result.push(`${label} не установлен.`);
+        if (key === 'goals' && map.spawns[i]) result.push(`${label} is missing.`);
         return;
       }
       if (!tile(p) || at(map.bridges, p) || at(map.lifts, p))
-        result.push(`${label} должен стоять на постоянной площадке.`);
+        result.push(`${label} must stand on permanent ground.`);
       if (map.blocks?.some((b) => b.lava && b.x === p.x && b.z === p.z && b.y === height(p)))
-        result.push(`${label} не может стоять на лаве.`);
+        result.push(`${label} cannot stand on lava.`);
       if (
         map.blocks?.some((b) => b.x === p.x && b.z === p.z && b.y === height(p) && b.color === i) &&
         !map.tiles.some((t) => t.x === p.x && t.z === p.z && t.height === height(p))
       )
-        result.push(`${label}: куб провалится сквозь площадку своего цвета.`);
+        result.push(`${label}: the cube will fall through ground of its own color.`);
       if (
         at(map.walls, p) ||
         at(
@@ -691,9 +688,9 @@ function issues(map) {
         at(map.beholders || [], p) ||
         (key === 'spawns' && at(map.crates, p))
       )
-        result.push(`${label} перекрыт другим объектом.`);
+        result.push(`${label} is blocked by another object.`);
       if (key === 'goals' && at(map.conveyors, p))
-        result.push(`${label} не должен находиться на конвейере.`);
+        result.push(`${label} must not be on a conveyor.`);
       if (
         map.blocks?.some(
           (b) =>
@@ -704,40 +701,41 @@ function issues(map) {
             b.y - 1 < height(p) + 0.86,
         )
       )
-        result.push(`${label}: недостаточно места над кубом.`);
+        result.push(`${label}: not enough space above the cube.`);
     });
   if (map.spawns.filter(Boolean).some((p, i, a) => a.some((q, j) => j !== i && at([q], p))))
-    result.push('Спавны персонажей должны находиться в разных клетках.');
+    result.push('Character spawns must occupy different cells.');
   if (map.goals.filter(Boolean).some((p, i, a) => a.some((q, j) => j !== i && at([q], p))))
-    result.push('Финиши должны находиться в разных клетках.');
+    result.push('Goals must occupy different cells.');
   for (const color of portalColors) {
     const count = map.portals.filter((p) => p.color === color.id).length;
-    if (count === 1) result.push(`${color.name} портал: нужно минимум два одного цвета.`);
+    if (count === 1)
+      result.push(`${color.name} portal: at least two of the same color are required.`);
   }
   for (const b of map.bridges)
     if (!triggerList(map).some((p) => p.id === b.plate || p.color === b.plate))
-      result.push(`Мост ${b.x}, ${b.z} не привязан к кнопке.`);
+      result.push(`Bridge ${b.x}, ${b.z} is not linked to a pressure plate.`);
   for (const s of map.spikes)
     if (s.plate && !triggerList(map).some((p) => p.id === s.plate || p.color === s.plate))
-      result.push(`Шипы ${s.x}, ${s.z}: связанная кнопка не найдена.`);
+      result.push(`Spikes ${s.x}, ${s.z}: linked pressure plate not found.`);
   const triggerFound = (ref) => triggerList(map).some((p) => p.id === ref || p.color === ref);
   for (const l of map.lifts) {
-    if (l.top <= l.base) result.push(`Верх лифта ${l.x}, ${l.z} должен быть выше основания.`);
+    if (l.top <= l.base) result.push(`Lift top ${l.x}, ${l.z} must be above its base.`);
     if (l.plate && !triggerFound(l.plate))
-      result.push(`Лифт ${l.x}, ${l.z}: связанная кнопка не найдена.`);
+      result.push(`Lift ${l.x}, ${l.z}: linked pressure plate not found.`);
   }
   for (const b of map.beholders || [])
     if (b.sleep && !triggerFound(b.sleep))
-      result.push(`Бехольдер ${b.x}, ${b.z}: триггер сна не найден.`);
+      result.push(`Beholder ${b.x}, ${b.z}: sleep trigger not found.`);
   for (const group of runeGroups(map)) {
-    const name = `Руны (${group.color})`;
+    const name = `Runes (${group.color})`;
     if (group.runes.length > 1 && !group.sigil)
-      result.push(`${name}: группе из нескольких рун нужен сигил с условием.`);
-    if (group.value === null) result.push(`${name}: не задано число условия.`);
+      result.push(`${name}: a group of several runes needs a condition sigil.`);
+    if (group.value === null) result.push(`${name}: no condition number set.`);
   }
   for (const s of map.sigils || [])
     if (!(map.runes || []).some((r) => r.color === s.color))
-      result.push(`Сигил ${s.x}, ${s.z}: нет рун его цвета.`);
+      result.push(`Sigil ${s.x}, ${s.z}: no runes of its colour.`);
   const features = [
     'plates',
     'runes',
@@ -754,14 +752,14 @@ function issues(map) {
     for (const p of map[key] || []) {
       if (key === 'spikes' && p.face) {
         if (!map.blocks.some((b) => b.x === p.x && b.z === p.z && b.y === p.y))
-          result.push(`Настенным шипам ${p.x}, ${p.y}, ${p.z} нужен блок крепления.`);
+          result.push(`Wall spikes at ${p.x}, ${p.y}, ${p.z} need an attachment block.`);
         continue;
       }
       if (key !== 'bridges' && key !== 'lifts' && !tile(p))
-        result.push(`Нет пола под объектом ${p.x}, ${p.z}.`);
-      if (at(map.walls, p)) result.push(`Объект ${p.x}, ${p.z} перекрыт стеной.`);
+        result.push(`No floor beneath object at ${p.x}, ${p.z}.`);
+      if (at(map.walls, p)) result.push(`Object ${p.x}, ${p.z} is blocked by a wall.`);
       if (key !== 'bridges' && at(map.bridges, p))
-        result.push(`Объект ${p.x}, ${p.z} стоит на мосту.`);
+        result.push(`Object ${p.x}, ${p.z} stands on a bridge.`);
     }
   for (const p of map.lifts)
     if (
@@ -771,14 +769,14 @@ function issues(map) {
           at(key === 'spikes' ? map[key].filter((s) => !s.face) : map[key] || [], p),
       )
     )
-      result.push(`Лифт ${p.x}, ${p.z} перекрыт другим объектом.`);
+      result.push(`Lift ${p.x}, ${p.z} is blocked by another object.`);
   for (const p of map.conveyors)
     if (
       ['plates', 'runes', 'sigils', 'spikes', 'portals'].some((key) =>
         at(key === 'spikes' ? map[key].filter((s) => !s.face) : map[key] || [], p),
       )
     )
-      result.push(`Конвейер ${p.x}, ${p.z} перекрыт другим механизмом.`);
+      result.push(`Conveyor ${p.x}, ${p.z} is blocked by another mechanism.`);
   for (const p of map.torches || [])
     if (
       !map.blocks.some((b) => b.x === p.x && b.z === p.z && b.y === p.y && b.color === undefined) &&
@@ -786,7 +784,7 @@ function issues(map) {
         (w) => w.x === p.x && w.z === p.z && p.y - 0.5 >= w.base && p.y - 0.5 <= w.base + w.height,
       )
     )
-      result.push(`Факелу ${p.x}, ${p.y}, ${p.z} нужен каменный блок крепления.`);
+      result.push(`Torch at ${p.x}, ${p.y}, ${p.z} needs a stone attachment block.`);
   for (const p of map.beholders || []) {
     const y = p.y ?? surfaceY(map, p.x, p.z) ?? 0;
     if (
@@ -795,16 +793,16 @@ function issues(map) {
         (w) => w.x === p.x && w.z === p.z && w.base < y + 1.4 && w.base + w.height > y + 0.05,
       )
     )
-      result.push(`Бехольдер ${p.x}, ${p.z} находится внутри камня.`);
+      result.push(`Beholder ${p.x}, ${p.z} is inside stone.`);
   }
   for (const p of map.drones || []) {
     if (
       ['trigger-on', 'trigger-off'].includes(p.beamMode) &&
       !triggerList(map).some((q) => p.plate && (q.id === p.plate || q.color === p.plate))
     )
-      result.push(`Триггер луча не найден: ${p.x}, ${p.z}.`);
+      result.push(`Beam trigger not found: ${p.x}, ${p.z}.`);
     if (p.target >= 0 && (!p.direction || p.follow?.length) && !map.spawns[p.target])
-      result.push(`Дрон ${p.x}, ${p.z}: выбранная цель не участвует в уровне.`);
+      result.push(`Drone ${p.x}, ${p.z}: the selected target is not in the level.`);
     const y = droneOrigin(p, surfaceY(map, p.x, p.z) ?? 0)[1];
     if (
       map.blocks.some((b) => b.x === p.x && b.z === p.z && b.y > y - 0.56 && b.y - 1 < y + 0.56) ||
@@ -812,7 +810,7 @@ function issues(map) {
         (w) => w.x === p.x && w.z === p.z && w.base < y + 0.56 && w.base + w.height > y - 0.56,
       )
     )
-      result.push(`Дрон ${p.x}, ${p.z} находится внутри камня.`);
+      result.push(`Drone ${p.x}, ${p.z} is inside stone.`);
   }
   return [...new Set(result)];
 }
@@ -945,7 +943,7 @@ function forGame(storage, search = '') {
   const key = /(?:^|[?&])level=([\w-]+)(?:&|$)/.exec(search)?.[1];
   if (key !== 'editor') return read(level(levelKind(key) ? key : campaignKeys()[0]));
   const saved = storage?.getItem(PLAY_KEY);
-  if (!saved) throw new Error('Тестовый уровень не найден. Откройте редактор и нажмите «Играть».');
+  if (!saved) throw new Error('Test level not found. Open the editor and press Play.');
   const map = read(saved),
     errors = issues(map);
   if (errors.length) throw new Error(errors.join('\n'));

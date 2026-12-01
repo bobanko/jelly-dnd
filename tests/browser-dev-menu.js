@@ -36,7 +36,7 @@ import assert from 'node:assert/strict';
     assert.equal(await page.locator('.dev-menu-heading').textContent(), 'Dev menu');
     assert.deepEqual(
       await page.locator('#dev-menu-panel .dev-menu-link span:first-child').allTextContents(),
-      ['Jelly edges', 'Sound gallery', 'Jelly skins'],
+      ['Jelly edges', 'Sound gallery', 'Jelly skins', 'Open dark levels'],
     );
     const panelBox = await panel.boundingBox();
     assert.ok(
@@ -78,7 +78,7 @@ import assert from 'node:assert/strict';
     assert.equal(await page.locator('.dev-menu-heading').textContent(), 'Дев-меню');
     assert.deepEqual(
       await page.locator('#dev-menu-panel .dev-menu-link span:first-child').allTextContents(),
-      ['Рёбра желе', 'Галерея звуков', 'Скины желе'],
+      ['Рёбра желе', 'Галерея звуков', 'Скины желе', 'Открыть тёмные уровни'],
     );
 
     // Both dev pages open cleanly and link back to the main menu.

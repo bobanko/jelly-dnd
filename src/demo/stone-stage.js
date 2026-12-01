@@ -61,7 +61,7 @@ export async function createStoneStage(device, format, depthFormat, samples, exi
     const response = await fetch(
       new URL('../../assets/materials/dungeon-stone-atlas.png', import.meta.url),
     );
-    if (!response.ok) throw Error('Не удалось загрузить текстуру камня.');
+    if (!response.ok) throw Error('Could not load the stone texture.');
     const bitmap = await createImageBitmap(await response.blob());
     const size = [bitmap.width, bitmap.height];
     const texture = device.createTexture({

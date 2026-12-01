@@ -245,7 +245,7 @@ test('boundary sections coexist inside their own cells and edits preserve their 
           { x: 1, y: 1, z: 1, axis: 'z', offset: 0.5 },
         ],
       }),
-    /Два объекта/,
+    /Two objects/,
   );
 });
 

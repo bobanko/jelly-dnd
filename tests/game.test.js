@@ -757,7 +757,10 @@ test('victory requires one continuous second for solo, duo, three and four activ
     );
     assert.equal(g.run('won'), false);
     assert.ok(g.run('finishHold>.98&&finishHold<1'));
-    assert.match(g.run('document.querySelector("#status").textContent'), /Рунические печати/);
+    assert.match(
+      g.run('document.querySelector("#status").textContent'),
+      /The runes are filling with light/,
+    );
     assert.ok(g.run('level.finishProgress>.99&&level.finishProgress<1'));
     g.run('simulate(JellyPhysics.STEP)');
     assert.equal(g.run('won'), true);

@@ -3,7 +3,7 @@
 export async function requestAdapter(environment = globalThis) {
   if (environment.isSecureContext === false)
     throw Error(
-      'WebGPU требует защищённого соединения. Откройте игру по HTTPS; страница, в которую она встроена, тоже должна использовать HTTPS. Обычный HTTP-адрес компьютера в локальной сети не подходит.',
+      'WebGPU needs a secure connection. Open the game over HTTPS; a page it is embedded in must use HTTPS too. A plain HTTP address of a computer on the local network will not do.',
     );
 
   const browser = environment.navigator;
@@ -11,11 +11,11 @@ export async function requestAdapter(environment = globalThis) {
     /iPhone|iPad|iPod/.test(browser.userAgent || '') ||
     (browser.platform === 'MacIntel' && browser.maxTouchPoints > 1);
   const hint = appleMobile
-    ? 'На iPhone и iPad нужен iOS/iPadOS 26 или новее. Обновите систему и откройте игру в Safari по HTTPS. Смена браузера на той же версии iOS может не помочь.'
-    : 'Обновите браузер до версии с поддержкой WebGPU (Chrome, Edge или Safari 26+) и проверьте аппаратное ускорение.';
+    ? 'iPhone and iPad need iOS/iPadOS 26 or newer. Update the system and open the game in Safari over HTTPS. Another browser on the same iOS version may not help.'
+    : 'Update the browser to a version with WebGPU (Chrome, Edge or Safari 26+) and check that hardware acceleration is on.';
 
-  if (!browser.gpu) throw Error('В этом браузере нет WebGPU. ' + hint);
+  if (!browser.gpu) throw Error('This browser has no WebGPU. ' + hint);
   const adapter = await browser.gpu.requestAdapter();
-  if (!adapter) throw Error('Браузер не предоставил WebGPU-адаптер. ' + hint);
+  if (!adapter) throw Error('The browser gave no WebGPU adapter. ' + hint);
   return adapter;
 }

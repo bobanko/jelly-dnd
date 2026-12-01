@@ -1,11 +1,17 @@
 /* Translate editor presentation only. Map data and editable input values stay untouched. */
-import { i18n as JellyI18n, createTextTranslator } from '../i18n/i18n.js';
+import { i18n as JellyI18n, createTextTranslator, phrasesOf } from '../i18n/i18n.js';
 import { editorMessages } from '../i18n/locales/editor/index.js';
+import { messages } from '../i18n/locales/index.js';
 
 export let editorI18n = null;
 
 export function initEditorI18n() {
-  const translate = createTextTranslator((key) => JellyI18n.t(key), editorMessages.ru);
+  // The editor's text is English; every phrase the dictionaries translate (the editor's own
+  // and the game's, such as character names and graphics errors) is looked for in it.
+  const translate = createTextTranslator((key) => JellyI18n.t(key), {
+    ...phrasesOf(messages.ru, messages.en),
+    ...phrasesOf(editorMessages.ru, editorMessages.en),
+  });
   const textRecords = new WeakMap(),
     attributeRecords = new WeakMap();
   function localizeValue(node, attribute) {

@@ -6,7 +6,7 @@
     <link rel="icon" href="assets/icons/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="icon" href="assets/icons/skull.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="assets/icons/app-180.png" />
-    <title>Редактор — Jelly & Bones</title>
+    <title>Editor — Jelly & Bones</title>
     <link rel="stylesheet" href="styles/editor.css" />
     <link rel="stylesheet" href="styles/glyphs.css" />
     <link rel="stylesheet" href="styles/controls.css" />
@@ -14,27 +14,27 @@
   <body class="preview-mode">
     <header class="topbar">
       <a class="brand" href="./"><span>✦</span> JELLY <i>&</i> BONES</a
-      ><span class="mode-label">МАСТЕРСКАЯ</span
-      ><input id="level-name" maxlength="80" aria-label="Название уровня" /><span
+      ><span class="mode-label">WORKSHOP</span
+      ><input id="level-name" maxlength="80" aria-label="Level name" /><span
         id="save-status"
         role="status"
-        >Сохранено</span
+        >Saved</span
       >
       <div class="actions">
-        <button id="undo" title="Отменить (Ctrl+Z)" aria-label="Отменить">↶</button
-        ><button id="redo" title="Повторить (Ctrl+Y)" aria-label="Повторить">↷</button
-        ><span class="separator"></span><button id="new">Новая карта</button
-        ><button id="import">Импорт</button><button id="export">Экспорт ↓</button
-        ><button id="play" class="primary">▶ Играть</button>
+        <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button
+        ><button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button
+        ><span class="separator"></span><button id="new">New map</button
+        ><button id="import">Import</button><button id="export">Export ↓</button
+        ><button id="play" class="primary">▶ Play</button>
       </div>
       <input id="file" type="file" accept=".json,application/json" hidden />
     </header>
     <div class="workbench">
       <aside class="palette">
-        <div class="panel-heading"><span>ПАЛИТРА</span></div>
+        <div class="panel-heading"><span>PALETTE</span></div>
         <div class="basic-tools">
-          <button data-tool="select" title="Выбрать (V)" aria-label="Выбрать">↖</button
-          ><button data-tool="erase" title="Ластик (X)" aria-label="Ластик">⌫</button>
+          <button data-tool="select" title="Select (V)" aria-label="Select">↖</button
+          ><button data-tool="erase" title="Eraser (X)" aria-label="Eraser">⌫</button>
         </div>
         <div id="palette"></div>
       </aside>
@@ -42,46 +42,46 @@
         <div class="viewport-toolbar">
           <label class="height-control"
             >Y
-            <select id="brush-height" aria-label="Высота кисти">
-              <option value="0">0 · пол</option>
-              <option value="1">1 · платформа</option>
-              <option value="2">2 · платформа</option>
-              <option value="3">3 · платформа</option>
+            <select id="brush-height" aria-label="Brush height">
+              <option value="0">0 · floor</option>
+              <option value="1">1 · platform</option>
+              <option value="2">2 · platform</option>
+              <option value="3">3 · platform</option>
             </select></label
           >
           <div id="shape-label">
             <fieldset id="brush-shape" class="projection-options brush-shapes">
-              <legend class="visually-hidden">Форма кисти</legend>
+              <legend class="visually-hidden">Brush shape</legend>
               <label
                 ><input type="radio" name="brush-shape" value="brush" checked /><span
-                  >Кисть</span
+                  >Brush</span
                 ></label
               >
               <label
                 ><input type="radio" name="brush-shape" value="rectangle" /><span
-                  >Прямоугольник</span
+                  >Rectangle</span
                 ></label
               >
             </fieldset>
           </div>
-          <button id="fit" title="Вписать карту (F)">⊡ Вписать</button>
+          <button id="fit" title="Fit map (F)">⊡ Fit</button>
           <div class="camera-buttons">
-            <button id="rotate-left" aria-label="Повернуть влево">↶ 45°</button
-            ><button id="rotate-right" aria-label="Повернуть вправо">45° ↷</button>
+            <button id="rotate-left" aria-label="Rotate left">↶ 45°</button
+            ><button id="rotate-right" aria-label="Rotate right">45° ↷</button>
           </div>
           <label class="connections"
-            ><input id="connections" type="checkbox" checked /> Связи</label
+            ><input id="connections" type="checkbox" checked /> Connections</label
           >
         </div>
-        <div id="viewport" tabindex="0" aria-label="Рабочая область редактора">
-          <canvas id="preview" aria-label="Трёхмерный редактор уровня"></canvas
+        <div id="viewport" tabindex="0" aria-label="Editor workspace">
+          <canvas id="preview" aria-label="3D level editor"></canvas
           ><canvas id="spatial-overlay" aria-hidden="true"></canvas>
           <div id="beholder-glyphs" aria-hidden="true"></div>
           <div class="viewport-caption">
-            <span id="view-caption">3D-РЕДАКТОР</span>
+            <span id="view-caption">3D-EDITOR</span>
             <div class="editor-status">
               <span id="editor-fps">— FPS</span>
-              <div class="scene-statistics"><span id="active-tool">Выбор</span></div>
+              <div class="scene-statistics"><span id="active-tool">Selection</span></div>
             </div>
           </div>
           <span id="cell-info">X — / Y — / Z —</span>
@@ -90,57 +90,57 @@
         <div class="viewport-footer controls-footer">
           <div id="mouse-hints" class="controls">
             <span
-              ><span class="mouse-icon mouse-left" role="img" aria-label="Левая кнопка мыши"></span>
-              — кисть</span
+              ><span class="mouse-icon mouse-left" role="img" aria-label="Left mouse button"></span>
+              — paint</span
             ><span
               ><kbd>Shift</kbd>+<span
                 class="mouse-icon mouse-left"
                 role="img"
-                aria-label="Левая кнопка мыши"
+                aria-label="Left mouse button"
               ></span>
-              — стереть</span
+              — erase</span
             ><span
               ><span
                 class="mouse-icon mouse-right"
                 role="img"
-                aria-label="Правая кнопка мыши"
+                aria-label="Right mouse button"
               ></span>
-              / <kbd>Q</kbd><kbd>E</kbd> — вращать</span
-            ><span><kbd>M</kbd> / <kbd>Space</kbd> — сдвиг</span
+              / <kbd>Q</kbd><kbd>E</kbd> — rotate</span
+            ><span><kbd>M</kbd> / <kbd>Space</kbd> — pan</span
             ><span
               ><span class="direction-keyset"
                 ><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span
               >
               /
               <span class="direction-keyset"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
-              — вид</span
+              — view</span
             >
           </div>
         </div>
       </main>
       <aside class="inspector">
         <section>
-          <div class="panel-heading"><span>КЛЕТКА</span><span id="selected-coords">—</span></div>
-          <div id="properties"><p class="empty-state">Выберите клетку на карте.</p></div>
+          <div class="panel-heading"><span>CELL</span><span id="selected-coords">—</span></div>
+          <div id="properties"><p class="empty-state">Select a cell on the map.</p></div>
         </section>
         <section class="map-settings">
-          <div class="panel-heading"><span>УРОВЕНЬ</span></div>
+          <div class="panel-heading"><span>LEVEL</span></div>
           <div id="stats"></div>
           <div id="level-theme"></div>
           <div class="start-camera-settings" role="group" aria-labelledby="start-camera-heading">
-            <h3 id="start-camera-heading">Стартовый ракурс</h3>
-            <p>Поверните вид и сохраните ракурс для игры.</p>
+            <h3 id="start-camera-heading">Starting view</h3>
+            <p>Rotate the view and save it for gameplay.</p>
             <div class="start-camera-values">
-              <span>Поворот</span><output id="start-camera-yaw">0°</output><span>Наклон</span
+              <span>Rotation</span><output id="start-camera-yaw">0°</output><span>Pitch</span
               ><output id="start-camera-pitch">55°</output>
             </div>
             <div class="start-camera-actions">
-              <button id="save-start-camera">Сохранить текущий</button
-              ><button id="preview-start-camera" aria-pressed="false">Предпросмотр</button
-              ><button id="reset-start-camera">Сбросить</button>
+              <button id="save-start-camera">Use current view</button
+              ><button id="preview-start-camera" aria-pressed="false">Preview</button
+              ><button id="reset-start-camera">Reset</button>
             </div>
           </div>
-          <button id="validate" class="validation-button">✓ Проверить уровень</button>
+          <button id="validate" class="validation-button">✓ Validate level</button>
           <div id="issues" role="status"></div>
         </section>
       </aside>

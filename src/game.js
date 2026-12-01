@@ -284,7 +284,7 @@ function readAudioPreference() {
 function updateSoundButton() {
   const button = document.querySelector('#sound');
   button.setAttribute('aria-pressed', String(audioOn));
-  button.title = tr(audioOn ? 'Выключить звук' : 'Включить звук');
+  button.title = tr(audioOn ? 'Mute sound' : 'Enable sound');
   button.setAttribute('aria-label', button.title);
 }
 function resumeAudio() {
@@ -331,20 +331,20 @@ function updateUI() {
         players.some((p) => Math.abs(p.x - l.x) < 0.4 && Math.abs(p.z - l.z) < 0.4),
     );
   document.querySelector('#status').textContent = won
-    ? tr('Все руны пробуждены')
+    ? tr('All runes awakened')
     : lost >= 0
-      ? `${tr(names[players[lost].slot])} ${players[lost].state === 'falling' ? tr('падает…') : players[lost].deathReason === 'spikes' ? tr('погиб на шипах. Возрождение…') : tr('возрождается…')}`
+      ? `${tr(names[players[lost].slot])} ${players[lost].state === 'falling' ? tr('is falling…') : players[lost].deathReason === 'spikes' ? tr('hit the spikes. Respawning…') : tr('is respawning…')}`
       : finishHold > 0
-        ? tr('Рунические печати наполняются светом…')
+        ? tr('The runes are filling with light…')
         : players.some((p) => p.portalBlocked)
-          ? tr('Выход портала занят')
+          ? tr('Portal exit blocked')
           : moving
-            ? tr('Лифт поднимается')
+            ? tr('The lift is moving')
             : players.some((p) => p.portalFlash > 0)
-              ? tr('Магический переход')
+              ? tr('Teleporting')
               : active(0) || active(1)
-                ? tr('Магический мост поднят')
-                : tr('Святилище ждёт вас');
+                ? tr('Magic bridge raised')
+                : tr('The sanctum awaits');
 }
 function focusPlayer(i) {
   if (players[i]) followedPlayer = i;
@@ -2193,7 +2193,7 @@ function gpuFailure(message) {
   if (!JellyI18n) return;
   loadingFailed = true;
   updateLoading(0, 'loadingGraphics');
-  document.querySelector('#loading-status').textContent = message;
+  document.querySelector('#loading-status').textContent = JellyI18n.translateText(message);
   document.querySelector('#loading-progress').hidden = true;
   document.querySelector('#loading-retry').hidden = false;
 }
@@ -2259,7 +2259,7 @@ if (net) {
   const slider = document.querySelector('#net-ping'),
     show = () =>
       (document.querySelector('#net-ping-value').textContent =
-        Math.round(net.transport.ping) + ' мс');
+        Math.round(net.transport.ping) + ' ' + tr('ms'));
   document.querySelector('#net-ping-row').hidden = false;
   slider.value = String(net.transport.ping);
   slider.addEventListener('input', () => {
@@ -2525,12 +2525,13 @@ function refreshLanguage() {
     .querySelectorAll('.player-key-hint')
     .forEach((node) => node.setAttribute('aria-label', tr('helpMove')));
   if (JellyI18n) {
-    const russian = JellyI18n.language === 'ru',
-      title = document.querySelector('#menu-title');
+    // The title is drawn letter by letter: the first word in the jellies' colours, each "o" of
+    // the second (Latin or Cyrillic, U+043E) a skull.
+    const title = document.querySelector('#menu-title');
     title.replaceChildren();
     const word = document.createElement('span');
     word.className = 'jelly-word';
-    [...(russian ? 'Желейки' : 'Jelly')].forEach((letter, i) => {
+    [...tr('titleJelly')].forEach((letter, i) => {
       const span = document.createElement('span');
       span.className = 'jelly-letter';
       span.style.color = colors[i % colors.length];
@@ -2538,13 +2539,13 @@ function refreshLanguage() {
       word.append(span);
     });
     const and = document.createElement('span');
-    and.textContent = russian ? ' и' : ' &';
+    and.textContent = ' ' + tr('titleAnd');
     title.append(word, and, document.createElement('br'));
     const bones = document.createElement('span');
     bones.className = 'bones-word';
     bones.setAttribute('aria-hidden', 'true');
-    for (const letter of russian ? 'косточки' : 'Bones') {
-      if (letter.toLowerCase() === 'o' || letter === 'о') {
+    for (const letter of tr('titleBones')) {
+      if (['o', '\u043e'].includes(letter.toLowerCase())) {
         const skull = document.createElement('span');
         skull.className = 'title-skull';
         skull.innerHTML = skullMarkup();
@@ -2552,8 +2553,8 @@ function refreshLanguage() {
       } else bones.append(document.createTextNode(letter));
     }
     title.append(bones);
-    title.setAttribute('aria-label', russian ? 'Желейки и косточки' : 'Jelly & Bones');
-    document.title = russian ? 'Желейки и косточки' : 'Jelly & Bones';
+    title.setAttribute('aria-label', tr('titleFull'));
+    document.title = tr('titleFull');
   }
   if (JellyI18n && !menuOnly)
     document.querySelector('#level-intro-title').textContent = currentLevelTitle();

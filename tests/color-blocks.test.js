@@ -108,7 +108,7 @@ test('validation and respawn apply the hero colour to support and overhead clear
   m.blocks.push({ x: 1, y: 1, z: 3, color: 2 });
   assert.deepEqual(L.issues(m), []);
   m.blocks.at(-1).color = 0;
-  assert.ok(L.issues(m).some((s) => s.includes('недостаточно места')));
+  assert.ok(L.issues(m).some((s) => s.includes('not enough space')));
   m.blocks.at(-1).color = 2;
   const r = runtime(m),
     p = r.players[0];
@@ -118,7 +118,7 @@ test('validation and respawn apply the hero colour to support and overhead clear
   assert.equal(p.state, 'alive');
   assert.ok(Math.abs(p.x - 1) < 0.01);
   m.blocks.find((b) => b.x === 1 && b.y === 0 && b.z === 3).color = 2;
-  assert.ok(L.issues(m).some((s) => s.includes('провалится')));
+  assert.ok(L.issues(m).some((s) => s.includes('fall through')));
 });
 
 test('arrows and the rigid baseline still see coloured stone as solid for nonmatching bodies', () => {
@@ -155,7 +155,7 @@ test('lava blocks serialize, repaint and burn a jelly that steps on them, but ca
   assert.throws(() => L.read({ ...room(), blocks: [{ x: 3, y: 0, z: 3, lava: true, color: 0 }] }));
   const onLava = room();
   onLava.blocks.find((b) => b.x === 1 && b.z === 3).lava = true;
-  assert.ok(L.issues(onLava).some((issue) => issue.includes('лаве')));
+  assert.ok(L.issues(onLava).some((issue) => issue.includes('lava')));
   const r = runtime(m.map),
     p = r.players[0];
   const events = step(r, 360, [{ x: 1, z: 0 }]);

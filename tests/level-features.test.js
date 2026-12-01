@@ -692,5 +692,5 @@ test('a lift bound to a trigger group follows it; an unbound lift is called by r
   run([{ x: 4, y: 0, z: 0, state: 'alive' }], 0.5);
   assert.ok(world.lifts[1].height > 0);
   map.lifts[0].plate = 'missing';
-  assert.ok(Levels.issues(Levels.read(map)).some((m) => m.includes('Лифт 2, 0')));
+  assert.ok(Levels.issues(Levels.read(map)).some((m) => m.includes('Lift 2, 0')));
 });

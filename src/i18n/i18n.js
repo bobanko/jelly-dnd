@@ -1,5 +1,14 @@
 import { messages } from './locales/index.js';
 
+// Text in the code is English. A dictionary holds two kinds of key:
+// - ids (camelCase, e.g. levelComplete): every language defines them, English included;
+// - phrases: the English text itself (e.g. 'Atmosphere'). English needs no entry for them;
+//   other languages map the English to theirs. Static page text and composed messages
+//   (createTextTranslator) are translated through phrases.
+// The phrases of a dictionary: its keys that English does not define.
+export const phrasesOf = (dictionary, english) =>
+  Object.fromEntries(Object.entries(dictionary).filter(([key]) => !Object.hasOwn(english, key)));
+
 export let i18n = null;
 
 export function initI18n({ additionalMessages = {} } = {}) {
@@ -15,12 +24,13 @@ export function initI18n({ additionalMessages = {} } = {}) {
     if (Object.hasOwn(messages, saved)) language = saved;
   } catch {}
   const t = (key) => dictionaries[language]?.[key] ?? dictionaries.en[key] ?? key;
+  const known = (key) => Object.values(dictionaries).some((values) => Object.hasOwn(values, key));
   const records = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const node = walker.currentNode,
       key = node.textContent.trim();
-    if (Object.hasOwn(messages.en, key))
+    if (known(key))
       records.push({
         node,
         key,
@@ -31,7 +41,7 @@ export function initI18n({ additionalMessages = {} } = {}) {
   document.querySelectorAll('[aria-label],[title]').forEach((node) => {
     for (const attr of ['aria-label', 'title']) {
       const key = node.getAttribute(attr);
-      if (Object.hasOwn(messages.en, key)) records.push({ node, attr, key });
+      if (known(key)) records.push({ node, attr, key });
     }
   });
   function apply() {
@@ -58,8 +68,17 @@ export function initI18n({ additionalMessages = {} } = {}) {
     }),
   );
   apply();
+  // Messages composed of several phrases (an error and its advice), translated piece by piece.
+  const phrases = Object.assign(
+    {},
+    ...Object.entries(dictionaries)
+      .filter(([code]) => code !== 'en')
+      .map(([, values]) => phrasesOf(values, dictionaries.en)),
+  );
+  const translateText = createTextTranslator(t, phrases);
   return (i18n = {
     t,
+    translateText,
     messages: dictionaries,
     get language() {
       return language;
@@ -67,14 +86,23 @@ export function initI18n({ additionalMessages = {} } = {}) {
   });
 }
 
-// Longest phrases first; retain numbers and other dynamic values in UI text.
+// Longest phrases first; retain numbers and other dynamic values in UI text. A phrase is
+// only found as whole words ("Stone" is not looked for inside "Stones" or "Milestone").
 export function createTextTranslator(t, sources) {
   const dictionary = new Map(Object.keys(sources).map((key) => [key, key]));
   for (const key of Object.keys(sources)) dictionary.set(key.toUpperCase(), key);
   const keys = [...dictionary.keys()].sort((a, b) => b.length - a.length);
+  const word = (char) => /[\p{L}\p{N}_]/u.test(char);
   const pattern = new RegExp(
-    keys.map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'),
-    'g',
+    keys
+      .map(
+        (key) =>
+          (word(key[0]) ? '(?<![\\p{L}\\p{N}_])' : '') +
+          key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
+          (word(key.at(-1)) ? '(?![\\p{L}\\p{N}_])' : ''),
+      )
+      .join('|'),
+    'gu',
   );
   return (text) =>
     text.replace(pattern, (match) => {

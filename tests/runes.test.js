@@ -45,9 +45,9 @@ test('runes and sigils round-trip through the level format with defaults', () =>
 
 test('a rune group without a sigil or a number is reported', () => {
   const m = map({ sigils: [] });
-  assert.ok(Levels.issues(m).some((s) => s.includes('сигил')));
+  assert.ok(Levels.issues(m).some((s) => s.includes('sigil')));
   const lone = map({ runes: [{ x: 4, z: 4, color: 'red' }], sigils: [] });
-  assert.ok(Levels.issues(lone).some((s) => s.includes('число')));
+  assert.ok(Levels.issues(lone).some((s) => s.includes('number')));
 });
 
 test('a rune group fires only when every rune holds a cube whose faces meet the sum', () => {
@@ -94,7 +94,7 @@ test('a sigil without runes of its colour still forms a group, which never fires
   // An empty sum (0) is below 5, yet a group with no runes is never complete.
   assert.equal(world.runeState(blue, []).state, 'idle');
   assert.ok(!world.active(world.triggerIndex('blue'), []));
-  assert.ok(Levels.issues(m).some((s) => s.includes('нет рун его цвета')));
+  assert.ok(Levels.issues(m).some((s) => s.includes('no runes of its colour')));
 });
 
 test('rune conditions and labels', () => {

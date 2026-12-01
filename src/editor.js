@@ -39,47 +39,47 @@ try {
     }
   }
 } catch (error) {
-  startupError = 'Черновик не удалось открыть: ' + error.message;
+  startupError = 'Could not open draft: ' + error.message;
 }
 const model = new M.Model(L.voxelize(initial));
 const phaseSymbols = ['△', '⊙', '◇', '☼', 'ᛞ'];
 const groups = [
-  ['Спавны', L.characters.map((p, i) => ['spawn-' + i, '▣', p.name, p.color])],
-  ['Финиши', L.characters.map((p, i) => ['goal-' + i, p.glyph, p.name, p.color])],
+  ['Spawns', L.characters.map((p, i) => ['spawn-' + i, '▣', p.name, p.color])],
+  ['Goals', L.characters.map((p, i) => ['goal-' + i, p.glyph, p.name, p.color])],
   [
-    'Блоки',
+    'Blocks',
     [
-      ['floor', '▣', 'Каменный куб'],
-      ['grate', '▥', 'Решётка', '#8e959e'],
+      ['floor', '▣', 'Stone cube'],
+      ['grate', '▥', 'Grate', '#8e959e'],
       ...L.characters.map((p, i) => ['color-' + i, phaseSymbols[i], p.name, p.color]),
-      ['lava', '≋', 'Лава', '#ff6a1a'],
+      ['lava', '≋', 'Lava', '#ff6a1a'],
     ],
   ],
-  ['Декор', [['torch', '♨', 'Настенный факел', '#f7ba60']]],
-  ['Порталы', L.portalColors.map((p) => ['portal-' + p.id, '◎', p.name, p.color])],
+  ['Decor', [['torch', '♨', 'Wall torch', '#f7ba60']]],
+  ['Portals', L.portalColors.map((p) => ['portal-' + p.id, '◎', p.name, p.color])],
   [
-    'Механизмы',
+    'Mechanisms',
     [
-      ['plate', '⊙', 'Кнопка', '#ef5346'],
-      ['rune', '◇', 'Руна', '#bb70ef'],
-      ['sigil', 'Σ', 'Сигил рун', '#bb70ef'],
-      ['bridge', '≋', 'Мост', '#cba778'],
-      ['lift', '↥', 'Лифт', '#cba778'],
-      ['conveyor', '»', 'Конвейер', '#d8bb72'],
-      ['spikes', '▲', 'Шипы', '#c2ced0'],
+      ['plate', '⊙', 'Pressure plate', '#ef5346'],
+      ['rune', '◇', 'Rune', '#bb70ef'],
+      ['sigil', 'Σ', 'Rune sigil', '#bb70ef'],
+      ['bridge', '≋', 'Bridge', '#cba778'],
+      ['lift', '↥', 'Lift', '#cba778'],
+      ['conveyor', '»', 'Conveyor', '#d8bb72'],
+      ['spikes', '▲', 'Spikes', '#c2ced0'],
     ],
   ],
   [
-    'Объекты',
+    'Objects',
     [
-      ['crate', '⊠', 'Малый ящик', '#cba778'],
-      ['crate-large', '⧈', 'Большой ящик', '#a98552'],
-      ['barrel', '◍', 'Бочка', '#c07a3c'],
-      ['archer', '☠', 'Лучник', '#ded3b2'],
-      ['beholder', '◉', 'Бехольдер', '#e78b73'],
-      ['drone', '♜', 'Кристаллический дрон', '#c98cff'],
-      ['shield', '◈', 'Щит', '#cba778'],
-      ['sword', '⚔', 'Меч', '#c2ced0'],
+      ['crate', '⊠', 'Small crate', '#cba778'],
+      ['crate-large', '⧈', 'Large crate', '#a98552'],
+      ['barrel', '◍', 'Barrel', '#c07a3c'],
+      ['archer', '☠', 'Archer', '#ded3b2'],
+      ['beholder', '◉', 'Beholder', '#e78b73'],
+      ['drone', '♜', 'Crystal drone', '#c98cff'],
+      ['shield', '◈', 'Shield', '#cba778'],
+      ['sword', '⚔', 'Sword', '#c2ced0'],
     ],
   ],
 ];
@@ -87,20 +87,20 @@ const tools = Object.fromEntries(
   groups.flatMap((g) => g[1]).map(([id, glyph, label, color]) => [id, { glyph, label, color }]),
 );
 Object.assign(tools, {
-  select: { glyph: '↖', label: 'Выбор' },
-  erase: { glyph: '⌫', label: 'Ластик' },
-  pan: { glyph: '✥', label: 'Перемещение вида' },
-  orbit: { glyph: '⟳', label: 'Вращение камеры' },
+  select: { glyph: '↖', label: 'Selection' },
+  erase: { glyph: '⌫', label: 'Eraser' },
+  pan: { glyph: '✥', label: 'Pan view' },
+  orbit: { glyph: '⟳', label: 'Orbit camera' },
 });
 const names = L.characters.map((p) => p.name),
   colors = L.characters.map((p) => p.color);
 const plateGroupNames = {
-  green: 'Зелёная',
-  blue: 'Синяя',
-  red: 'Красная',
-  violet: 'Фиолетовая',
-  amber: 'Золотая',
-  dark: 'Каменная',
+  green: 'Green group',
+  blue: 'Blue group',
+  red: 'Red group',
+  violet: 'Violet group',
+  amber: 'Gold group',
+  dark: 'Stone group',
 };
 const triggerSources = () => [
   ...model.map.plates,
@@ -124,7 +124,7 @@ const triggerGroupChoices = (value, none) => [
   ['', none, '#d4dbe5'],
   ...plateGroupOptions().map(([v, name]) => [v, name, triggerColors[v]]),
   ...(value && !triggerSources().some((b) => b.id === value || b.color === value)
-    ? [[value, 'Кнопка удалена', '#777e78']]
+    ? [[value, 'Pressure plate removed', '#777e78']]
     : []),
 ];
 const plateGroupOptions = () =>
@@ -138,30 +138,30 @@ const terrainKeys = new Set(['blocks', 'tiles', 'walls', 'grates']);
 const eraseLayer = (key) => (key ? (terrainKeys.has(key) ? 'terrain' : 'objects') : null);
 const axisColors = { X: '#ef6a5b', Y: '#8fd66a', Z: '#5f9df2' };
 const grateAxes = [
-  ['x', '↔', 'Вдоль X', 'X'],
-  ['z', '↕', 'Вдоль Z', 'Z'],
+  ['x', '↔', 'Along X', 'X'],
+  ['z', '↕', 'Along Z', 'Z'],
 ];
 const labels = {
-  blocks: 'Каменный куб',
-  tiles: 'Камень',
-  walls: 'Стена',
-  grates: 'Решётка',
-  torches: 'Настенный факел',
-  drones: 'Кристаллический дрон',
-  beholders: 'Бехольдер',
-  spawns: 'Спавн',
-  goals: 'Финиш',
-  plates: 'Кнопка',
-  runes: 'Руна',
-  sigils: 'Сигил рун',
-  bridges: 'Мост',
-  lifts: 'Лифт',
-  conveyors: 'Конвейер',
-  spikes: 'Шипы',
-  portals: 'Портал',
-  crates: 'Малый ящик',
-  archers: 'Скелет-лучник',
-  pickups: 'Предмет',
+  blocks: 'Stone cube',
+  tiles: 'Stone',
+  walls: 'Wall',
+  grates: 'Grate',
+  torches: 'Wall torch',
+  drones: 'Crystal drone',
+  beholders: 'Beholder',
+  spawns: 'Spawn',
+  goals: 'Goal',
+  plates: 'Pressure plate',
+  runes: 'Rune',
+  sigils: 'Rune sigil',
+  bridges: 'Bridge',
+  lifts: 'Lift',
+  conveyors: 'Conveyor',
+  spikes: 'Spikes',
+  portals: 'Portal',
+  crates: 'Small crate',
+  archers: 'Skeleton archer',
+  pickups: 'Item',
 };
 let tool = 'floor',
   selected = null,
@@ -316,13 +316,13 @@ function save() {
     localStorage.setItem(L.DRAFT_KEY, JSON.stringify(model.map));
     if (sourceFilename) localStorage.setItem(filenameKey, sourceFilename);
     else localStorage.removeItem(filenameKey);
-    $('save-status').textContent = '● Сохранено';
+    $('save-status').textContent = '● Saved';
     $('save-status').className = 'valid';
     return true;
   } catch (error) {
-    $('save-status').textContent = 'Не сохранено';
+    $('save-status').textContent = 'Not saved';
     $('save-status').className = 'invalid';
-    toast('Не удалось сохранить в браузере. Используйте экспорт файла.');
+    toast('Could not save in this browser. Export the file instead.');
     return false;
   }
 }
@@ -351,7 +351,7 @@ function selectTool(value) {
   moveObject = null;
   for (const button of document.querySelectorAll('[data-tool]'))
     button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
-  $('active-tool').textContent = tools[tool]?.label || 'Переместить';
+  $('active-tool').textContent = tools[tool]?.label || 'Move';
   $('grate-brush').hidden = tool !== 'grate';
   $('conveyor-brush').hidden = tool !== 'conveyor';
   $('bridge-brush').hidden = tool !== 'bridge';
@@ -379,13 +379,13 @@ for (const [name, items] of groups) {
 }
 const panButton = element('button', '✥');
 panButton.dataset.tool = 'pan';
-panButton.title = 'Перемещение вида (M)';
-panButton.setAttribute('aria-label', 'Перемещение вида');
+panButton.title = 'Pan view (M)';
+panButton.setAttribute('aria-label', 'Pan view');
 document.querySelector('.basic-tools').append(panButton);
 const orbitButton = element('button', '⟳');
 orbitButton.dataset.tool = 'orbit';
-orbitButton.title = 'Вращение камеры · правая кнопка мыши';
-orbitButton.setAttribute('aria-label', 'Вращение камеры');
+orbitButton.title = 'Orbit camera · right mouse button';
+orbitButton.setAttribute('aria-label', 'Orbit camera');
 document.querySelector('.basic-tools').append(orbitButton);
 // Native title tooltips cannot render keyboard keycaps.
 for (const [i, button] of [...document.querySelectorAll('button[title]')].entries()) {
@@ -408,7 +408,7 @@ for (const [i, button] of [...document.querySelectorAll('button[title]')].entrie
 document
   .querySelectorAll('[data-tool]')
   .forEach((button) => (button.onclick = () => selectTool(button.dataset.tool)));
-const colliderLabel = element('label', 'Коллайдеры'),
+const colliderLabel = element('label', 'Colliders'),
   colliderToggle = element('input');
 colliderToggle.type = 'checkbox';
 colliderToggle.id = 'preview-colliders';
@@ -416,10 +416,10 @@ colliderLabel.prepend(colliderToggle);
 document.querySelector('.camera-buttons').append(colliderLabel);
 const projection = element('fieldset', undefined, 'projection-options');
 projection.id = 'editor-projection';
-projection.append(element('legend', 'Проекция камеры', 'visually-hidden'));
+projection.append(element('legend', 'Camera projection', 'visually-hidden'));
 for (const [value, text] of [
-  ['ortho', 'Изометрия'],
-  ['perspective', 'Перспектива'],
+  ['ortho', 'Isometric'],
+  ['perspective', 'Perspective'],
 ]) {
   const label = element('label'),
     input = element('input');
@@ -437,7 +437,7 @@ for (const [value, text] of [
   projection.append(label);
 }
 document.querySelector('.camera-buttons').prepend(projection);
-const spatialGridLabel = element('label', 'Сетка'),
+const spatialGridLabel = element('label', 'Grid'),
   spatialGrid = element('input');
 spatialGrid.type = 'checkbox';
 spatialGrid.checked = true;
@@ -446,8 +446,8 @@ spatialGridLabel.prepend(spatialGrid);
 document.querySelector('.camera-buttons').append(spatialGridLabel);
 const zoomButtons = element('div', undefined, 'zoom-buttons');
 for (const [id, text, factor, label] of [
-  ['zoom-out', '−', 0.8, 'Уменьшить масштаб'],
-  ['zoom-in', '+', 1.25, 'Увеличить масштаб'],
+  ['zoom-out', '−', 0.8, 'Zoom out'],
+  ['zoom-in', '+', 1.25, 'Zoom in'],
 ]) {
   const button = element('button', text);
   button.id = id;
@@ -486,12 +486,12 @@ const conveyorBrush = element('div', undefined, 'conveyor-brush');
 conveyorBrush.id = 'conveyor-brush';
 conveyorBrush.hidden = true;
 const beltDirection = { value: '0,1' };
-directionRadios(conveyorBrush, 'Лента', beltDirection.value, 'belt-direction', (v) => {
+directionRadios(conveyorBrush, 'Belt', beltDirection.value, 'belt-direction', (v) => {
   beltDirection.value = v;
   refreshHover();
   invalidate();
 });
-const speedLabel = element('label', 'кл/с '),
+const speedLabel = element('label', 'cells/s '),
   beltSpeed = element('input');
 beltSpeed.id = 'belt-speed';
 beltSpeed.type = 'number';
@@ -499,7 +499,7 @@ beltSpeed.min = '.2';
 beltSpeed.max = '2.5';
 beltSpeed.step = '.1';
 beltSpeed.value = '.85';
-beltSpeed.setAttribute('aria-label', 'Скорость конвейера');
+beltSpeed.setAttribute('aria-label', 'Conveyor speed');
 speedLabel.append(beltSpeed);
 conveyorBrush.append(speedLabel);
 document.querySelector('.viewport-toolbar').append(conveyorBrush);
@@ -509,12 +509,12 @@ bridgeBrush.hidden = true;
 bridgeBrush.dataset.object = 'bridge-brush';
 const bridgeColor = { value: '' },
   bridgeColors = [
-    ['', 'Обычный деревянный', '#cba778'],
+    ['', 'Plain wooden', '#cba778'],
     ...L.characters.map((c, i) => [String(i), c.name, c.color]),
   ];
 colorRadios(
   bridgeBrush,
-  'Материал моста',
+  'Bridge material',
   bridgeColor.value,
   bridgeColors,
   (v) => {
@@ -526,7 +526,7 @@ colorRadios(
 );
 document.querySelector('.viewport-toolbar').append(bridgeBrush);
 const spikeColors = [
-  ['', 'Нейтральный', '#d4dbe5'],
+  ['', 'Neutral', '#d4dbe5'],
   ...L.characters.map((c, i) => [String(i), c.name, c.color]),
 ];
 const spikeBrush = element('div', undefined, 'conveyor-brush');
@@ -536,7 +536,7 @@ const spikeFace = { value: 'auto' },
   spikeColor = { value: '' };
 faceRadios(
   spikeBrush,
-  'Крепление шипов',
+  'Spike attachment',
   spikeFace.value,
   'spike-face',
   (v) => {
@@ -549,7 +549,7 @@ faceRadios(
 );
 document.querySelector('.viewport-toolbar').append(spikeBrush);
 spikeBrush.dataset.object = 'spike-brush';
-colorRadios(spikeBrush, 'Цвет шипов', spikeColor.value, spikeColors, (v) => {
+colorRadios(spikeBrush, 'Spike color', spikeColor.value, spikeColors, (v) => {
   spikeColor.value = v;
   refreshHover();
   invalidate();
@@ -560,7 +560,7 @@ torchBrush.id = 'torch-brush';
 torchBrush.hidden = true;
 faceRadios(
   torchBrush,
-  'Крепление факела',
+  'Torch attachment',
   torchFace.value,
   'torch-face',
   (v) => {
@@ -574,10 +574,10 @@ faceRadios(
 document.querySelector('.viewport-toolbar').append(torchBrush);
 const placementMode = element('select');
 placementMode.id = 'placement-mode';
-placementMode.setAttribute('aria-label', 'Способ размещения');
+placementMode.setAttribute('aria-label', 'Placement mode');
 for (const [value, text] of [
-  ['face', 'По грани'],
-  ['layer', 'На слое Y'],
+  ['face', 'On face'],
+  ['layer', 'On layer Y'],
 ]) {
   const option = element('option', text);
   option.value = value;
@@ -688,12 +688,12 @@ function field(card, label, value, options, onChange) {
 }
 function faceRadios(card, title, value, name, onChange, top = false, auto = false) {
   const choices = [
-    ...(auto ? [['auto', 'A', 'По грани автоматически']] : []),
-    ...(top ? [['top', '⊥', 'Пол · вверх', '+Y']] : []),
-    ['north', '↑', 'Север', '−Z'],
-    ['east', '→', 'Восток', '+X'],
-    ['south', '↓', 'Юг', '+Z'],
-    ['west', '←', 'Запад', '−X'],
+    ...(auto ? [['auto', 'A', 'Automatic face']] : []),
+    ...(top ? [['top', '⊥', 'Floor · up', '+Y']] : []),
+    ['north', '↑', 'North', '−Z'],
+    ['east', '→', 'East', '+X'],
+    ['south', '↓', 'South', '+Z'],
+    ['west', '←', 'West', '−X'],
   ];
   directionRadios(card, title, value, name, onChange, choices);
 }
@@ -704,10 +704,10 @@ function directionRadios(
   name,
   onChange,
   choices = [
-    ['0,-1', '↑', 'Север', '−Z'],
-    ['1,0', '→', 'Восток', '+X'],
-    ['0,1', '↓', 'Юг', '+Z'],
-    ['-1,0', '←', 'Запад', '−X'],
+    ['0,-1', '↑', 'North', '−Z'],
+    ['1,0', '→', 'East', '+X'],
+    ['0,1', '↓', 'South', '+Z'],
+    ['-1,0', '←', 'West', '−X'],
   ],
 ) {
   const group = element('fieldset', undefined, 'block-colors direction-radios'),
@@ -747,7 +747,7 @@ function directionRadios(
 function droneAxisControls(card, p, onChange) {
   const group = element('fieldset', undefined, 'block-colors direction-radios'),
     options = element('div', undefined, 'direction-options');
-  group.append(element('legend', 'Двигаться по осям'));
+  group.append(element('legend', 'Follow axes'));
   for (const axis of ['x', 'y', 'z']) {
     const row = element('label', undefined, 'axis-option'),
       input = element('input'),
@@ -758,8 +758,8 @@ function droneAxisControls(card, p, onChange) {
     input.id = input.name + '-' + axis;
     input.value = axis;
     input.checked = p.follow?.includes(axis) ?? false;
-    input.setAttribute('aria-label', 'Следовать по ' + letter);
-    row.title = 'Следовать по ' + letter;
+    input.setAttribute('aria-label', 'Follow along ' + letter);
+    row.title = 'Follow along ' + letter;
     input.onchange = () => {
       const focused = document.activeElement === input;
       onChange(['x', 'y', 'z'].filter((a) => (a === axis ? input.checked : p.follow?.includes(a))));
@@ -773,7 +773,7 @@ function droneAxisControls(card, p, onChange) {
     group,
     element(
       'p',
-      'Разрешённые оси повторяют координаты цели. Без цели дрон остаётся на месте. Высота полёта сохраняется.',
+      'Enabled axes follow the target. Without a target, the drone stays in place. Hover height is preserved.',
       'empty-state',
     ),
   );
@@ -781,18 +781,18 @@ function droneAxisControls(card, p, onChange) {
 function grateControls(card, name, p, onChange) {
   directionRadios(
     card,
-    'Плоскость решётки',
+    'Grate plane',
     p.plane ?? 'vertical',
     'grate-plane-' + name,
     (v) => onChange('plane', v),
     [
-      ['vertical', '▥', 'Вертикально'],
-      ['horizontal', '▱', 'Горизонтально'],
+      ['vertical', '▥', 'Vertical'],
+      ['horizontal', '▱', 'Horizontal'],
     ],
   );
   directionRadios(
     card,
-    'Направление решётки',
+    'Grate direction',
     p.axis,
     'grate-axis-' + name,
     (v) => onChange('axis', v),
@@ -801,27 +801,27 @@ function grateControls(card, name, p, onChange) {
   const sides =
     p.plane === 'horizontal'
       ? [
-          ['⊥', 'Нижняя граница', '−Y'],
-          ['⊤', 'Верхняя граница', '+Y'],
+          ['⊥', 'Bottom boundary', '−Y'],
+          ['⊤', 'Top boundary', '+Y'],
         ]
       : p.axis === 'z'
         ? [
-            ['←', 'Западная граница', '−X'],
-            ['→', 'Восточная граница', '+X'],
+            ['←', 'West boundary', '−X'],
+            ['→', 'East boundary', '+X'],
           ]
         : [
-            ['↑', 'Северная граница', '−Z'],
-            ['↓', 'Южная граница', '+Z'],
+            ['↑', 'North boundary', '−Z'],
+            ['↓', 'South boundary', '+Z'],
           ];
   directionRadios(
     card,
-    'Положение в клетке',
+    'Position in cell',
     String(p.offset ?? 0),
     'grate-offset-' + name,
     (v) => onChange('offset', Number(v)),
     [
       ['-0.5', ...sides[0]],
-      ['0', '⊙', 'Центр клетки'],
+      ['0', '⊙', 'Cell centre'],
       ['0.5', ...sides[1]],
     ],
   );
@@ -875,16 +875,16 @@ function cardAction(kind, label) {
   return button;
 }
 const runeOps = [
-  ['=', '=', 'Сумма равна числу'],
-  ['>', '>', 'Сумма больше числа'],
-  ['<', '<', 'Сумма меньше числа'],
+  ['=', '=', 'Sum equals the number'],
+  ['>', '>', 'Sum is greater than the number'],
+  ['<', '<', 'Sum is less than the number'],
 ];
 // Rune and sigil cards: the group colour, then the condition where it lives (the sigil, or a
 // lone rune), and how the group stands.
 function runeProperties(card, key, index, p, set) {
   colorRadios(
     card,
-    'Группа',
+    'Group',
     p.color,
     Object.entries(plateGroupNames).map(([v, name]) => [v, name, triggerColors[v]]),
     (v) => set('color', v),
@@ -895,7 +895,7 @@ function runeProperties(card, key, index, p, set) {
   if (owns) {
     directionRadios(
       card,
-      'Условие суммы граней',
+      'Face sum condition',
       p.op || '=',
       'rune-op-' + card.dataset.object,
       (v) =>
@@ -905,7 +905,7 @@ function runeProperties(card, key, index, p, set) {
         }),
       runeOps,
     );
-    field(card, 'Число', p.value ?? 6, { min: 1, max: 24 }, (v) =>
+    field(card, 'Number', p.value ?? 6, { min: 1, max: 24 }, (v) =>
       edit((map) => {
         map[key][index].value = Math.max(1, Math.min(24, Math.round(v) || 1));
         map[key][index].op ??= '=';
@@ -921,10 +921,10 @@ function runeProperties(card, key, index, p, set) {
   card.append(
     element(
       'p',
-      `Рун в группе: ${count} · ${group?.value != null ? runeLabel(group.op, group.value, count === 1 && !group.sigil) : 'условие не задано'} · механизмов: ${links}. ${
+      `Runes in group: ${count} · ${group?.value != null ? runeLabel(group.op, group.value, count === 1 && !group.sigil) : 'no condition set'} · mechanisms: ${links}. ${
         owns
-          ? 'Желейки встают на все руны группы; когда сумма их значений выполняет условие, группа срабатывает как кнопка. Кубик и D20 считают верхнюю грань, D4 — верхний угол, мипл, пешка и лего — 1.'
-          : 'Условие группы задаёт сигил её цвета.'
+          ? 'Jellies stand on every rune of the group; when the sum of their values meets the condition, the group fires like a pressure plate. A cube and a D20 count their top face, a D4 its top corner, a meeple, pawn or LEGO brick 1.'
+          : 'The sigil of its colour sets the group condition.'
       }`,
       'empty-state',
     ),
@@ -937,12 +937,12 @@ function renderProperties() {
     ? `${selected.x} / ${selected.y ?? 0} / ${selected.z}`
     : '—';
   if (!selected) {
-    root.append(element('p', 'Выберите клетку на карте.', 'empty-state'));
+    root.append(element('p', 'Select a cell on the map.', 'empty-state'));
     return;
   }
   const items = cellObjects(selected.x, selected.z, selected.y);
   if (!items.length) {
-    root.append(element('p', 'Пустота', 'empty-state'));
+    root.append(element('p', 'Empty', 'empty-state'));
     return;
   }
   for (const { key, index, p } of items) {
@@ -950,12 +950,12 @@ function renderProperties() {
       head = element('div', undefined, 'object-head');
     card.dataset.object = `${key}-${index}`;
     let label = labels[key];
-    if (key === 'blocks' && p.color !== undefined) label = 'Энергетический блок';
-    if (key === 'blocks' && p.lava) label = 'Лава';
+    if (key === 'blocks' && p.color !== undefined) label = 'Energy block';
+    if (key === 'blocks' && p.lava) label = 'Lava';
     if (key === 'spawns' || key === 'goals') label += ` · ${names[index]}`;
-    if (key === 'pickups') label = p.kind === 'shield' ? 'Деревянный щит' : 'Железный меч';
-    if (key === 'walls' && p.half < 0.4) label = 'Факел';
-    if (key === 'crates' && p.large) label = p.barrel ? 'Бочка' : 'Большой ящик';
+    if (key === 'pickups') label = p.kind === 'shield' ? 'Wooden shield' : 'Iron sword';
+    if (key === 'walls' && p.half < 0.4) label = 'Torch';
+    if (key === 'crates' && p.large) label = p.barrel ? 'Barrel' : 'Large crate';
     // The same icon and colour as the palette tool that places this object.
     const tool = tools[objectTool(key, index, p)],
       marker = tool ? toolIcon(objectTool(key, index, p), tool.glyph) : element('span', '◇');
@@ -970,7 +970,7 @@ function renderProperties() {
     if (key === 'spawns' || key === 'goals')
       colorRadios(
         card,
-        'Цвет',
+        'Color',
         index,
         L.characters.map((c, i) => [i, c.name, c.color]),
         (v) => {
@@ -1006,12 +1006,12 @@ function renderProperties() {
         );
     if (key === 'blocks') {
       const palette = element('fieldset', undefined, 'block-colors');
-      palette.append(element('legend', 'Цвет блока'));
+      palette.append(element('legend', 'Block color'));
       const options = element('div', undefined, 'color-options');
       for (const [value, name, color] of [
-        ['', 'Обычный камень', '#918878'],
+        ['', 'Plain stone', '#918878'],
         ...L.characters.map((c, i) => [String(i), c.name, c.color]),
-        ['lava', 'Лава', '#ff6a1a'],
+        ['lava', 'Lava', '#ff6a1a'],
       ]) {
         const label = element('label', undefined, 'color-swatch'),
           radio = element('input');
@@ -1041,22 +1041,22 @@ function renderProperties() {
       card.append(palette);
       if (p.color !== undefined)
         card.append(
-          element('p', `Проходит только ${names[p.color]}. Ящики не проходят.`, 'empty-state'),
+          element('p', `Only passes ${names[p.color]}. Crates cannot pass.`, 'empty-state'),
         );
-      if (p.lava) card.append(element('p', 'Желейки сгорают, ящики проезжают.', 'empty-state'));
+      if (p.lava) card.append(element('p', 'Jellies burn; crates ride across.', 'empty-state'));
     }
     if (key === 'tiles')
-      field(card, 'Высота пола', p.height, { min: 0, max: 3 }, (value) =>
+      field(card, 'Floor height', p.height, { min: 0, max: 3 }, (value) =>
         edit(() => model.paint('floor', p.x, p.z, { height: value })),
       );
     if (key === 'torches') {
-      faceRadios(card, 'Крепление факела', p.face, 'face-' + card.dataset.object, (v) =>
+      faceRadios(card, 'Torch attachment', p.face, 'face-' + card.dataset.object, (v) =>
         set('face', v),
       );
       for (const axis of ['x', 'y', 'z'])
         field(
           card,
-          'Факел · ' + axis.toUpperCase(),
+          'Torch · ' + axis.toUpperCase(),
           p[axis],
           {
             min: axis === 'y' ? -2 : -Number.MAX_SAFE_INTEGER,
@@ -1079,16 +1079,16 @@ function renderProperties() {
     if (key === 'drones') {
       colorRadios(
         card,
-        'Цель дрона',
+        'Drone target',
         p.target,
-        [[-1, 'Без цели', '#a5adb3'], ...L.characters.map((c, i) => [i, c.name, c.color])],
+        [[-1, 'No target', '#a5adb3'], ...L.characters.map((c, i) => [i, c.name, c.color])],
         (v) => set('target', Number(v)),
         'target-' + card.dataset.object,
       );
       droneAxisControls(card, p, (follow) => set('follow', follow));
       directionRadios(
         card,
-        'Наведение луча',
+        'Beam aiming',
         p.direction ? 'fixed' : 'target',
         'aim-mode-' + card.dataset.object,
         (v) =>
@@ -1097,21 +1097,21 @@ function renderProperties() {
             else delete map.drones[index].direction;
           }),
         [
-          ['target', 'Следить за целью', 'Следить за целью'],
-          ['fixed', 'Фиксированное направление', 'Фиксированное направление'],
+          ['target', 'Track target', 'Track target'],
+          ['fixed', 'Fixed direction', 'Fixed direction'],
         ],
       ).classList.add('text-radios');
       if (p.direction)
         faceRadios(
           card,
-          'Направление луча',
+          'Beam direction',
           p.direction,
           'beam-direction-' + card.dataset.object,
           (v) => set('direction', v),
         );
       directionRadios(
         card,
-        'Лазерный луч',
+        'Laser beam',
         p.beamMode ?? 'always',
         'beam-mode-' + card.dataset.object,
         (v) =>
@@ -1122,26 +1122,26 @@ function renderProperties() {
             if (v.startsWith('trigger-') && !d.plate) d.plate = triggerSources()[0]?.color || '';
           }),
         [
-          ['always', 'Всегда включён', 'Всегда включён'],
-          ['off', 'Всегда выключен', 'Всегда выключен'],
-          ['trigger-on', 'Вкл. по триггеру', 'Включать луч по триггеру'],
-          ['trigger-off', 'Выкл. по триггеру', 'Выключать луч по триггеру'],
+          ['always', 'Always on', 'Always on'],
+          ['off', 'Always off', 'Always off'],
+          ['trigger-on', 'On with trigger', 'Enable beam with trigger'],
+          ['trigger-off', 'Off with trigger', 'Disable beam with trigger'],
         ],
       ).classList.add('text-radios');
       if (p.beamMode?.startsWith('trigger-')) {
         colorRadios(
           card,
-          'Группа триггера',
+          'Trigger group',
           plateGroupValue(p.plate) || '',
           [
-            ['', 'Не выбрана', '#777e78'],
+            ['', 'None', '#777e78'],
             ...plateGroupOptions().map(([v, name]) => [
               v,
               name,
               L.portalColor(v)?.color || '#777e78',
             ]),
             ...(p.plate && !triggerSources().some((q) => q.id === p.plate || q.color === p.plate)
-              ? [[p.plate, 'Триггер удалён', '#777e78']]
+              ? [[p.plate, 'Trigger deleted', '#777e78']]
               : []),
           ],
           (v) =>
@@ -1156,23 +1156,23 @@ function renderProperties() {
         element(
           'p',
           p.direction
-            ? 'Фиксированный луч сохраняет направление при движении дрона и работает без цели.'
-            : 'Луч направлен на выбранную цель. Без цели луч не испускается.',
+            ? 'The fixed beam keeps its direction as the drone moves and works without a target.'
+            : 'The beam aims at the selected target. Without a target, no beam is emitted.',
           'empty-state',
         ),
       );
       colorRadios(
         card,
-        'Цвет луча',
+        'Beam color',
         p.color,
         L.characters.map((c, i) => [i, c.name, c.color]),
         (v) => set('color', Number(v)),
       );
-      field(card, 'Высота полёта', p.hover, { min: 0, max: 6, step: 0.1 }, (v) => set('hover', v));
+      field(card, 'Hover height', p.hover, { min: 0, max: 6, step: 0.1 }, (v) => set('hover', v));
       for (const axis of ['x', 'y', 'z'])
         field(
           card,
-          'Дрон · ' + axis.toUpperCase(),
+          'Drone · ' + axis.toUpperCase(),
           p[axis],
           {
             min: axis === 'y' ? -2 : -Number.MAX_SAFE_INTEGER,
@@ -1195,7 +1195,7 @@ function renderProperties() {
     if (key === 'beholders') {
       directionRadios(
         card,
-        'Направление взгляда',
+        'Gaze direction',
         `${p.dx},${p.dz}`,
         'gaze-' + card.dataset.object,
         (v) =>
@@ -1206,9 +1206,9 @@ function renderProperties() {
       );
       colorRadios(
         card,
-        'Сон',
+        'Sleep',
         plateGroupValue(p.sleep) || '',
-        triggerGroupChoices(p.sleep, 'Не спит'),
+        triggerGroupChoices(p.sleep, 'Always awake'),
         (v) =>
           edit((map) => {
             if (v) map.beholders[index].sleep = v;
@@ -1219,7 +1219,7 @@ function renderProperties() {
       card.append(
         element(
           'p',
-          'Активирует группу, пока живая желейка пересекает луч. Стены и ящики перекрывают взгляд. Пока активна группа сна, бехольдер спит и не смотрит; глазки на стебельках — её цвет.',
+          'Activates its group while a living jelly crosses the beam. Walls and crates block sight. While its sleep group is active, the beholder sleeps and does not look; the eyes on its stalks show that colour.',
           'empty-state',
         ),
       );
@@ -1227,22 +1227,22 @@ function renderProperties() {
     if (key === 'plates' || key === 'beholders') {
       colorRadios(
         card,
-        'Цвет',
+        'Color',
         p.color,
         [
-          ['green', 'Зелёный', colors[0]],
-          ['blue', 'Синий', colors[1]],
-          ['red', 'Красный', colors[2]],
-          ['violet', 'Фиолетовый', colors[3]],
-          ['amber', 'Золотой', '#edb65b'],
-          ['dark', 'Каменный', '#777e78'],
+          ['green', 'Green', colors[0]],
+          ['blue', 'Blue', colors[1]],
+          ['red', 'Red', colors[2]],
+          ['violet', 'Violet', colors[3]],
+          ['amber', 'Gold', '#edb65b'],
+          ['dark', 'Stone grey', '#777e78'],
         ],
         (v) => set('color', v),
       );
       card.append(
         element(
           'p',
-          `Группа: ${plateGroupNames[p.color]} · триггеров: ${[...model.map.bridges, ...model.map.spikes, ...model.map.lifts, ...model.map.drones.filter((d) => d.beamMode?.startsWith('trigger-'))].filter((b) => b.plate && plateGroup(b.plate) === p.color).length + model.map.beholders.filter((b) => b.sleep && plateGroup(b.sleep) === p.color).length}`,
+          `${plateGroupNames[p.color]} · triggers: ${[...model.map.bridges, ...model.map.spikes, ...model.map.lifts, ...model.map.drones.filter((d) => d.beamMode?.startsWith('trigger-'))].filter((b) => b.plate && plateGroup(b.plate) === p.color).length + model.map.beholders.filter((b) => b.sleep && plateGroup(b.sleep) === p.color).length}`,
           'empty-state',
         ),
       );
@@ -1251,7 +1251,7 @@ function renderProperties() {
     if (key === 'bridges') {
       colorRadios(
         card,
-        'Материал моста',
+        'Bridge material',
         p.color ?? '',
         bridgeColors,
         (v) =>
@@ -1263,10 +1263,10 @@ function renderProperties() {
       );
       colorRadios(
         card,
-        'Группа кнопок',
+        'Pressure plate group',
         plateGroupValue(p.plate) || '',
         [
-          ['', 'Не выбрана', '#777e78'],
+          ['', 'None', '#777e78'],
           ...plateGroupOptions().map(([v, name]) => [
             v,
             name,
@@ -1278,19 +1278,19 @@ function renderProperties() {
       );
     }
     if (key === 'lifts') {
-      field(card, 'Нижний уровень', p.base, { min: -2, max: 12 }, (v) =>
+      field(card, 'Lower level', p.base, { min: -2, max: 12 }, (v) =>
         edit((map) => {
           map.lifts[index].base = v;
           map.lifts[index].y = v;
           model.cube(p.x, v, p.z);
         }),
       );
-      field(card, 'Верхний уровень', p.top, { min: -2, max: 12 }, (v) => set('top', v));
+      field(card, 'Upper level', p.top, { min: -2, max: 12 }, (v) => set('top', v));
       colorRadios(
         card,
-        'Срабатывание',
+        'Triggering',
         plateGroupValue(p.plate) || '',
-        triggerGroupChoices(p.plate, 'При заходе'),
+        triggerGroupChoices(p.plate, 'On entry'),
         (v) =>
           edit((map) => {
             if (v) map.lifts[index].plate = v;
@@ -1300,7 +1300,7 @@ function renderProperties() {
       );
     }
     if (key === 'spikes') {
-      colorRadios(card, 'Цвет шипов', p.color ?? '', spikeColors, (v) =>
+      colorRadios(card, 'Spike color', p.color ?? '', spikeColors, (v) =>
         edit((map) => {
           if (v === '') delete map.spikes[index].color;
           else map.spikes[index].color = Number(v);
@@ -1308,7 +1308,7 @@ function renderProperties() {
       );
       faceRadios(
         card,
-        'Крепление шипов',
+        'Spike attachment',
         p.face || 'top',
         'face-' + card.dataset.object,
         (v) =>
@@ -1320,7 +1320,7 @@ function renderProperties() {
       );
       field(
         card,
-        'Y крепления',
+        'Y attachment',
         p.y ?? L.surfaceY(model.map, p.x, p.z) ?? 0,
         { min: -2, max: 12 },
         (v) => {
@@ -1337,13 +1337,13 @@ function renderProperties() {
       );
       colorRadios(
         card,
-        'Группа кнопок',
+        'Pressure plate group',
         plateGroupValue(p.plate) || '',
         [
-          ['', 'Без кнопки', '#d4dbe5'],
+          ['', 'No pressure plate', '#d4dbe5'],
           ...plateGroupOptions().map(([value, name]) => [value, name, triggerColors[value]]),
           ...(p.plate && !triggerSources().some((b) => b.id === p.plate || b.color === p.plate)
-            ? [[p.plate, 'Кнопка удалена', '#777e78']]
+            ? [[p.plate, 'Pressure plate removed', '#777e78']]
             : []),
         ],
         (v) =>
@@ -1355,16 +1355,16 @@ function renderProperties() {
       );
       field(
         card,
-        'Цикл, сек (0 — постоянно)',
+        'Cycle, s (0 — constant)',
         p.cycle ?? 5.8,
         { min: 0, max: 3600, step: 0.1 },
         (v) => set('cycle', v),
       ).disabled = !!p.plate;
-      const enabledRow = element('label', 'Включены'),
+      const enabledRow = element('label', 'Enabled'),
         enabled = element('input');
       enabled.type = 'checkbox';
       enabled.checked = p.enabled !== false;
-      enabled.setAttribute('aria-label', 'Включены');
+      enabled.setAttribute('aria-label', 'Enabled');
       enabled.disabled = !!p.plate;
       enabled.onchange = () => {
         const focused = document.activeElement === enabled;
@@ -1376,17 +1376,17 @@ function renderProperties() {
       };
       enabledRow.append(enabled);
       card.append(enabledRow);
-      field(card, 'Сдвиг цикла, сек', p.offset, { min: 0, max: 3600, step: 0.1 }, (v) =>
+      field(card, 'Cycle offset, s', p.offset, { min: 0, max: 3600, step: 0.1 }, (v) =>
         set('offset', v),
       ).disabled = !!p.plate || p.cycle === 0;
       card.append(
         element(
           'p',
           p.plate
-            ? 'Нажата кнопка — шипы выдвинуты.'
+            ? 'Spikes extend while the plate is pressed.'
             : p.cycle === 0
-              ? 'Постоянное состояние задаётся флажком.'
-              : 'Флажок задаёт начальное состояние цикла.',
+              ? 'The checkbox sets the constant state.'
+              : 'The checkbox sets the initial cycle state.',
           'empty-state',
         ),
       );
@@ -1394,14 +1394,14 @@ function renderProperties() {
     if (key === 'portals') {
       colorRadios(
         card,
-        'Цвет портала',
+        'Portal color',
         p.color,
         L.portalColors.map((p) => [p.id, p.name, p.color]),
         (v) => set('color', v),
       );
       const chain = model.map.portals.filter((q) => q.color === p.color),
         order = chain.indexOf(p) + 1;
-      field(card, 'Порядок в цепочке', order, { min: 1, max: chain.length }, (v) => {
+      field(card, 'Chain order', order, { min: 1, max: chain.length }, (v) => {
         try {
           if (model.orderPortal(index, v)) {
             changed();
@@ -1418,8 +1418,8 @@ function renderProperties() {
         element(
           'p',
           chain.length > 1
-            ? `Переход ${order} → ${(order % chain.length) + 1}`
-            : 'Добавьте ещё портал этого цвета.',
+            ? `Transition ${order} → ${(order % chain.length) + 1}`
+            : 'Add another portal of this color.',
           'empty-state',
         ),
       );
@@ -1429,7 +1429,7 @@ function renderProperties() {
       card.append(
         element(
           'p',
-          'Слизни проходят сквозь решётку. Ящики и другие предметы не проходят.',
+          'Slimes pass through the grate. Crates and other objects are blocked.',
           'empty-state',
         ),
       );
@@ -1437,7 +1437,7 @@ function renderProperties() {
     if (key === 'conveyors') {
       directionRadios(
         card,
-        'Направление ленты',
+        'Belt direction',
         `${p.dx},${p.dz}`,
         'direction-' + card.dataset.object,
         (v) => {
@@ -1450,7 +1450,7 @@ function renderProperties() {
           });
         },
       );
-      field(card, 'Скорость ленты, кл/с', p.speed, { min: 0.2, max: 2.5, step: 0.1 }, (v) => {
+      field(card, 'Belt speed, cells/s', p.speed, { min: 0.2, max: 2.5, step: 0.1 }, (v) => {
         beltSpeed.value = v;
         set('speed', v);
       });
@@ -1458,7 +1458,7 @@ function renderProperties() {
     if (key === 'crates' && p.barrel)
       directionRadios(
         card,
-        'Ось бочки',
+        'Barrel axis',
         p.barrel,
         'barrel-axis-' + card.dataset.object,
         (v) =>
@@ -1466,14 +1466,14 @@ function renderProperties() {
             map.crates[index].barrel = v;
           }),
         [
-          ['x', '↔', 'Вдоль X: катится по Z', 'X'],
-          ['z', '↕', 'Вдоль Z: катится по X', 'Z'],
+          ['x', '↔', 'Along X: rolls along Z', 'X'],
+          ['z', '↕', 'Along Z: rolls along X', 'Z'],
         ],
       );
     if (key === 'archers') {
       directionRadios(
         card,
-        'Направление',
+        'Direction',
         `${p.dx},${p.dz}`,
         'direction-' + card.dataset.object,
         (v) =>
@@ -1481,28 +1481,28 @@ function renderProperties() {
             [map.archers[index].dx, map.archers[index].dz] = v.split(',').map(Number);
           }),
       );
-      field(card, 'Выстрел каждые, с', p.interval, { min: 0.6, max: 10, step: 0.1 }, (v) =>
+      field(card, 'Shot interval, s', p.interval, { min: 0.6, max: 10, step: 0.1 }, (v) =>
         set('interval', v),
       );
-      field(card, 'Первый выстрел, с', p.firstShot, { min: 0.1, max: 10, step: 0.1 }, (v) =>
+      field(card, 'First shot, s', p.firstShot, { min: 0.1, max: 10, step: 0.1 }, (v) =>
         set('firstShot', v),
       );
     }
     const actions = element('span', undefined, 'object-actions');
     if (key !== 'tiles') {
-      const move = cardAction('move', 'Перенести');
+      const move = cardAction('move', 'Move object');
       move.onclick = () => {
         selectTool('select');
         moveObject = { key, index };
         $('active-tool').replaceChildren(
-          document.createTextNode('Выберите новую клетку · '),
+          document.createTextNode('Select a new cell · '),
           element('kbd', 'Esc'),
-          document.createTextNode(' — отмена'),
+          document.createTextNode(' — cancel'),
         );
       };
       actions.append(move);
     }
-    const remove = cardAction('delete', key === 'tiles' ? 'Убрать пол' : 'Удалить');
+    const remove = cardAction('delete', key === 'tiles' ? 'Remove floor' : 'Delete');
     remove.onclick = () => {
       if (model.remove(key, index)) changed();
     };
@@ -1515,23 +1515,23 @@ function renderIssues() {
   const errors = L.issues(model.map),
     root = $('issues');
   root.replaceChildren();
-  $('validate').textContent = errors.length ? `⚠ Замечания: ${errors.length}` : '✓ Можно играть';
+  $('validate').textContent = errors.length ? `⚠ Issues: ${errors.length}` : '✓ Ready to play';
   $('validate').className = 'validation-button ' + (errors.length ? 'invalid' : 'valid');
   const checklist = element('ul', undefined, 'readiness-checklist');
   const checks = [
-    [model.map.spawns.some(Boolean), 'Добавлен хотя бы один персонаж'],
+    [model.map.spawns.some(Boolean), 'At least one character added'],
     [
       model.map.spawns.some(Boolean) && model.map.spawns.every((p, i) => !p || model.map.goals[i]),
-      'У каждого персонажа есть финиш',
+      'Each character has a goal',
     ],
-    [!errors.length, 'Размещение объектов и связи корректны'],
+    [!errors.length, 'Object placement and connections are valid'],
   ];
   for (const [passed, label] of checks) {
     const item = element('li', undefined, passed ? 'valid' : 'invalid'),
       mark = element('span', passed ? '☑' : '☐', 'checklist-mark');
     mark.setAttribute('aria-hidden', 'true');
     item.append(mark, element('span', label));
-    item.setAttribute('aria-label', label + ' · ' + (passed ? 'Выполнено' : 'Не выполнено'));
+    item.setAttribute('aria-label', label + ' · ' + (passed ? 'Complete' : 'Incomplete'));
     checklist.append(item);
   }
   root.append(checklist);
@@ -1540,7 +1540,7 @@ function renderIssues() {
   for (const error of errors.slice(0, expandedIssues ? 100 : 3)) list.append(element('li', error));
   root.append(list);
   if (errors.length > 3 && !expandedIssues) {
-    const more = element('button', `Ещё ${errors.length - 3}`);
+    const more = element('button', `More ${errors.length - 3}`);
     more.onclick = () => {
       expandedIssues = true;
       renderIssues();
@@ -1553,12 +1553,12 @@ function renderPanels() {
   $('undo').disabled = !model.undoStack.length;
   $('redo').disabled = !model.redoStack.length;
   $('stats').replaceChildren(
-    element('span', `${model.map.blocks.length} кубов`),
+    element('span', `${model.map.blocks.length} cubes`),
     element(
       'span',
       `${Object.keys(L.limits)
         .filter((k) => !['tiles', 'blocks'].includes(k))
-        .reduce((n, k) => n + model.map[k].length, 0)} объектов`,
+        .reduce((n, k) => n + model.map[k].length, 0)} objects`,
     ),
   );
   renderTheme();
@@ -1572,11 +1572,11 @@ function renderTheme() {
   host.replaceChildren();
   colorRadios(
     host,
-    'Атмосфера',
+    'Atmosphere',
     model.map.theme || 'light',
     [
-      ['light', 'Обычная', '#d39a45'],
-      ['dark', 'Тёмная (Dark World)', '#9b5cff'],
+      ['light', 'Ordinary', '#d39a45'],
+      ['dark', 'Dark (Dark World)', '#9b5cff'],
     ],
     (value) =>
       edit((map) => {
@@ -1593,7 +1593,7 @@ function renderStartCamera() {
   $('save-start-camera').disabled = !!startViewPreview;
   $('reset-start-camera').disabled = !!startViewPreview || !model.map.camera;
   const button = $('preview-start-camera');
-  button.textContent = startViewPreview ? 'Вернуться к редактированию' : 'Предпросмотр';
+  button.textContent = startViewPreview ? 'Back to editing' : 'Preview';
   button.setAttribute('aria-pressed', String(!!startViewPreview));
 }
 function stopStartViewPreview() {
@@ -1620,7 +1620,7 @@ function startCameraPreview() {
     return;
   }
   if (!model.map.spawns.some(Boolean)) {
-    toast('Добавьте персонажа для предпросмотра.');
+    toast('Add a character to preview the starting view.');
     return;
   }
   if (!previewRenderer?.ready) return;
@@ -1691,13 +1691,13 @@ $('save-start-camera').onclick = () => {
       pitch: Math.round(previewCamera.pitch * 100) / 100,
     };
   });
-  toast('Стартовый ракурс сохранён.');
+  toast('Starting view saved.');
 };
 $('reset-start-camera').onclick = () => {
   edit((map) => {
     delete map.camera;
   });
-  toast('Стартовый ракурс сброшен.');
+  toast('Starting view reset.');
 };
 $('preview-start-camera').onclick = startCameraPreview;
 function screenFrame() {
@@ -2691,7 +2691,7 @@ function cameraTick(t) {
 }
 async function initPreview() {
   $('gpu-message').hidden = false;
-  $('gpu-message').textContent = 'Загружаем 3D…';
+  $('gpu-message').textContent = 'Loading 3D…';
   try {
     previewRenderer = new JellyGPU.Renderer($('preview'), JellySoftBody);
     previewRenderer.onFailure = (message) => {
@@ -2735,7 +2735,7 @@ $('redo').onclick = () => {
 };
 $('level-name').onchange = (event) =>
   edit((map) => {
-    map.name = event.target.value.trim() || 'Без названия';
+    map.name = event.target.value.trim() || 'Untitled';
   });
 function replaceMap(map, filename = sourceFilename) {
   finishGesture();
@@ -2765,7 +2765,7 @@ $('new').onclick = () => {
 const catalogPicker = element('label', undefined, 'catalog-picker'),
   catalogSelect = element('select');
 catalogSelect.id = 'catalog-map';
-catalogSelect.setAttribute('aria-label', 'Карта кампании');
+catalogSelect.setAttribute('aria-label', 'Campaign map');
 const campaignTitle = (key) =>
   `${L.levelNumber(key)}. ${L.displayName(L.level(key), JellyI18n.language)}`;
 for (const file of JellyLevelCatalog.standard) {
@@ -2787,7 +2787,7 @@ addEventListener('languagechange', () => {
 });
 // Maps in levels/ outside the campaign, listed by the dev server or the build's index.
 const otherMaps = element('optgroup');
-otherMaps.label = 'Другие карты';
+otherMaps.label = 'Other maps';
 fetch('levels/index.json', { cache: 'no-store' })
   .then((response) => (response.ok ? response.json() : { levels: [] }))
   .then(({ levels = [] }) => {
@@ -2801,7 +2801,7 @@ fetch('levels/index.json', { cache: 'no-store' })
       catalogSelect.value = sourceFilename;
   })
   .catch(() => {});
-const openCatalogMap = element('button', 'Открыть карту');
+const openCatalogMap = element('button', 'Open map');
 openCatalogMap.id = 'open-catalog-map';
 openCatalogMap.onclick = async () => {
   const file = catalogSelect.value;
@@ -2812,14 +2812,14 @@ openCatalogMap.onclick = async () => {
     if (!response.ok) throw Error(response.status + ' ' + response.statusText);
     replaceMap(L.read(await response.json()), file);
   } catch (error) {
-    toast('Карту не удалось открыть: ' + error.message);
+    toast('Could not open the map: ' + error.message);
   }
 };
 // A copy of the open map under a file name of its own, e.g. to start its Dark World twin:
 // export it to levels/ and pair the two in levels/catalog.js (dark).
-const duplicateMap = element('button', 'Копия');
+const duplicateMap = element('button', 'Copy');
 duplicateMap.id = 'duplicate-map';
-duplicateMap.title = 'Копия текущей карты под новым именем файла';
+duplicateMap.title = 'Copy of this map under a new file name';
 duplicateMap.onclick = () => {
   const taken = new Set([...catalogSelect.options].map((option) => option.value)),
     base =
@@ -2834,9 +2834,10 @@ duplicateMap.onclick = () => {
   copy.name = `${model.map.name} (copy)`.slice(0, 80);
   if (copy.names)
     for (const [language, name] of Object.entries(copy.names))
-      copy.names[language] = `${name} (${language === 'ru' ? 'копия' : 'copy'})`.slice(0, 80);
+      copy.names[language] =
+        `${name} (${JellyI18n?.messages[language]?.copySuffix ?? 'copy'})`.slice(0, 80);
   replaceMap(copy, file);
-  toast(`Создана копия ${file}. Экспортируйте её в levels/.`);
+  toast(`Created a copy: ${file}. Export it to levels/.`);
 };
 const mapActions = element('div', undefined, 'header-map-actions');
 mapActions.append(catalogPicker, openCatalogMap, $('new'), duplicateMap);
@@ -2844,7 +2845,7 @@ $('import').before(mapActions);
 $('validate').onclick = () => {
   expandedIssues = !expandedIssues;
   renderIssues();
-  if (!L.issues(model.map).length) toast('Уровень готов к запуску.');
+  if (!L.issues(model.map).length) toast('The level is ready to play.');
 };
 $('export').onclick = () => {
   const blob = new Blob([JSON.stringify(model.map, null, 2) + '\n'], { type: 'application/json' }),
@@ -2856,19 +2857,19 @@ $('export').onclick = () => {
     (model.map.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').trim() || 'level') + '.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-  toast('Уровень экспортирован.');
+  toast('Level exported.');
 };
 $('import').onclick = () => $('file').click();
 $('file').onchange = async (event) => {
   const file = event.target.files[0];
   if (!file) return;
   try {
-    if (file.size > 1024 * 1024) throw new Error('Файл слишком большой (максимум 1 МБ).');
+    if (file.size > 1024 * 1024) throw new Error('File is too large (maximum 1 MB).');
     const imported = L.read(await file.text());
     replaceMap(imported, file.name);
-    toast('Уровень импортирован.');
+    toast('Level imported.');
   } catch (error) {
-    toast('Импорт не выполнен: ' + error.message);
+    toast('Import failed: ' + error.message);
   }
   event.target.value = '';
 };
@@ -2878,7 +2879,7 @@ $('play').onclick = () => {
   if (errors.length) {
     expandedIssues = true;
     renderIssues();
-    toast('Перед запуском исправьте замечания в панели уровня.');
+    toast('Fix the issues in the level panel before playing.');
     $('validate').focus();
     return;
   }
@@ -2887,7 +2888,7 @@ $('play').onclick = () => {
     localStorage.setItem(L.PLAY_KEY, JSON.stringify(L.read(model.map)));
     location.href = './?level=editor';
   } catch (error) {
-    toast('Не удалось подготовить запуск: ' + error.message);
+    toast('Could not prepare level test: ' + error.message);
   }
 };
 addEventListener('keydown', (event) => {
@@ -2998,6 +2999,6 @@ fit();
 requestAnimationFrame(cameraTick);
 initPreview();
 if (startupError) {
-  $('save-status').textContent = 'Черновик не открыт';
+  $('save-status').textContent = 'Draft not loaded';
   toast(startupError);
 }

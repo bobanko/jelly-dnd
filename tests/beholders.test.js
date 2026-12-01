@@ -297,7 +297,7 @@ test('airborne guardians need no floor, keep their height and trigger in midair'
   assert.equal(m.map.beholders[0].y, 2);
   assert.equal(m.map.blocks.length, 2);
   m.change((map) => map.blocks.push({ x: 5, y: 3, z: 4 }));
-  assert.ok(Levels.issues(m.map).some((s) => s.includes('внутри камня')));
+  assert.ok(Levels.issues(m.map).some((s) => s.includes('inside stone')));
 });
 
 test('hovering eases through both turning points and keeps sight, selection and snapshots aligned', () => {
@@ -385,7 +385,7 @@ test('a beholder sleeps while its sleep group is active: no gaze, no trigger, ri
   const parsed = Levels.read(JSON.parse(JSON.stringify(map)));
   assert.equal(parsed.beholders[0].sleep, 'red');
   assert.deepEqual(
-    Levels.issues(parsed).filter((m) => m.includes('сна')),
+    Levels.issues(parsed).filter((m) => m.includes('sleep')),
     [],
   );
   const { world } = Levels.instantiate(parsed, Physics, Soft);

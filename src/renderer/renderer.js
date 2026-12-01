@@ -131,7 +131,7 @@ class Renderer {
     });
     d.lost.then((info) => {
       this.ready = false;
-      this.error = info.message || 'Соединение с графическим устройством потеряно.';
+      this.error = info.message || 'The connection to the graphics device was lost.';
       this.onFailure?.(this.error);
     });
     this.context = this.canvas.getContext('webgpu');

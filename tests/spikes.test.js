@@ -65,7 +65,7 @@ test('old traps remain neutral floor traps; all five mounts and colours roundtri
     }),
   );
   const orphan = L.read({ ...m, blocks: m.blocks.filter((b) => b.y !== 1) });
-  assert.ok(L.issues(orphan).some((e) => e.includes('блок крепления')));
+  assert.ok(L.issues(orphan).some((e) => e.includes('attachment block')));
 });
 test('editor preserves independent wall mounts, top mechanisms, colours, delay, move and history', () => {
   const model = new Model(map());

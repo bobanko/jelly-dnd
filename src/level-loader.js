@@ -115,7 +115,7 @@ export async function loadLevels({
       $overlay.hidden = false;
       $overlay.classList.add('loading');
       $loading.hidden = false;
-      $status.textContent = error.message;
+      $status.textContent = i18n?.translateText?.(error.message) ?? error.message;
       $progress.hidden = true;
       $retry.hidden = false;
       return;

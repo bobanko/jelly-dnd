@@ -77,7 +77,7 @@ test('several surfaces in one column have distinct support, colliders, markers a
   assert.equal(hit.y, 3);
   const blocked = L.copy(map);
   blocked.blocks.push({ x: 1, y: 1, z: 3 });
-  assert.ok(L.issues(blocked).some((s) => s.includes('недостаточно места')));
+  assert.ok(L.issues(blocked).some((s) => s.includes('not enough space')));
 });
 test('jelly crosses underneath a suspended row while a stacked row is a solid wall', () => {
   const map = room();
@@ -187,7 +187,7 @@ test('a bridge is placed on its own, without a stone cube in its cell', () => {
   m.change(() => m.paint('bridge', 4, 3, { y: 0 }));
   assert.equal(m.map.blocks.length, cubes, 'no cube added under the bridge');
   assert.equal(m.map.bridges.length, 1);
-  assert.ok(!L.issues(m.map).some((issue) => issue.includes('Нет пола')));
+  assert.ok(!L.issues(m.map).some((issue) => issue.includes('No floor')));
   const r = runtime(m.map),
     bridge = r.world.bridges[0];
   bridge.progress = 1;
@@ -202,7 +202,7 @@ test('lifts are placed without a cube, and old maps lose cubes hidden under brid
   const cubes = m.map.blocks.length;
   m.change(() => m.paint('lift', 5, 5, { y: 0 }));
   assert.equal(m.map.blocks.length, cubes, 'no cube added in the lift cell');
-  assert.ok(!L.issues(m.map).some((issue) => issue.includes('Нет пола')));
+  assert.ok(!L.issues(m.map).some((issue) => issue.includes('No floor')));
   const old = room();
   old.plates.push({ x: 2, y: 0, z: 2, id: 'p', color: 'red' });
   old.bridges.push({ x: 4, y: 0, z: 3, plate: 'p' });

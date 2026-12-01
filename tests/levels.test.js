@@ -25,25 +25,25 @@ test('drone directions roundtrip independently of target and follow axes', () =>
     assert.equal(saved.drones[0].direction, direction);
     assert.deepEqual(L.voxelize(saved).drones, saved.drones);
     assert.deepEqual(L.instantiate(saved, Physics, Soft).world.drones, saved.drones);
-    assert.ok(L.issues(saved).some((message) => message.includes('выбранная цель')));
+    assert.ok(L.issues(saved).some((message) => message.includes('selected target')));
     const origin = L.droneOrigin(saved.drones[0], 0, { x: 9, y: 5, z: 8 });
     assert.equal(origin[0], 9);
     assert.ok(Math.abs(origin[1] - 5.64) < 1e-9);
     assert.equal(origin[2], 8);
     const withoutFollow = L.copy(saved);
     delete withoutFollow.drones[0].follow;
-    assert.ok(!L.issues(withoutFollow).some((message) => message.includes('выбранная цель')));
+    assert.ok(!L.issues(withoutFollow).some((message) => message.includes('selected target')));
     const withoutTarget = L.copy(saved);
     withoutTarget.drones[0].target = -1;
     assert.deepEqual(L.read(JSON.stringify(withoutTarget)), withoutTarget);
-    assert.ok(!L.issues(withoutTarget).some((message) => message.includes('выбранная цель')));
+    assert.ok(!L.issues(withoutTarget).some((message) => message.includes('selected target')));
   }
   model.move('drones', 0, 5, 6, 2);
   assert.equal(model.map.drones[0].direction, 'west');
   model.change((map) => {
     delete map.drones[0].direction;
   });
-  assert.ok(L.issues(model.map).some((message) => message.includes('выбранная цель')));
+  assert.ok(L.issues(model.map).some((message) => message.includes('selected target')));
   assert.equal(model.map.drones[0].target, 4);
   assert.deepEqual(model.map.drones[0].follow, ['x', 'y', 'z']);
   model.undo();
@@ -53,7 +53,7 @@ test('drone directions roundtrip independently of target and follow axes', () =>
   for (const direction of ['', 'up', 'NORTH', 0, false, null, {}, ['east']]) {
     const map = L.copy(model.map);
     map.drones[0].direction = direction;
-    assert.throws(() => L.read(map), /направление луча дрона/);
+    assert.throws(() => L.read(map), /drone beam direction/);
   }
 });
 
@@ -140,7 +140,7 @@ test('color group bindings roundtrip and survive removing one of the same-color 
   assert.equal(saved.spikes[0].plate, 'red');
   assert.ok(
     !L.issues(saved).some(
-      (message) => message.includes('не привязан') || message.includes('связанная кнопка'),
+      (message) => message.includes('not linked') || message.includes('linked pressure plate'),
     ),
   );
   world.refresh([{ x: 3, z: 2, y: 0 }]);
@@ -176,7 +176,7 @@ test('spike control settings roundtrip, survive repaint and reject malformed val
   assert.equal(spike.enabled, false);
   assert.equal(spike.plate, 'switch');
   assert.equal(spike.offset, 20);
-  assert.ok(L.issues(model.map).some((issue) => issue.includes('связанная кнопка')));
+  assert.ok(L.issues(model.map).some((issue) => issue.includes('linked pressure plate')));
   for (const bad of [{ cycle: -1 }, { cycle: Infinity }, { enabled: 'false' }, { plate: 2 }]) {
     const map = L.copy(model.map);
     Object.assign(map.spikes[0], bad);
@@ -342,10 +342,10 @@ test('draft validation finds missing spawns, unpaired portals, unsafe markers an
   map.spawns[0] = { x: 5, z: 5 };
   map.goals[1] = { ...map.goals[2] };
   const errors = L.issues(map);
-  assert.ok(errors.some((e) => e.includes('минимум два')));
-  assert.ok(errors.some((e) => e.includes('не привязан')));
-  assert.ok(errors.some((e) => e.includes('постоянной площадке')));
-  assert.ok(errors.some((e) => e.includes('Финиши должны')));
+  assert.ok(errors.some((e) => e.includes('at least two')));
+  assert.ok(errors.some((e) => e.includes('not linked')));
+  assert.ok(errors.some((e) => e.includes('permanent ground')));
+  assert.ok(errors.some((e) => e.includes('Goals must')));
   assert.throws(() => L.forGame({ getItem: () => JSON.stringify(map) }, '?level=editor'));
   assert.throws(() => L.forGame({ getItem: () => null }, '?level=editor'));
   assert.deepEqual(
@@ -548,7 +548,7 @@ test('legacy narrow torch obstacles migrate to masonry mounts once and missing h
   assert.deepEqual(L.voxelize(migrated).torches, migrated.torches);
   const missing = L.blank();
   missing.torches = [{ x: 2, y: 1, z: 2, face: 'north' }];
-  assert.ok(L.issues(L.read(missing)).some((s) => s.includes('блок крепления')));
+  assert.ok(L.issues(L.read(missing)).some((s) => s.includes('attachment block')));
   for (const p of [
     { x: 2, y: 1, z: 2, face: 'top' },
     { x: 2, y: 1.5, z: 2, face: 'east' },
@@ -594,7 +594,7 @@ test('any one to five colours form a valid party, and only their matching marker
     m.undo();
     assert.deepEqual(m.map, original);
     m.remove('goals', slots[0]);
-    assert.ok(L.issues(m.map).some((e) => e.includes('Финиш')));
+    assert.ok(L.issues(m.map).some((e) => e.includes('Goal')));
   }
   const old = L.copy(sunkenSanctum);
   old.spawns.pop();

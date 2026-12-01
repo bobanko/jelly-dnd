@@ -101,7 +101,7 @@ export class Model {
   }
   layer(y) {
     if (!Number.isInteger(y) || y < -2 || y > 12)
-      throw new Error('Слой Y должен быть целым от −2 до 12.');
+      throw new Error('Y layer must be an integer from −2 to 12.');
   }
   cube(x, y, z) {
     this.layer(y);
@@ -111,7 +111,7 @@ export class Model {
     let p = this.at('blocks', x, z, y);
     if (!p) {
       if (this.map.blocks.length >= levelFormat.limits.blocks)
-        throw new Error('Достигнут лимит каменных кубов.');
+        throw new Error('Stone cube limit reached.');
       p = { x, y, z };
       this.map.blocks.push(p);
     }
@@ -153,7 +153,7 @@ export class Model {
         return;
       }
       if (this.map.grates.length >= levelFormat.limits.grates)
-        throw new Error('Достигнут лимит решёток.');
+        throw new Error('Grate limit reached.');
       // Boundary sections can share a cell with stone; only an interior section replaces it.
       if (!p.offset) {
         const grates = this.map.grates;
@@ -172,14 +172,14 @@ export class Model {
       const p = this.at('drones', x, z, y);
       if (p) return;
       if (this.map.drones.length >= levelFormat.limits.drones)
-        throw new Error('На карте уже восемь дронов.');
+        throw new Error('The map already has eight drones.');
       this.map.drones.push({ x, y, z, color: 3, target: -1, hover: 0 });
       return;
     }
     if (tool === 'beholder') {
       if (this.at('beholders', x, z, y)) return;
       if (this.map.beholders.length >= levelFormat.limits.beholders)
-        throw new Error('Достигнут лимит объектов.');
+        throw new Error('Object limit reached.');
       this.map.beholders.push({
         x,
         y,
@@ -194,13 +194,13 @@ export class Model {
     if (tool === 'torch') {
       const face = options.face || 'south';
       if (!Object.hasOwn(levelFormat.wallFaces, face))
-        throw new Error('Факел крепится к боковой грани.');
+        throw new Error('Attach the torch to a side face.');
       if (this.map.torches.some((p) => p.x === x && p.y === y && p.z === z && p.face === face))
         return;
       if (this.map.torches.length >= levelFormat.limits.torches)
-        throw new Error('На карте уже восемь факелов.');
+        throw new Error('The map already has eight torches.');
       const block = this.at('blocks', x, z, y);
-      if (block?.color !== undefined) throw new Error('Факелу нужен обычный каменный блок.');
+      if (block?.color !== undefined) throw new Error('A torch needs a plain stone block.');
       this.cube(x, y, z);
       this.map.torches.push({ x, y, z, face });
       return;
@@ -229,7 +229,7 @@ export class Model {
         same = (p) => p.x === x && p.z === z && p.y === y,
         existing = this.map.spikes.find((p) => same(p) && (p.face || 'top') === face);
       if (!existing && this.map.spikes.length >= levelFormat.limits.spikes)
-        throw new Error('Достигнут лимит объектов.');
+        throw new Error('Object limit reached.');
       this.cube(x, y, z);
       if (face === 'top') {
         for (const other of surface.filter((k) => k !== 'spikes'))
@@ -253,7 +253,7 @@ export class Model {
     }
     const existing = this.at(key, x, z, y);
     if (!existing && this.map[key].length >= levelFormat.limits[key])
-      throw new Error('Достигнут лимит объектов.');
+      throw new Error('Object limit reached.');
     if (key === 'portals' && existing?.color === tool.slice(7)) return;
     // Bridges and lifts fill their cell on their own; everything else stands on a stone cube.
     if (key === 'bridges' || key === 'lifts') this.layer(y);
@@ -385,7 +385,7 @@ export class Model {
           }[tool];
     if (!key) return;
     if (!this.at(key, x, z) && this.map[key].length >= levelFormat.limits[key])
-      throw new Error(`Достигнут лимит объектов (${levelFormat.limits[key]}).`);
+      throw new Error(`Object limit reached (${levelFormat.limits[key]}).`);
     const existing = this.at(key, x, z);
     if (existing && key === 'conveyors') {
       Object.assign(existing, {
@@ -458,7 +458,7 @@ export class Model {
       const portal = map.portals[index],
         indices = map.portals.flatMap((p, i) => (p.color === portal.color ? [i] : []));
       if (!Number.isInteger(order) || order < 1 || order > indices.length)
-        throw new Error('Проверьте номер портала в цепочке.');
+        throw new Error('Check the portal number in the chain.');
       const chain = indices.map((i) => map.portals[i]);
       chain.splice(chain.indexOf(portal), 1);
       chain.splice(order - 1, 0, portal);
@@ -480,7 +480,7 @@ export class Model {
             (!['spikes', 'torches'].includes(key) || (q.face || 'top') === (p.face || 'top')),
         )
       )
-        throw new Error('В этой клетке уже есть такой объект.');
+        throw new Error('This cell already contains an object of this type.');
       if (voxel) {
         if (key === 'blocks' || key === 'grates') {
           const other = key === 'blocks' ? 'grates' : 'blocks';
@@ -489,9 +489,9 @@ export class Model {
               ? !p.offset && this.at(other, x, z, height)
               : this.map.grates.some((g) => g.x === x && g.y === height && g.z === z && !g.offset)
           )
-            throw new Error('В этой клетке уже есть другой блок.');
+            throw new Error('This cell already contains another block.');
           this.layer(height);
-          if (!Number.isInteger(height)) throw new Error('Y должен быть целым.');
+          if (!Number.isInteger(height)) throw new Error('Y must be an integer.');
         } else if (key === 'bridges' || key === 'lifts') this.layer(height);
         else if (key !== 'drones' && key !== 'beholders') this.cube(x, height, z);
         const delta = height - (p.y || 0);

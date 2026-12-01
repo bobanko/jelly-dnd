@@ -29,7 +29,7 @@ test('all hero portal colours roundtrip through both editor placement paths and 
     L.portalColors.forEach((c, i) => {
       m.change(() => m.paint('portal-' + c.id, i * 2, 2, { voxel, y: 0 }));
       assert.ok(
-        L.issues(m.map).some((s) => s.startsWith(c.name + ' портал:')),
+        L.issues(m.map).some((s) => s.startsWith(c.name + ' portal:')),
         'a lone new colour needs another endpoint',
       );
       m.change(() => m.paint('portal-' + c.id, i * 2, 5, { voxel, y: 0 }));

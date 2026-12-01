@@ -8,8 +8,8 @@ test('local HTTP is diagnosed before missing WebGPU or adapter access', async ()
       requestAdapter({ isSecureContext: false, navigator: { gpu } }),
       (error) => {
         assert.match(error.message, /HTTPS/);
-        assert.match(error.message, /локальной сети/);
-        assert.doesNotMatch(error.message, /аппаратное ускорение/);
+        assert.match(error.message, /local network/);
+        assert.doesNotMatch(error.message, /hardware acceleration/);
         return true;
       },
     );
@@ -30,8 +30,8 @@ test('iPhone and desktop-mode iPad get system requirements for missing API and a
         requestAdapter({ isSecureContext: true, navigator: { ...identity, gpu } }),
         (error) => {
           assert.match(error.message, /iOS\/iPadOS 26/);
-          assert.match(error.message, /Safari по HTTPS/);
-          assert.doesNotMatch(error.message, /аппаратное ускорение/);
+          assert.match(error.message, /Safari over HTTPS/);
+          assert.doesNotMatch(error.message, /hardware acceleration/);
           return true;
         },
       );
@@ -41,7 +41,7 @@ test('desktop missing API and adapter retain browser and acceleration guidance',
   for (const gpu of [undefined, { requestAdapter: async () => null }])
     await assert.rejects(
       requestAdapter({ isSecureContext: true, navigator: { userAgent: 'desktop', gpu } }),
-      /аппаратное ускорение/,
+      /hardware acceleration/,
     );
 });
 
