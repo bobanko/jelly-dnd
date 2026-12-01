@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "name": "hello-big-box in the dark",
+  "name": "goodbye-big-box",
   "size": 16,
   "blocks": [
     {
@@ -252,9 +252,6 @@
   "camera": {
     "yaw": 0,
     "pitch": 50
-  },
-  "names": {
-    "ru": "hello-big-box во тьме"
   },
   "theme": "dark"
 }

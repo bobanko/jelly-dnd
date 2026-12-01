@@ -16,9 +16,9 @@
     "yaw": 0,
     "pitch": 55
   },
-  "name": "Candle Crypt in the Dark",
+  "name": "Crypt Without Candles",
   "names": {
-    "ru": "Склеп свечей во тьме"
+    "ru": "Склеп без свечей"
   },
   "theme": "dark",
   "blocks": [

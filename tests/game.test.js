@@ -72,7 +72,8 @@ async function game(options = {}) {
       addEventListener: () => {},
       querySelector: (s) => (elements[s] ??= element()),
       // The level list is built by the loader, which this sandbox skips.
-      querySelectorAll: (selector) => (selector === '[data-level]' ? [] : [element(), element()]),
+      querySelectorAll: (selector) =>
+        ['[data-level]', '[data-dark-level]'].includes(selector) ? [] : [element(), element()],
     },
     addEventListener: (k, f) => (listeners[k] = f),
     requestAnimationFrame: noop,

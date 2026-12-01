@@ -2731,12 +2731,30 @@ function levelTorches(key) {
   }
   return levelTorchCounts.get(key);
 }
+// A level's row shows the level or, once it has opened, its Dark World twin: data-level names
+// the one shown, which the row's stats, lock and click follow. The number stays the level's.
+function setLevelVariant(button, dark) {
+  const key = dark ? button.dataset.darkLevel : button.dataset.lightLevel;
+  if (!key || button.dataset.level === key) return;
+  if (dark && JellyProgress && !JellyProgress.canPlay(key)) return;
+  button.dataset.level = key;
+  button.classList.toggle('level-dark', dark);
+  const name = button.querySelector('[data-level-name]');
+  name.dataset.levelName = key;
+  name.textContent = JellyLevels.displayName(JellyLevels.level(key), JellyI18n?.language);
+  updateLevelLocks();
+}
+// Whether the row of a level can switch to its Dark World twin.
+const darkSwitchable = (button) =>
+  !!button?.dataset?.darkLevel &&
+  (!JellyProgress || JellyProgress.canPlay(button.dataset.darkLevel));
 // Once the players have put out every torch of some level, each level shows whether its
-// torches are out and, where it has a Dark World twin, whether that is done. A twin's own row
-// stays hidden until it opens.
+// torches are out and, where it has a Dark World twin, whether that is done. Once the twin is
+// open its crescent also switches the row to it and back.
 function updateDarkMarks(button, levelId, stats) {
-  const twin = JellyLevels.darkOf(levelId),
-    show = !!JellyProgress?.discovered && !JellyLevels.lightOf(levelId);
+  const light = button.dataset.lightLevel ?? levelId,
+    twin = button.dataset.darkLevel,
+    show = !!JellyProgress?.discovered;
   let marks = stats.querySelector('.level-marks');
   if (!marks) {
     marks = document.createElement('span');
@@ -2754,28 +2772,38 @@ function updateDarkMarks(button, levelId, stats) {
     icon.title = tr(label);
     return icon;
   };
-  const doused = JellyProgress.doused(levelId);
+  const doused = JellyProgress.doused(light),
+    moon = twin
+      ? mark(
+          'moon',
+          JellyProgress.completed(twin),
+          JellyProgress.completed(twin) ? 'darkComplete' : 'darkIncomplete',
+        )
+      : null;
+  if (moon && darkSwitchable(button)) {
+    const dark = button.dataset.level === twin;
+    moon.classList.add('switch');
+    moon.classList.toggle('current', dark);
+    moon.title += ' · ' + tr('darkSwitch') + ' (← →)';
+    moon.addEventListener('click', (event) => {
+      // The crescent sits inside the row's button: switch without starting the level.
+      event.stopPropagation();
+      event.preventDefault();
+      gameAudio.playUI('uiMove');
+      setLevelVariant(button, button.dataset.level !== twin);
+    });
+  }
   marks.replaceChildren(
-    ...(levelTorches(levelId)
+    ...(levelTorches(light)
       ? [mark('torch', doused, doused ? 'torchesDoused' : 'torchesBurning')]
       : []),
-    ...(twin
-      ? [
-          mark(
-            'moon',
-            JellyProgress.completed(twin),
-            JellyProgress.completed(twin) ? 'darkComplete' : 'darkIncomplete',
-          ),
-        ]
-      : []),
+    ...(moon ? [moon] : []),
   );
 }
 function updateLevelLocks() {
   document.querySelectorAll('[data-level]').forEach((button) => {
     const levelId = button.dataset.level;
     const locked = JellyProgress && !JellyProgress.canPlay(levelId);
-    // A Dark World twin is not even listed before it opens.
-    if (JellyLevels.lightOf(levelId)) button.hidden = !!locked;
     let stats = button.querySelector('.level-stats');
     if (!stats) {
       stats = document.createElement('span');
@@ -2815,6 +2843,9 @@ function updateLevelLocks() {
     icon.hidden = !locked;
     updateDarkMarks(button, levelId, stats);
   });
+  // ← → switch a row to its Dark World twin: said in the footer while any twin is open.
+  const hint = document.querySelector('#menu-dark-hint');
+  if (hint) hint.hidden = ![...document.querySelectorAll('[data-dark-level]')].some(darkSwitchable);
 }
 function menuButtons() {
   const screen = menuHelp
@@ -2861,7 +2892,13 @@ function showMenuScreen(screen) {
   menuHelp = screen === 'help';
   menuLevelSelect = screen === 'levels';
   menuOnline = screen === 'online';
-  if (menuLevelSelect) updateLevelLocks();
+  if (menuLevelSelect) {
+    // Coming from a Dark World level, its row shows that level.
+    document
+      .querySelectorAll('[data-dark-level]')
+      .forEach((button) => setLevelVariant(button, button.dataset.darkLevel === levelKey()));
+    updateLevelLocks();
+  }
   document.querySelector('#menu-root').hidden = menuHelp || menuLevelSelect || menuOnline;
   document.querySelector('#menu-help').hidden = !menuHelp;
   document.querySelector('#menu-levels').hidden = !menuLevelSelect;
@@ -2972,7 +3009,16 @@ function handleMenuKey(e) {
   } else if ((k === 'Enter' || k === 'Space') && e.target?.id === 'dev-menu-toggle') {
     return;
   }
-  if (
+  // On a level whose Dark World twin is open, → shows the twin and ← the level again.
+  const levelRow = menuLevelSelect ? menuButtons()[menuSelected] : null;
+  if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(k) && darkSwitchable(levelRow)) {
+    e.preventDefault();
+    const dark = k === 'ArrowRight' || k === 'KeyD';
+    if (!e.repeat && (levelRow.dataset.level === levelRow.dataset.darkLevel) !== dark) {
+      gameAudio.playUI('uiMove');
+      setLevelVariant(levelRow, dark);
+    }
+  } else if (
     ['ArrowDown', 'ArrowRight', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA'].includes(k)
   ) {
     e.preventDefault();

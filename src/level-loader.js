@@ -66,7 +66,11 @@ export async function loadLevels({
       const key = Levels.keyOf(file),
         $button = document.createElement('button');
       $button.dataset.level = key;
-      if (Levels.lightOf(key)) $button.classList.add('level-dark');
+      // A level with a Dark World twin keeps one row: it switches to the twin once that opens
+      // (setLevelVariant in game.js), and data-level follows whichever is shown.
+      const dark = Levels.darkOf(key);
+      $button.dataset.lightLevel = key;
+      if (dark && maps[dark]) $button.dataset.darkLevel = dark;
       const $label = document.createElement('span');
       $label.className = 'level-label';
       $label.append(Levels.levelNumber(key) + '.');
@@ -85,9 +89,6 @@ export async function loadLevels({
         $label.append($mark);
       }
       $list.append($button);
-      // A level's Dark World twin follows it, shown once it is open (see updateLevelLocks).
-      const dark = Levels.darkOf(key);
-      if (dark && maps[dark]) button(Levels.levelFile(dark));
     };
     header('campaignForTwo');
     catalog.standard.forEach(button);

@@ -125,15 +125,16 @@ test('module loader publishes validated campaign maps before launching the menu'
   assert.equal(result.maps[first].name, Levels.level(first).name);
   assert.equal(
     result.elements['#menu-levels .level-list'].children.length,
-    // A header for the campaign and one per group of extra levels; each Dark World twin
-    // follows its level (hidden until it opens).
-    catalog.standard.length + extraCount + darkCount + 1 + extraGroups.length,
+    // A header for the campaign and one per group of extra levels. A Dark World twin has no
+    // row of its own: its level's row switches to it once it opens.
+    catalog.standard.length + extraCount + 1 + extraGroups.length,
   );
   for (const [light, dark] of Object.entries(catalog.dark ?? {})) {
-    const keys = result.elements['#menu-levels .level-list'].children.map(
-      ($el) => $el.dataset?.level,
-    );
-    assert.equal(keys.indexOf(keyOf(dark)), keys.indexOf(keyOf(light)) + 1);
+    const rows = result.elements['#menu-levels .level-list'].children,
+      row = rows.find(($el) => $el.dataset?.level === keyOf(light));
+    assert.equal(row.dataset.darkLevel, keyOf(dark));
+    assert.equal(row.dataset.lightLevel, keyOf(light));
+    assert.ok(!rows.some(($el) => $el.dataset?.level === keyOf(dark)));
     assert.equal(result.progress.canPlay(keyOf(dark)), false);
   }
   assert.equal(result.progress.canPlay(first), true);

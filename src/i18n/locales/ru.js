@@ -34,6 +34,7 @@ export default {
   replay: 'Переиграть',
   torchesOut: 'Все факелы погашены',
   darkOpened: 'Открыт тёмный уровень',
+  darkSwitch: 'Тьма',
   intoTheDark: 'Во тьму',
   torchesDoused: 'Факелы погашены',
   torchesBurning: 'Факелы ещё горят',

@@ -34,6 +34,7 @@ export default {
   replay: 'Play again',
   torchesOut: 'Every torch put out',
   darkOpened: 'A dark level has opened',
+  darkSwitch: 'Dark World',
   intoTheDark: 'Into the dark',
   torchesDoused: 'Torches put out',
   torchesBurning: 'Torches still burning',
