@@ -71,14 +71,16 @@ export const shared = `
   let position=place.xyz+vec3f(dot(row0.xyz,q),dot(row1.xyz,q),dot(row2.xyz,q))*place.w;
   var tint=color;var surface=material;
   if(extra.w>.5&&material.x>32.5&&material.x<33.5){tint*=1.+max(extra.y,0.)*(.65+select(0.,.1*sin(extra.z*12.),extra.w>1.5));}
-  // Number runes and sigils (extra.w < 0): the inlays glow softly while idle, burn white-gold
-  // where a jelly stands but the sum misses, and blaze and pulse once the group's condition
-  // holds. Their threads (36) brighten the same way but keep the group's colour.
+  // Number runes and sigils (extra.w < 0): the inlays glow softly while idle, warm to white-gold
+  // as a jelly stands on them (extra.y), and blaze and pulse as the group's condition holds
+  // (-extra.w-1, past 1 while it flashes on). Their threads (36) keep the group's colour.
   let runeThread=material.x>35.5&&material.x<36.5;
   if(extra.w<-.5&&((material.x>32.5&&material.x<33.5)||runeThread)){
-   if(extra.y>1.5){tint*=2.4+.6*sin(extra.z*3.);}
-   else if(extra.y>.5){tint=select(vec3f(1.,.74,.36)*(.85+.08*sin(extra.z*5.)),tint*.75,runeThread);}
-   else{tint*=select(.5,.3,runeThread);}
+   let warm=clamp(extra.y,0.,1.);let lit=max(-extra.w-1.,0.);
+   let idle=tint*select(.5,.3,runeThread);
+   let gold=select(vec3f(1.,.74,.36)*(.85+.08*sin(extra.z*5.)),tint*.75,runeThread);
+   let blaze=tint*(2.4+.6*sin(extra.z*3.));
+   tint=mix(mix(idle,gold,warm),blaze,min(lit,1.))+mix(tint,vec3f(1.),.35)*max(lit-1.,0.)*3.;
   }
   // A sleeping beholder's eyes (glowing 33, dark 1) dim into hide-coloured lids, then become hide.
   let sleep=select(0.,max(-extra.y,0.),extra.w>.5);
@@ -90,7 +92,7 @@ export const shared = `
   o.local.y=extra.x;
   // A thread's local.x is its pulse phase: distance along it (uv.x) less time, so the energy
   // runs from the rune to the sigil.
-  if(runeThread){o.local.x=material.y*2.6-extra.z*1.4;}
+  if(runeThread){o.local.x=material.y*2.6-extra.z;}
   return o;
  }
  fn solid(p:vec3f,n:vec3f,color:vec3f,material:vec3f)->Out{

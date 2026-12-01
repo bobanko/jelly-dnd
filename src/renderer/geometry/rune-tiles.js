@@ -1,7 +1,7 @@
 import { box } from '../mesh.js';
 // Number runes and their sigils (see world/runes.js): flat stone tiles set in the floor with
-// glowing inlays. The inlays are material 33 (emissive); propVS dims or lights them by the
-// group's state (instance extra.y, extra.w < 0 marks a rune piece).
+// glowing inlays. The inlays are material 33 (emissive); propVS warms and lights them by the
+// group's state (instance extra.y how warm, extra.w below -1 by how lit; see props).
 
 // Glow per trigger colour, as bright as the beams of the same group.
 export const RUNE_GLOW = {
@@ -12,11 +12,6 @@ export const RUNE_GLOW = {
   amber: [1, 0.5, 0.04],
   dark: [0.62, 0.66, 0.72],
 };
-// Rune states as propVS reads them from extra.y.
-export const RUNE_IDLE = 0,
-  RUNE_PARTIAL = 1,
-  RUNE_ACTIVE = 2;
-
 // A stroke font for the inlays: polylines in a 0.6 × 1 cell, y up.
 const GLYPHS = {
   0: [
@@ -339,9 +334,13 @@ const SIGIL_HEIGHT = 1.15,
 // Where the threads meet: straight above the sigil's cell, so the world-fixed threads reach it
 // however the sigil turns.
 const SIGIL_NODE = [0, SIGIL_HEIGHT + NODE, 0];
+// The ring is a piece of its own, built upright about its centre, so it can swell when the
+// group lights: props place it here (in the turned sigil's frame) and lean it by SIGIL_LEAN.
+export const SIGIL_RING_CENTER = [0, SIGIL_HEIGHT + RING * LEAN_COS, -RING * LEAN_SIN],
+  SIGIL_LEAN = LEAN;
 // Stands flat inlays (built on y = 0 reading towards +z) up into the sigil's plane, v higher
-// in it; upright instead of leaning for the node.
-function standUp(mesh, from, v, lean = true) {
+// in it; upright instead of leaning when lean is false.
+function standUp(mesh, from, v, lean = true, height = SIGIL_HEIGHT) {
   const c = lean ? LEAN_COS : 1,
     s = lean ? LEAN_SIN : 0;
   for (let k = from; k < mesh.length; k += 12) {
@@ -349,7 +348,7 @@ function standUp(mesh, from, v, lean = true) {
       z = mesh[k + 2] - v,
       ny = mesh[k + 4],
       nz = mesh[k + 5];
-    mesh[k + 1] = SIGIL_HEIGHT - z * c + y * s;
+    mesh[k + 1] = height - z * c + y * s;
     mesh[k + 2] = z * s + y * c;
     mesh[k + 4] = -nz * c + ny * s;
     mesh[k + 5] = nz * s + ny * c;
@@ -358,7 +357,7 @@ function standUp(mesh, from, v, lean = true) {
 export function sigil(mesh, color, label) {
   const glow = RUNE_GLOW[color] || RUNE_GLOW.violet,
     r = RING_RADIUS;
-  let from = mesh.length;
+  const from = mesh.length;
   loop(mesh, circle(0, 0, r, 48), 0, 0.03, glow);
   for (const a of [0, 1, 2, 3]) {
     const angle = (a * Math.PI) / 2,
@@ -382,9 +381,12 @@ export function sigil(mesh, color, label) {
     );
   }
   inlayText(mesh, label, [0, 0, 0], 0.4, glow, 0.46);
-  standUp(mesh, from, RING);
-  // The node where the threads gather.
-  from = mesh.length;
+  standUp(mesh, from, 0, false, 0);
+}
+// The node where the threads gather, upright under the faces.
+export function sigilNode(mesh, color) {
+  const glow = RUNE_GLOW[color] || RUNE_GLOW.violet,
+    from = mesh.length;
   loop(mesh, diamond(0, 0, 0.045), 0, 0.02, glow);
   loop(mesh, diamond(0, 0, 0.014), 0, 0.014, glow);
   standUp(mesh, from, NODE, false);
@@ -392,7 +394,8 @@ export function sigil(mesh, color, label) {
 
 // The die-face icons under the sigil: one per rune of the group, joined by plus signs. Each
 // (rune, face) pair is its own piece and props show the one that matches: face 0 is an empty
-// slot, 1–6 a white face with dark pips.
+// slot, 1–6 a white face with dark pips, higher values (a D20) a white tile with the number.
+export const SIGIL_FACE_MAX = 20;
 const PIPS = {
   1: [[0, 0]],
   2: [
@@ -437,7 +440,11 @@ export function sigilFace(mesh, slot, count, face) {
     step = (full + gap) * scale,
     x = (slot - (count - 1) / 2) * step,
     from = mesh.length;
-  if (face > 0) {
+  if (face > 6) {
+    // A D20 shows its number on a white tile.
+    box(mesh, [x, 0, 0], [size, 0.012, size], FACE_WHITE, size * 0.18, 33, 2);
+    inlayText(mesh, String(face), [x, 0.01, 0], size * 0.62, PIP, size * 0.8);
+  } else if (face > 0) {
     box(mesh, [x, 0, 0], [size, 0.012, size], FACE_WHITE, size * 0.18, 33, 2);
     for (const [u, v] of PIPS[face])
       box(

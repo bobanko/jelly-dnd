@@ -44,11 +44,12 @@ import {
   runeTile,
   sigilBase,
   sigil,
+  sigilNode,
   sigilFace,
   runeThread,
-  RUNE_IDLE,
-  RUNE_PARTIAL,
-  RUNE_ACTIVE,
+  SIGIL_FACE_MAX,
+  SIGIL_RING_CENTER,
+  SIGIL_LEAN,
 } from './geometry/rune-tiles.js';
 import { runeLabel } from '../world/runes.js';
 import {
@@ -214,11 +215,14 @@ export const propsMethods = {
         base = [];
       sigilBase(base, [0, 0, 0], group.color);
       append('sigilBase', i, base);
-      const ring = [];
+      const ring = [],
+        node = [];
       sigil(ring, group.color, runeLabel(group.op, group.value ?? 0, true));
       append('sigil', i, ring);
+      sigilNode(node, group.color);
+      append('sigilNode', i, node);
       group.runes.forEach((rune, k) => {
-        for (let face = 0; face <= 6; face++) {
+        for (let face = 0; face <= SIGIL_FACE_MAX; face++) {
           const mesh = [];
           sigilFace(mesh, k, group.runes.length, face);
           append('sigilFace', i, mesh, { rune: k, face });
@@ -311,6 +315,48 @@ export const propsMethods = {
     }
     this.device.queue.writeBuffer(this.propBuffer, 0, data);
   },
+  // Eases each rune group's lights towards its state, so the sigil and its runes warm, blaze
+  // and fade instead of switching: per group how warm each rune and the sigil are (someone on
+  // them), how lit the group is, a flash and a swell of the ring as it lights, the clock its
+  // threads pulse by, and how long each rune has shown its current value.
+  animateRunes(level, states, dt) {
+    if (this.runeAnimation?.world !== level.world)
+      this.runeAnimation = { world: level.world, groups: [] };
+    const step = Math.min(Math.max(dt, 0), 0.1),
+      ease = (value, target, rate) => value + (target - value) * (1 - Math.exp(-step * rate));
+    return states.map((state, i) => {
+      const first = !this.runeAnimation.groups[i],
+        a = (this.runeAnimation.groups[i] ??= {
+          runes: state.faces.map((f) => (f > 0 ? 1 : 0)),
+          sigil: state.state === 'idle' ? 0 : 1,
+          lit: state.state === 'active' ? 1 : 0,
+          flash: 0,
+          pop: 0,
+          flow: 0,
+          active: state.state === 'active',
+          faces: [...state.faces],
+          faceAge: state.faces.map(() => 1),
+        }),
+        active = state.state === 'active';
+      if (active && !a.active && !first) a.flash = 1;
+      a.active = active;
+      a.runes = state.faces.map((f, k) => ease(a.runes[k] ?? 0, f > 0 ? 1 : 0, 9));
+      a.sigil = ease(a.sigil, state.state === 'idle' ? 0 : 1, 9);
+      // Lights up quickly, dies away slowly.
+      a.lit = ease(a.lit, active ? 1 : 0, active ? 7 : 2.5);
+      a.flash *= Math.exp(-step * 3.2);
+      // The ring swells and settles back with the flash.
+      a.pop = 4 * a.flash * (1 - a.flash);
+      a.flow += step * (1.4 + 2.6 * a.lit);
+      state.faces.forEach((f, k) => {
+        if (a.faces[k] !== f) {
+          a.faces[k] = f;
+          a.faceAge[k] = 0;
+        } else a.faceAge[k] = (a.faceAge[k] ?? 1) + step;
+      });
+      return a;
+    });
+  },
   props(level, players, angle, time, dt = 1 / 60) {
     const key = [
       Object.keys(MODEL_STYLES)
@@ -355,7 +401,8 @@ export const propsMethods = {
       this.platePress[i] =
         (this.platePress[i] || 0) + (target - (this.platePress[i] || 0)) * pressFade;
     });
-    const runeStates = (level.world.runeGroups || []).map((g) => level.world.runeState(g, players));
+    const runeStates = (level.world.runeGroups || []).map((g) => level.world.runeState(g, players)),
+      runeLights = this.animateRunes(level, runeStates, dt);
     const motionTime = level.world.featureTime || 0,
       beholderMotion = level.beholderMotion ?? !level.reducedMotion;
     if (this.beholderAnimation?.world !== level.world || motionTime < this.beholderAnimation.time)
@@ -583,7 +630,7 @@ export const propsMethods = {
       } else if (piece.kind === 'rune' || piece.kind === 'sigilBase') {
         const group = level.world.runeGroups[i],
           tile = piece.kind === 'rune' ? group.runes[piece.rune] : group.sigil,
-          state = runeStates[i];
+          light = runeLights[i];
         x = tile.x;
         y = tile.y ?? level.world.heightAt(tile.x, tile.z) ?? 0;
         z = tile.z;
@@ -592,21 +639,22 @@ export const propsMethods = {
           [vx, vz] = ux ? [0, Math.sign(fz)] : [Math.sign(fx), 0];
         matrix = [ux, 0, vx, 0, 1, 0, uz, 0, vz];
         // The whole group lights up together; until then each occupied rune and the sigil
-        // show that it is in play.
-        runeLight =
-          state.state === 'active'
-            ? RUNE_ACTIVE
-            : (piece.kind === 'rune' ? state.faces[piece.rune] > 0 : state.state === 'partial')
-              ? RUNE_PARTIAL
-              : RUNE_IDLE;
+        // warm to show that it is in play.
+        runeLight = {
+          warm: piece.kind === 'rune' ? light.runes[piece.rune] : light.sigil,
+          lit: light.lit + light.flash * 0.6,
+          time: motionTime,
+        };
       } else if (
         piece.kind === 'sigil' ||
+        piece.kind === 'sigilNode' ||
         piece.kind === 'sigilFace' ||
         piece.kind === 'runeThread'
       ) {
         const group = level.world.runeGroups[i],
           tile = group.sigil,
-          state = runeStates[i];
+          state = runeStates[i],
+          light = runeLights[i];
         if (piece.kind === 'sigilFace' && state.faces[piece.rune] !== piece.face) continue;
         x = tile.x;
         // The sigil and its threads drift gently up and down together.
@@ -614,19 +662,30 @@ export const propsMethods = {
           (tile.y ?? level.world.heightAt(tile.x, tile.z) ?? 0) +
           (level.reducedMotion ? 0 : Math.sin(motionTime * 1.6 + i * 2.1) * 0.03);
         z = tile.z;
-        // Ring and faces turn to the camera; the threads keep their world course.
-        rotate = piece.kind !== 'runeThread';
-        if (piece.kind !== 'sigilFace')
-          runeLight =
-            state.state === 'active'
-              ? RUNE_ACTIVE
-              : (
-                    piece.kind === 'runeThread' && piece.rune >= 0
-                      ? state.faces[piece.rune] > 0
-                      : state.state === 'partial'
-                  )
-                ? RUNE_PARTIAL
-                : RUNE_IDLE;
+        if (piece.kind === 'sigil') {
+          // The ring turns to the camera, leans back to face it and swells as the group lights.
+          const [cx, cy, cz] = SIGIL_RING_CENTER,
+            c = Math.cos(SIGIL_LEAN),
+            sn = Math.sin(SIGIL_LEAN);
+          x += rx * cx + fx * cz;
+          y += cy;
+          z += rz * cx + fz * cz;
+          matrix = [rx, -fx * sn, fx * c, 0, c, sn, rz, -fz * sn, fz * c];
+          if (!level.reducedMotion) warp *= 1 + light.pop * 0.2;
+        } else rotate = piece.kind !== 'runeThread';
+        // A new value on a rune materialises under the sigil.
+        if (piece.kind === 'sigilFace')
+          appearing = 1 - Math.min(1, light.faceAge[piece.rune] / 0.3);
+        else
+          runeLight = {
+            warm:
+              piece.kind === 'runeThread' && piece.rune >= 0
+                ? light.runes[piece.rune]
+                : light.sigil,
+            lit: light.lit + light.flash,
+            // Threads run their pulses on the group's own clock, faster while it holds.
+            time: piece.kind === 'runeThread' ? light.flow : motionTime,
+          };
       } else if (piece.kind === 'lift') {
         const lift = level.world.lifts[i];
         x = lift.x;
@@ -669,10 +728,11 @@ export const propsMethods = {
           : 0;
       instances[o + 18] = piece.kind === 'beholder' ? motionTime + x * 0.71 + z * 1.13 : 0;
       instances[o + 19] = piece.kind === 'beholder' ? (beholderMotion ? 2 : 1) : 0;
+      // Rune pieces: y how warm (someone on it), z their clock, w below -1 by how lit.
       if (runeLight !== null) {
-        instances[o + 17] = runeLight;
-        instances[o + 18] = motionTime;
-        instances[o + 19] = -1;
+        instances[o + 17] = runeLight.warm;
+        instances[o + 18] = runeLight.time;
+        instances[o + 19] = -1 - runeLight.lit;
       }
       const draw = { first: piece.first, count: piece.count, instance };
       if (piece.kind === 'droneCrystal')
