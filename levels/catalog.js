@@ -43,6 +43,7 @@ const catalog = {
         'claude-shooting-gallery.json',
         'first-shift.json',
         'double-shift.json',
+        'claude-candle-crypt.json',
       ],
     },
     // Levels for four: a list of their own, apart from the campaign for two. Kept after the
@@ -59,5 +60,11 @@ const catalog = {
       ],
     },
   ],
+  // Dark World: a level's file -> its darker twin's. The twin opens once the level is finished
+  // in a run that has put out every one of its torches, and follows it in the level list.
+  dark: {
+    'hello-big-box.json': 'hello-big-box-dark.json',
+    'claude-candle-crypt.json': 'claude-candle-crypt-dark.json',
+  },
 };
-export const { version, lobby, lobby4, standard, extra } = catalog;
+export const { version, lobby, lobby4, standard, extra, dark } = catalog;

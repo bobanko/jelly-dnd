@@ -66,6 +66,7 @@ export async function loadLevels({
       const key = Levels.keyOf(file),
         $button = document.createElement('button');
       $button.dataset.level = key;
+      if (Levels.lightOf(key)) $button.classList.add('level-dark');
       const $label = document.createElement('span');
       $label.className = 'level-label';
       $label.append(Levels.levelNumber(key) + '.');
@@ -84,6 +85,9 @@ export async function loadLevels({
         $label.append($mark);
       }
       $list.append($button);
+      // A level's Dark World twin follows it, shown once it is open (see updateLevelLocks).
+      const dark = Levels.darkOf(key);
+      if (dark && maps[dark]) button(Levels.levelFile(dark));
     };
     header('campaignForTwo');
     catalog.standard.forEach(button);
@@ -153,7 +157,7 @@ export async function loadLevels({
       // In the order of the list, not of the replies: the menu lists them by name.
       Levels.configureUnlisted(Levels.unlistedFiles.filter((file) => unlistedMaps.has(file)));
       const extraFiles = Levels.extraFiles;
-      progress?.configure(catalog.standard, extraFiles);
+      progress?.configure(catalog.standard, extraFiles, Levels.darkPairs());
       const params = new URLSearchParams(location.search);
       // The level asked for by its key; none (the menu) means the campaign's first.
       const first = Levels.keyOf(catalog.standard[0]);
@@ -162,7 +166,7 @@ export async function loadLevels({
       // A guest in a network room follows the host, whatever its own progress.
       const guest = params.has('room') && params.get('host') !== '1';
       if (
-        kind === 'campaign' &&
+        (kind === 'campaign' || kind === 'dark') &&
         !guest &&
         params.has('level') &&
         progress &&
@@ -187,6 +191,14 @@ export async function loadLevels({
         ...extraFiles.map(async (file) => {
           if (!/^[a-z0-9-]+\.json$/i.test(file)) throw Error('Invalid level file');
           const map = unlistedMaps.get(file) ?? Levels.read(await readJSON('levels/' + file));
+          const errors = Levels.issues(map);
+          if (errors.length) problems[Levels.keyOf(file)] = errors;
+          maps[Levels.keyOf(file)] = map;
+        }),
+        // Dark World twins, like the extras: listed and playable when marked with problems.
+        ...Levels.darkFiles.map(async (file) => {
+          if (!/^[a-z0-9-]+\.json$/i.test(file)) throw Error('Invalid level file');
+          const map = Levels.read(await readJSON('levels/' + file));
           const errors = Levels.issues(map);
           if (errors.length) problems[Levels.keyOf(file)] = errors;
           maps[Levels.keyOf(file)] = map;

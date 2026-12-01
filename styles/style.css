@@ -2873,3 +2873,90 @@ body:has(#win:not([hidden])) #run-skulls {
 .lobby-next kbd {
   padding: 1px 5px;
 }
+
+/* Dark World: torch and crescent marks in the level list, the twin's own row, and the win
+ * screen's word that every torch went out. */
+.level-marks {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 2.6em;
+  margin-right: 16px;
+  font-size: 0.72em;
+}
+.level-marks[hidden] {
+  display: none;
+}
+.level-mark.pending {
+  color: #6f7172;
+  opacity: 0.7;
+}
+.level-mark.stat-torch.achieved {
+  color: #e9a83a;
+  filter: drop-shadow(0 0 4px #e9a83a66);
+}
+.level-mark.stat-moon.achieved {
+  color: #b98bff;
+  filter: drop-shadow(0 0 5px #a46cff88);
+}
+.level-list button.level-dark:not(.locked) {
+  color: #cdb2ff;
+  background: linear-gradient(90deg, #5a2fa033, transparent 70%);
+}
+.level-list button.level-dark:not(.locked):hover,
+.level-list button.level-dark.selected {
+  color: #eadcff;
+  background: linear-gradient(90deg, #6b39bd66, #2a1a4022 75%);
+  box-shadow: inset 3px 0 #a46cff;
+}
+#win-dark {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 28px;
+  margin: 18px 0 0;
+}
+#win-dark[hidden] {
+  display: none;
+}
+#win #win-dark .win-dark-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: clamp(18px, 2vw, 24px);
+  color: #e9c98f;
+}
+#win #win-dark .win-dark-moon {
+  color: #cdb2ff;
+  text-shadow: 0 0 18px #a46cff66;
+}
+#win-dark .stat-torch {
+  color: #e9a83a;
+}
+#win-dark .stat-moon {
+  color: #b98bff;
+}
+#win .menu-items:has(#win-dark-go:not([hidden])) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 760px;
+}
+#win .menu-items #win-dark-go {
+  border-color: #a46cff66;
+  background: #1c1529d9;
+  color: #cdb2ff;
+}
+#win .menu-items #win-dark-go[hidden] {
+  display: none;
+}
+#win .menu-items #win-dark-go.selected {
+  border-color: #b98bff;
+  background: linear-gradient(135deg, #5b33a3cc, #2a1d42ee);
+  color: #f1e8ff;
+  box-shadow:
+    0 0 22px #a46cff30,
+    inset 0 1px #d9c2ff33;
+}

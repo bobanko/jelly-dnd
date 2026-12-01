@@ -21,7 +21,13 @@ const extraFiles = Array.isArray(catalog.extra)
 // their key, the file name without ".json".
 configureMaps(
   Object.fromEntries(
-    [...catalog.standard, ...extraFiles, catalog.lobby, catalog.lobby4]
+    [
+      ...catalog.standard,
+      ...extraFiles,
+      ...Object.values(catalog.dark ?? {}),
+      catalog.lobby,
+      catalog.lobby4,
+    ]
       .filter(Boolean)
       .map((file) => [file.replace(/\.json$/i, ''), readLevelFile(file)]),
   ),

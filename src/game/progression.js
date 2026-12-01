@@ -11,6 +11,8 @@ const LEGACY_FILES = [
 function create(storage) {
   let order = [],
     extraOrder = [],
+    // Dark World: [level file, its darker twin's file] pairs (see levels/catalog.js).
+    darkPairs = [],
     configured = false,
     saved = false,
     legacy = 1;
@@ -18,7 +20,9 @@ function create(storage) {
     unlocked = new Set(),
     bestTimes = {},
     // Most skulls kept intact in one run (0-3): fewer deaths keep more of them.
-    bestSkulls = {};
+    bestSkulls = {},
+    // Levels finished in a run that put out every torch: each opens its Dark World twin.
+    doused = new Set();
   try {
     const data = JSON.parse(storage?.getItem(KEY) || 'null');
     if (data?.version === 2 && Array.isArray(data.completed) && Array.isArray(data.unlocked)) {
@@ -30,6 +34,8 @@ function create(storage) {
       if (data.bestSkulls && typeof data.bestSkulls === 'object')
         for (const [file, skulls] of Object.entries(data.bestSkulls))
           if (Number.isInteger(skulls) && skulls >= 0 && skulls <= 3) bestSkulls[file] = skulls;
+      if (Array.isArray(data.doused))
+        for (const file of data.doused) if (typeof file === 'string') doused.add(file);
       saved = true;
     }
   } catch {}
@@ -48,14 +54,16 @@ function create(storage) {
           unlocked: [...unlocked],
           bestTimes,
           bestSkulls,
+          doused: [...doused],
         }),
       );
     } catch {}
   }
   return {
-    configure(files, extraFiles = []) {
+    configure(files, extraFiles = [], darkLevels = []) {
       order = [...files];
       extraOrder = [...extraFiles];
+      darkPairs = darkLevels.map(([light, dark]) => [light, dark]);
       if (!configured && !saved && legacy > 1) {
         for (const file of LEGACY_FILES.slice(0, legacy)) unlocked.add(file);
         for (const file of LEGACY_FILES.slice(0, legacy - 1)) completed.add(file);
@@ -75,12 +83,39 @@ function create(storage) {
     },
     resolveFile(key) {
       const file = key + '.json';
-      return order.includes(file) || extraOrder.includes(file) ? file : null;
+      return order.includes(file) ||
+        extraOrder.includes(file) ||
+        darkPairs.some(([, dark]) => dark === file)
+        ? file
+        : null;
     },
-    // Extra levels are always open; a campaign level once the one before it is done.
+    // Extra levels are always open; a campaign level once the one before it is done; a Dark
+    // World twin once its level has been finished with every torch put out.
     canPlay(key) {
       const file = this.resolveFile(key);
-      return !!file && (extraOrder.includes(file) || unlocked.has(file));
+      if (!file) return false;
+      const pair = darkPairs.find(([, dark]) => dark === file);
+      if (pair) return doused.has(pair[0]);
+      return extraOrder.includes(file) || unlocked.has(file);
+    },
+    completed(key) {
+      const file = this.resolveFile(key);
+      return !!file && completed.has(file);
+    },
+    // Finished with every torch put out in the same run.
+    doused(key) {
+      const file = this.resolveFile(key);
+      return !!file && doused.has(file);
+    },
+    // Whether the players have ever put out all of a level's torches: until then the menu
+    // keeps quiet about torches and the Dark World.
+    get discovered() {
+      return doused.size > 0;
+    },
+    // Opens every Dark World twin, as if each level had been finished in the dark (dev menu).
+    douseAll() {
+      for (const [light] of darkPairs) doused.add(light);
+      persist();
     },
     bestTime(key) {
       const file = this.resolveFile(key);
@@ -90,9 +125,18 @@ function create(storage) {
       const file = this.resolveFile(key);
       return file ? (bestSkulls[file] ?? null) : null;
     },
-    complete(key, seconds, skulls) {
-      if (!this.canPlay(key)) return;
+    // `dark`: every torch of the level was out when it was finished. Returns what the run
+    // achieved for the first time: { doused, darkOpened } (the key of a newly opened twin).
+    complete(key, seconds, skulls, { dark = false } = {}) {
+      const result = { doused: false, darkOpened: null };
+      if (!this.canPlay(key)) return result;
       const file = this.resolveFile(key);
+      if (dark && !doused.has(file)) {
+        doused.add(file);
+        result.doused = true;
+        const pair = darkPairs.find(([light]) => light === file);
+        if (pair) result.darkOpened = pair[1].replace(/\.json$/i, '');
+      }
       if (Number.isFinite(seconds) && seconds > 0) {
         bestTimes[file] = Math.min(bestTimes[file] ?? Infinity, seconds);
       }
@@ -103,6 +147,7 @@ function create(storage) {
       const standardIndex = order.indexOf(file);
       if (standardIndex >= 0 && order[standardIndex + 1]) unlocked.add(order[standardIndex + 1]);
       persist();
+      return result;
     },
   };
 }

@@ -98,7 +98,7 @@ try {
   const guest = /(?:^|[?&])room=/.test(search) && !/(?:^|[?&])host=1(?:&|$)/.test(search);
   if (
     requested &&
-    JellyLevels.levelKind(requested) === 'campaign' &&
+    ['campaign', 'dark'].includes(JellyLevels.levelKind(requested)) &&
     JellyProgress &&
     !guest &&
     !JellyProgress.canPlay(requested)
@@ -418,6 +418,10 @@ function relightTorches() {
     torchGongCountdown = null;
     gameAudio.play('torchLight');
   }
+}
+// Whether this run has put out every torch of the level (one at least).
+function torchesOut() {
+  return torchStates.length > 0 && torchStates.every((state) => state.out);
 }
 function reset(replayAssembly = false) {
   torchStates = [];
@@ -836,8 +840,9 @@ function stepWorld(input) {
     tone(640);
     const key = levelKey(),
       kind = JellyLevels.levelKind(key);
-    if ((kind === 'campaign' || kind === 'extra') && JellyProgress) {
-      JellyProgress.complete(key, runSeconds, skullsLeft());
+    if ((kind === 'campaign' || kind === 'extra' || kind === 'dark') && JellyProgress) {
+      // Every torch out at the finish (a death relights them): the level's Dark World opens.
+      JellyProgress.complete(key, runSeconds, skullsLeft(), { dark: torchesOut() });
       updateLevelLocks();
     }
     if (inLobby()) startFromLobby();
@@ -2545,7 +2550,7 @@ function updateMenuCurrentLevel() {
 function openEditor() {
   const key = menuOnly ? '' : levelKey(),
     kind = JellyLevels.levelKind(key),
-    file = kind === 'campaign' || kind === 'extra' ? JellyLevels.levelFile(key) : null;
+    file = ['campaign', 'extra', 'dark'].includes(kind) ? JellyLevels.levelFile(key) : null;
   try {
     if (file) globalThis.sessionStorage?.setItem(JellyLevels.EDITOR_LEVEL_KEY, file);
     else globalThis.sessionStorage?.removeItem(JellyLevels.EDITOR_LEVEL_KEY);
@@ -2566,6 +2571,10 @@ function statIcon(kind, slot) {
   }
   if (kind === 'jelly') icon.style.color = colors[slot];
   const drawings = {
+    // A torch flame: amber once a run has put out every torch of the level.
+    torch:
+      '<path d="M12 2.5c.6 3.2 5 5 5 10.2a5 5 0 0 1-10 0c0-2.5 1.3-4 2.6-5 .2 2 1.1 3 2.3 3.3-.7-2.6-.6-5.4.1-8.5Z"/>',
+    moon: '<path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a6.4 6.4 0 0 0 10.1 10.1Z"/>',
     timer:
       '<path d="M9 2h6M12 2v3m6 1 2-2"/><circle cx="12" cy="14" r="8"/><path d="M12 9v5l3 2"/>',
     jelly:
@@ -2658,44 +2667,106 @@ function refreshWin() {
   document.querySelector('#win-next').textContent = tr(
     next ? 'nextLevel' : key === 'editor' ? 'editor' : 'levels',
   );
+  // Every torch out: say so, and open the way into the level's Dark World if it has one.
+  const out = torchesOut(),
+    dark = out && key !== 'editor' ? JellyLevels.darkOf(key) : null,
+    banner = document.querySelector('#win-dark');
+  banner.hidden = !out;
+  banner.replaceChildren();
+  if (out) {
+    const line = (kind, text) => {
+      const row = document.createElement('p');
+      row.className = 'win-dark-line win-dark-' + kind;
+      row.append(statIcon(kind), document.createTextNode(tr(text)));
+      banner.append(row);
+    };
+    line('torch', 'torchesOut');
+    if (dark && JellyProgress?.canPlay(dark)) line('moon', 'darkOpened');
+  }
+  document.querySelector('#win-dark-go').hidden = !(dark && JellyProgress?.canPlay(dark));
 }
+const winButtons = () => [...document.querySelectorAll('#win .menu-items button:not([hidden])')];
 function selectWinItem(index, focus = true) {
-  const buttons = [...document.querySelectorAll('#win .menu-items button')];
+  const buttons = winButtons();
   const previous = winSelected;
-  winSelected = (index + 2) % 2;
+  winSelected = (index + buttons.length) % buttons.length;
   if (winShown && winSelected !== previous) gameAudio.playUI('uiMove');
   buttons.forEach((button, i) => button.classList.toggle('selected', i === winSelected));
   if (focus) buttons[winSelected].focus({ preventScroll: true });
 }
 function handleWinKey(e) {
   const k = e.code;
-  if (
-    [
-      'ArrowDown',
-      'ArrowRight',
-      'KeyS',
-      'KeyD',
-      'ArrowUp',
-      'ArrowLeft',
-      'KeyW',
-      'KeyA',
-      'Tab',
-    ].includes(k)
-  ) {
+  if (['ArrowDown', 'ArrowRight', 'KeyS', 'KeyD', 'Tab'].includes(k)) {
     e.preventDefault();
-    selectWinItem(winSelected + 1);
+    selectWinItem(winSelected + (e.shiftKey && k === 'Tab' ? -1 : 1));
+  } else if (['ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA'].includes(k)) {
+    e.preventDefault();
+    selectWinItem(winSelected - 1);
   } else if (k === 'Enter' || k === 'KeyE') {
     e.preventDefault();
-    if (!e.repeat) document.querySelectorAll('#win .menu-items button')[winSelected].click();
+    if (!e.repeat) winButtons()[winSelected]?.click();
   } else if (k === 'Escape' || k === 'KeyQ') {
     e.preventDefault();
     if (!e.repeat) setMenu(true);
   }
 }
+// Torches per level, for the menu's marks (counted once: reading a level copies it).
+const levelTorchCounts = new Map();
+function levelTorches(key) {
+  if (!levelTorchCounts.has(key)) {
+    let count = 0;
+    try {
+      count = JellyLevels.level(key).torches?.length ?? 0;
+    } catch {}
+    levelTorchCounts.set(key, count);
+  }
+  return levelTorchCounts.get(key);
+}
+// Once the players have put out every torch of some level, each level shows whether its
+// torches are out and, where it has a Dark World twin, whether that is done. A twin's own row
+// stays hidden until it opens.
+function updateDarkMarks(button, levelId, stats) {
+  const twin = JellyLevels.darkOf(levelId),
+    show = !!JellyProgress?.discovered && !JellyLevels.lightOf(levelId);
+  let marks = stats.querySelector('.level-marks');
+  if (!marks) {
+    marks = document.createElement('span');
+    marks.className = 'level-marks';
+    stats.prepend(marks);
+  }
+  marks.hidden = !show;
+  if (!show) return;
+  const mark = (kind, on, label) => {
+    const icon = statIcon(kind);
+    icon.classList.add('level-mark', on ? 'achieved' : 'pending');
+    icon.removeAttribute('aria-hidden');
+    icon.setAttribute('role', 'img');
+    icon.setAttribute('aria-label', tr(label));
+    icon.title = tr(label);
+    return icon;
+  };
+  const doused = JellyProgress.doused(levelId);
+  marks.replaceChildren(
+    ...(levelTorches(levelId)
+      ? [mark('torch', doused, doused ? 'torchesDoused' : 'torchesBurning')]
+      : []),
+    ...(twin
+      ? [
+          mark(
+            'moon',
+            JellyProgress.completed(twin),
+            JellyProgress.completed(twin) ? 'darkComplete' : 'darkIncomplete',
+          ),
+        ]
+      : []),
+  );
+}
 function updateLevelLocks() {
   document.querySelectorAll('[data-level]').forEach((button) => {
     const levelId = button.dataset.level;
     const locked = JellyProgress && !JellyProgress.canPlay(levelId);
+    // A Dark World twin is not even listed before it opens.
+    if (JellyLevels.lightOf(levelId)) button.hidden = !!locked;
     let stats = button.querySelector('.level-stats');
     if (!stats) {
       stats = document.createElement('span');
@@ -2733,6 +2804,7 @@ function updateLevelLocks() {
       stats.append(icon);
     }
     icon.hidden = !locked;
+    updateDarkMarks(button, levelId, stats);
   });
 }
 function menuButtons() {
@@ -2949,9 +3021,14 @@ if (JellyI18n) {
       showMenuScreen('levels');
     }
   };
-  document.querySelectorAll('#win .menu-items button').forEach((button, index) => {
-    button.addEventListener('pointerenter', () => selectWinItem(index, false));
-    button.addEventListener('focus', () => selectWinItem(index, false));
+  document.querySelector('#win-dark-go').onclick = () => {
+    const dark = JellyLevels.darkOf(levelKey());
+    if (dark) navigate('?level=' + dark + '&play=1', levelTitle(dark));
+  };
+  document.querySelectorAll('#win .menu-items button').forEach((button) => {
+    const index = () => winButtons().indexOf(button);
+    button.addEventListener('pointerenter', () => selectWinItem(index(), false));
+    button.addEventListener('focus', () => selectWinItem(index(), false));
   });
   document.querySelector('#play').onclick = () => {
     hostingRoom = null;
@@ -3048,6 +3125,10 @@ if (JellyI18n) {
     };
     document.addEventListener('pointerdown', (event) => {
       if (isDevMenuOpen() && !devMenu.contains(event.target)) setDevMenu(false);
+    });
+    document.querySelector('#dev-open-dark')?.addEventListener('click', () => {
+      JellyProgress?.douseAll();
+      updateLevelLocks();
     });
     document.querySelectorAll('#dev-menu-panel .dev-menu-link').forEach((link) => {
       link.addEventListener('click', () => {

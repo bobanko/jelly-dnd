@@ -171,6 +171,7 @@ function configureUnlisted(files) {
   const listed = new Set([
     ...campaign.standard,
     ...catalogExtraFiles(),
+    ...darkFiles(),
     campaign.lobby,
     campaign.lobby4,
   ]);
@@ -191,6 +192,18 @@ function catalogExtraFiles() {
           : [],
   );
 }
+// Dark World: the catalog's `dark` pairs a level's file with its darker twin's. The twin opens
+// once the level is finished in a run that has put out every torch (see progression.js).
+function darkPairs() {
+  const pairs = campaign.dark;
+  if (!pairs || typeof pairs !== 'object' || Array.isArray(pairs)) return [];
+  return Object.entries(pairs).filter(
+    ([light, dark]) => typeof light === 'string' && typeof dark === 'string',
+  );
+}
+function darkFiles() {
+  return darkPairs().map(([, dark]) => dark);
+}
 const mapsByFile = new Map();
 // A level is known by its key: its file name without ".json" (01-first-steps, lobby-4…).
 // Addresses (?level=…), progress, network orders and the editor all go by it. The numbers the
@@ -202,10 +215,24 @@ function campaignKeys() {
 function extraKeys() {
   return getExtraFiles().map(keyOf);
 }
-// 'campaign', 'extra', 'lobby', or '' for a key the game does not know.
+function darkKeys() {
+  return darkFiles().map(keyOf);
+}
+// The Dark World twin of the level `key`, or null when it has none.
+function darkOf(key) {
+  const pair = darkPairs().find(([light]) => keyOf(light) === key);
+  return pair ? keyOf(pair[1]) : null;
+}
+// The level a Dark World twin `key` belongs to, or null when `key` is no twin.
+function lightOf(key) {
+  const pair = darkPairs().find(([, dark]) => keyOf(dark) === key);
+  return pair ? keyOf(pair[0]) : null;
+}
+// 'campaign', 'extra', 'dark', 'lobby', or '' for a key the game does not know.
 function levelKind(key) {
   if (campaignKeys().includes(key)) return 'campaign';
   if (extraKeys().includes(key)) return 'extra';
+  if (darkKeys().includes(key)) return 'dark';
   return lobbyFile(key) ? 'lobby' : '';
 }
 function levelFile(key) {
@@ -221,6 +248,9 @@ function level(key) {
 }
 // What the menu shows before a level's name: "01" in the campaign, "E27" among the extras.
 function levelNumber(key) {
+  // A Dark World twin shares its level's number, marked with a crescent: "04☾".
+  const light = lightOf(key);
+  if (light) return levelNumber(light) + '☾';
   const campaignAt = campaignKeys().indexOf(key);
   if (campaignAt >= 0) return String(campaignAt + 1).padStart(2, '0');
   const extraAt = extraKeys().indexOf(key);
@@ -228,6 +258,9 @@ function levelNumber(key) {
 }
 // The level after `key` in its own list (the campaign or the extras), or null at its end.
 function nextLevel(key) {
+  // After a Dark World twin comes whatever follows its level.
+  const light = lightOf(key);
+  if (light) return nextLevel(light);
   for (const list of [campaignKeys(), extraKeys()]) {
     const at = list.indexOf(key);
     if (at >= 0) return list[at + 1] ?? null;
@@ -954,6 +987,15 @@ const api = {
   get unlistedFiles() {
     return [...unlisted];
   },
+  get darkFiles() {
+    return darkFiles();
+  },
+  get darkKeys() {
+    return darkKeys();
+  },
+  darkPairs,
+  darkOf,
+  lightOf,
   standardLevel,
   extraLevel,
   lobbyLevel,
@@ -1011,4 +1053,7 @@ export {
   fourPlayerLevels,
   displayName,
   configureMaps,
+  darkPairs,
+  darkOf,
+  lightOf,
 };

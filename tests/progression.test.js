@@ -129,3 +129,51 @@ test('extra levels are always playable and record best time and skulls', () => {
   assert.equal(reloaded.bestTime('gem-1'), 40.0);
   assert.equal(reloaded.bestSkulls('gem-1'), 3);
 });
+test('a run that finishes with every torch out opens the Dark World twin, once and for good', () => {
+  const storage = store(),
+    pairs = [['b.json', 'b-dark.json']],
+    open = () => {
+      const p = create(storage);
+      p.configure(order, ['x.json'], pairs);
+      return p;
+    },
+    p = open();
+  assert.equal(p.discovered, false);
+  assert.equal(p.canPlay('b-dark'), false);
+  p.complete('a');
+  assert.deepEqual(p.complete('b', 30, 3), { doused: false, darkOpened: null });
+  assert.equal(p.canPlay('b-dark'), false, 'finishing with torches lit opens nothing');
+  // Torches out on a level still locked count for nothing.
+  assert.deepEqual(p.complete('d', 10, 3, { dark: true }), { doused: false, darkOpened: null });
+  assert.deepEqual(p.complete('b', 40, 1, { dark: true }), { doused: true, darkOpened: 'b-dark' });
+  assert.equal(p.bestTime('b'), 30);
+  assert.deepEqual(p.complete('b', 20, 3, { dark: true }), { doused: false, darkOpened: null });
+  // Levels without a twin remember their torches too, and so does an extra level.
+  assert.deepEqual(p.complete('x', 9, 2, { dark: true }), { doused: true, darkOpened: null });
+  const again = open();
+  assert.equal(again.discovered, true);
+  assert.equal(again.doused('b'), true);
+  assert.equal(again.doused('a'), false);
+  assert.equal(again.canPlay('b-dark'), true);
+  assert.equal(again.completed('b-dark'), false);
+  again.complete('b-dark', 50, 2);
+  assert.equal(again.completed('b-dark'), true);
+  assert.equal(again.bestTime('b-dark'), 50);
+  // The twin's own torches open nothing further.
+  assert.equal(again.furthest, 'c');
+});
+test('the developer shortcut opens every Dark World twin', () => {
+  const p = create(store());
+  p.configure(
+    order,
+    [],
+    [
+      ['a.json', 'a-dark.json'],
+      ['e.json', 'e-dark.json'],
+    ],
+  );
+  p.douseAll();
+  assert.equal(p.canPlay('a-dark'), true);
+  assert.equal(p.canPlay('e-dark'), true);
+  assert.equal(p.canPlay('e'), false, 'the levels themselves stay as they were');
+});

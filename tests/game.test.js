@@ -21,6 +21,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { readLevelFile } from './setup.js';
+import * as levelCatalog from '../levels/catalog.js';
+import { create as createProgress } from '../src/game/progression.js';
 async function game(options = {}) {
   const noop = () => {},
     ctx = new Proxy(
@@ -69,7 +71,8 @@ async function game(options = {}) {
     document: {
       addEventListener: () => {},
       querySelector: (s) => (elements[s] ??= element()),
-      querySelectorAll: () => [element(), element()],
+      // The level list is built by the loader, which this sandbox skips.
+      querySelectorAll: (selector) => (selector === '[data-level]' ? [] : [element(), element()]),
     },
     addEventListener: (k, f) => (listeners[k] = f),
     requestAnimationFrame: noop,
@@ -105,7 +108,7 @@ async function game(options = {}) {
     },
     './game/touch-sticks.js': TouchSticksModule,
     './i18n/i18n.js': { i18n: null },
-    './runtime-context.js': { menuOnly: !!options.menuOnly, progress: null },
+    './runtime-context.js': { menuOnly: !!options.menuOnly, progress: options.progress ?? null },
     './net/index.js': Net,
     './net/lockstep.js': Lockstep,
     './net/state-hash.js': StateHash,
@@ -590,6 +593,128 @@ test('continuous route activates both plates and finishes the puzzle', async () 
   assert.equal(g.run('won'), true);
   g.key('z');
   assert.equal(g.run('won'), false);
+});
+
+// Drives two jellies along a route with held keys, as players would: green (WASD) is
+// players[0], red (arrows) players[1]. Torches answer to the frame loop, so it runs them too.
+function router(g) {
+  const keys = [
+    { x: ['a', 'd'], z: ['w', 's'] },
+    { x: ['arrowleft', 'arrowright'], z: ['arrowup', 'arrowdown'] },
+  ];
+  const step = () => g.run('simulate(1/120); updateTorches(1/120)');
+  return {
+    travel(i, axis, target) {
+      for (let n = 0; ; n++) {
+        const position = g.run(`players[${i}].${axis}`),
+          error = target - position;
+        if (Math.abs(error) < 0.06 && Math.abs(g.run(`players[${i}].v${axis}`)) < 0.08) return;
+        assert.ok(n < 3000, `jelly ${i} could not reach ${axis}=${target} (at ${position})`);
+        assert.equal(g.run(`players[${i}].state`), 'alive', `jelly ${i} on its way to ${target}`);
+        const key = keys[i][axis][error > 0 ? 1 : 0];
+        if (Math.abs(error) > 0.04) g.key(key);
+        step();
+        g.up(key);
+      }
+    },
+    wait(condition) {
+      for (let n = 0; n < 2000 && !g.run(condition); n++) step();
+      assert.ok(g.run(condition), condition);
+    },
+    // Whether each torch is out, as "[true,false,…]".
+    out: () => g.run('JSON.stringify(torchStates.map((torch) => torch.out))'),
+    finish() {
+      g.run('for (let n = 0; n < 40 && !won; n++) simulate(.05)');
+      assert.equal(g.run('won'), true);
+    },
+  };
+}
+function darkProgress() {
+  const values = new Map(),
+    progress = createProgress({
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+    });
+  progress.configure(levelCatalog.standard, Levels.extraFiles, Levels.darkPairs());
+  return progress;
+}
+const spikesSink = (i) => `world.spikeState(world.spikes[${i}]).stage === 'retracting'`;
+
+test('finishing Candle Crypt with all three torches out opens its Dark World twin', async () => {
+  const progress = darkProgress();
+  assert.equal(progress.canPlay('claude-candle-crypt-dark'), false);
+  const g = await game({ search: '?level=claude-candle-crypt&play=1', progress }),
+    { travel, wait, out, finish } = router(g);
+  // Green brushes the wall torch on its way round the crate, then pushes it on to the plate.
+  travel(0, 'z', 1);
+  travel(0, 'x', 1);
+  assert.equal(out(), '[true,false,false]');
+  travel(0, 'x', 2);
+  travel(0, 'z', 3.3);
+  assert.equal(g.run('world.held.has(0)'), true, 'the crate holds the bridge plate');
+  travel(0, 'z', 2);
+  // Red slips past the timed spikes to the alcove torch and back.
+  travel(1, 'z', 5);
+  travel(1, 'x', 2);
+  wait(spikesSink(0));
+  travel(1, 'z', 7);
+  wait(spikesSink(0));
+  travel(1, 'z', 5);
+  assert.equal(out(), '[true,false,true]');
+  // Over the bridge; green takes the narrow ledge to the last torch.
+  travel(1, 'x', 3);
+  travel(1, 'z', 3);
+  travel(1, 'x', 7);
+  travel(1, 'z', 4);
+  travel(0, 'x', 3);
+  travel(0, 'z', 3);
+  travel(0, 'x', 8);
+  travel(0, 'z', 7);
+  assert.equal(out(), '[true,true,true]');
+  travel(0, 'z', 2);
+  travel(0, 'x', 7);
+  finish();
+  assert.equal(progress.doused('claude-candle-crypt'), true);
+  assert.equal(progress.canPlay('claude-candle-crypt-dark'), true);
+});
+
+test('Candle Crypt in the Dark is won by the watcher gaze and the far plate', async () => {
+  const progress = darkProgress();
+  progress.douseAll();
+  const g = await game({ search: '?level=claude-candle-crypt-dark&play=1', progress }),
+    { travel, wait, out, finish } = router(g);
+  assert.equal(g.run('levelKey()'), 'claude-candle-crypt-dark');
+  assert.equal(g.run('definition.theme'), 'dark');
+  // Red stands in the watcher's gaze: the bridge rises while it is seen.
+  travel(1, 'z', 5);
+  travel(0, 'z', 1);
+  travel(0, 'x', 1);
+  travel(0, 'x', 3);
+  travel(0, 'z', 3);
+  travel(0, 'x', 6);
+  travel(0, 'z', 1);
+  // Green holds the far plate; red is free to fetch the alcove torch past two spike rows.
+  travel(1, 'x', 2);
+  wait(spikesSink(0));
+  travel(1, 'z', 8);
+  wait(spikesSink(0));
+  travel(1, 'z', 5);
+  travel(1, 'x', 3);
+  travel(1, 'z', 3);
+  travel(1, 'x', 7);
+  travel(1, 'z', 4);
+  // Green leaves the plate for the ledge, timing the spikes there both ways.
+  travel(0, 'x', 8);
+  travel(0, 'z', 5);
+  wait(spikesSink(2));
+  travel(0, 'z', 7);
+  wait(spikesSink(2));
+  travel(0, 'z', 5);
+  assert.equal(out(), '[true,true,true]');
+  travel(0, 'z', 2);
+  travel(0, 'x', 7);
+  finish();
+  assert.equal(progress.completed('claude-candle-crypt-dark'), true);
 });
 
 test('victory requires one continuous second for solo, duo, three and four active colours', async () => {

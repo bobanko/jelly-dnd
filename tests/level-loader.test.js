@@ -111,17 +111,31 @@ test('module loader publishes validated campaign maps before launching the menu'
   const result = await boot();
   assert.deepEqual(result.entries, ['game.js']);
   assert.equal(result.menuOnly, true);
-  // The campaign, the extra maps and the network lobbies (not listed among the levels).
+  // The campaign, the extra maps, their Dark World twins and the network lobbies (not listed
+  // among the levels).
+  const darkCount = Object.keys(catalog.dark ?? {}).length;
   assert.equal(
     Object.keys(result.maps).length,
-    catalog.standard.length + extraCount + (catalog.lobby ? 1 : 0) + (catalog.lobby4 ? 1 : 0),
+    catalog.standard.length +
+      extraCount +
+      darkCount +
+      (catalog.lobby ? 1 : 0) +
+      (catalog.lobby4 ? 1 : 0),
   );
   assert.equal(result.maps[first].name, Levels.level(first).name);
   assert.equal(
     result.elements['#menu-levels .level-list'].children.length,
-    // A header for the campaign and one per group of extra levels.
-    catalog.standard.length + extraCount + 1 + extraGroups.length,
+    // A header for the campaign and one per group of extra levels; each Dark World twin
+    // follows its level (hidden until it opens).
+    catalog.standard.length + extraCount + darkCount + 1 + extraGroups.length,
   );
+  for (const [light, dark] of Object.entries(catalog.dark ?? {})) {
+    const keys = result.elements['#menu-levels .level-list'].children.map(
+      ($el) => $el.dataset?.level,
+    );
+    assert.equal(keys.indexOf(keyOf(dark)), keys.indexOf(keyOf(light)) + 1);
+    assert.equal(result.progress.canPlay(keyOf(dark)), false);
+  }
   assert.equal(result.progress.canPlay(first), true);
   assert.equal(result.progress.canPlay(second), false);
   assert.equal(result.progress.canPlay(firstExtra), true);

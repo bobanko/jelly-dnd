@@ -32,6 +32,13 @@ export default {
   demoComplete: 'Демоверсия пройдена',
   nextLevel: 'Следующий уровень',
   replay: 'Переиграть',
+  torchesOut: 'Все факелы погашены',
+  darkOpened: 'Открыт тёмный уровень',
+  intoTheDark: 'Во тьму',
+  torchesDoused: 'Факелы погашены',
+  torchesBurning: 'Факелы ещё горят',
+  darkComplete: 'Тёмный уровень пройден',
+  darkIncomplete: 'Тёмный уровень не пройден',
   online: 'Сетевая игра',
   netIntro:
     'Играйте вместе с разных компьютеров. За одной клавиатурой может быть несколько игроков.',

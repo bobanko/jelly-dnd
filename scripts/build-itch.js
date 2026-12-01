@@ -60,7 +60,9 @@ if (
 const extraFiles = catalog.extra.flatMap((entry) =>
   typeof entry === 'string' ? [entry] : (entry.levels ?? (entry.file ? [entry.file] : [])),
 );
-for (const file of [...catalog.standard, ...extraFiles]) {
+// Dark World twins (catalog.dark: level file -> its twin's file) ship like the extras.
+const darkFiles = Object.values(catalog.dark ?? {});
+for (const file of [...catalog.standard, ...extraFiles, ...darkFiles]) {
   if (!/^[a-z0-9-]+\.json$/i.test(file)) throw Error('Invalid level filename: ' + file);
   add('levels/' + file);
   const map = Levels.read(JSON.parse(files.get('levels/' + file)));

@@ -85,10 +85,12 @@
           <div id="win-skulls" role="img"></div>
           <p id="win-time"></p>
           <div id="win-deaths"></div>
+          <div id="win-dark" hidden></div>
           <p id="win-wait" data-t="netWaitingHost" hidden></p>
           <nav class="menu-items">
             <button id="again" data-t="replay"></button
-            ><button id="win-next" data-t="nextLevel"></button>
+            ><button id="win-next" data-t="nextLevel"></button
+            ><button id="win-dark-go" data-t="intoTheDark" hidden></button>
           </nav>
           <div class="win-hints controls-footer screen-controls">
             <span
@@ -587,6 +589,10 @@
               <a class="dev-menu-link" href="jelly-skins.html" role="menuitem"
                 ><span>Скины желе</span><span class="dev-menu-arrow" aria-hidden="true">→</span></a
               >
+              <button type="button" class="dev-menu-link" id="dev-open-dark" role="menuitem">
+                <span>Открыть тёмные уровни</span
+                ><span class="dev-menu-arrow" aria-hidden="true">☾</span>
+              </button>
             </div>
             <button
               type="button"
