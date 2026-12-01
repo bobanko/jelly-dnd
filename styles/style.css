@@ -3032,3 +3032,28 @@ body:has(#win:not([hidden])) #run-skulls {
 .level-skulls .run-skull.dark.cracked {
   filter: grayscale(1) brightness(1.35) drop-shadow(0 1px 0 #0008);
 }
+/* The level list's stats stand in fixed columns, so every row's stopwatch, time and skulls line
+ * up: the marks, then the best time (icon first, tabular figures), then three skulls, whose
+ * place is kept even before there is a record; a locked level's padlock stands in it. */
+.level-list .level-stats {
+  position: relative;
+}
+.level-list button .level-best {
+  justify-content: flex-start;
+  width: 6.2em;
+  margin-left: 0;
+  padding-left: 0;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.level-list .level-skulls {
+  min-width: calc(3 * 0.88em + 2 * 0.18em);
+}
+.level-list .level-lock {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: calc(3 * 0.88em + 2 * 0.18em);
+  justify-content: center;
+  margin: 0 !important;
+  transform: translateY(-50%);
+}

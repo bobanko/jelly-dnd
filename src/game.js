@@ -2834,7 +2834,12 @@ function updateLevelLocks() {
       skulls.className = 'level-skulls';
       stats.append(skulls);
     }
-    skulls.hidden = kept === null;
+    // No record yet: the skulls' place stays empty, so the row's columns still line up.
+    skulls.classList.toggle('empty', kept === null);
+    if (kept === null) {
+      skulls.replaceChildren();
+      skulls.removeAttribute('aria-label');
+    }
     if (kept !== null) skullRow(skulls, kept, !!JellyLevels.lightOf(levelId));
     button.disabled = !!locked;
     button.classList.toggle('locked', !!locked);
