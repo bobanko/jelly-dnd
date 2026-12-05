@@ -600,6 +600,8 @@ export const shared = `
   var color=o.color;var metalWear=0.;
   let uv=o.local.xz;let dx=dpdx(uv);let dy=dpdy(uv);
   let pixel=max(length(dpdx(o.world)),length(dpdy(o.world)));
+  // Plan derivatives, for pieces (the finish gem) that work in world xz inside a branch.
+  let planDx=dpdx(o.world.xz);let planDy=dpdy(o.world.xz);
   let spikeMetal=o.material>26.5&&o.material<28.5;
   if(spikeMetal){
    // Face-local UVs keep pitting and tool marks attached while spikes slide or mount on walls.
@@ -670,16 +672,37 @@ export const shared = `
   }
   if(o.material>4.5&&o.material<5.5){let portal=scene.portals[u32(o.local.x)];let activation=portal.animation.x;let charge=portal.position.w;let delta=o.world.xz-portal.position.xz;let radius=length(delta);let swirl=.5+.5*sin(atan2(delta.y,delta.x)*3.-radius*35.+portal.animation.y);let tint=mix(mix(vec3f(.19,.21,.24),color,.16),color,activation);result=(tint*(.55+swirl*mix(.35,1.8,activation))+vec3f(.06)*exp(-radius*12.))*mix(.7,.55+charge*1.9,activation);}
   if(o.material>7.5&&o.material<8.5){let portal=scene.portals[u32(o.local.x)];result=mix(mix(vec3f(.16,.18,.2),color,.12),color*(.65+portal.position.w*2.8),portal.animation.x);}
-  if(o.material>9.5&&o.material<10.5){let goal=scene.goals[u32(o.local.x)];let charge=goal.position.w;
-   result=mix(color*light,goal.color.rgb*.9,charge*.35);
-   // Inlays (part 2): a dim tint at rest that blazes up as the jelly charges the plate.
-   if(o.local.z>1.5){result=color*mix(.45,3.,charge)*(.94+.06*sin(scene.options.z*2.2+o.local.x*1.7));}
-   else if(o.local.z>.5){
-    let strokePosition=clamp((o.world.z-goal.position.z+.42)/.84,0.,1.);
-    let inscribed=(1.-smoothstep(scene.finish.x-.025,scene.finish.x+.025,strokePosition))*smoothstep(0.,.04,scene.finish.x)*step(0.,scene.goalSlots[u32(o.local.x)/4u][u32(o.local.x)%4u]);
-    // Idle runes keep a soft neon glow, so every finish reads at a glance.
-    result=color*(mix(1.1,2.8,charge)*(.93+.07*sin(scene.options.z*2.2+o.local.x*1.7))+inscribed*3.);
-   }
+  if(o.material>9.5&&o.material<10.5){
+   // Finish gem (goalGem): one flat quad flush with the floor that fakes a cut crystal by
+   // parallax, the stone of its setting seen through the tint and the rune set inside it.
+   let goalIndex=u32(o.local.x);let goal=scene.goals[goalIndex];let charge=goal.position.w;let tint=goal.color.rgb;
+   let glyph=u32(max(o.local.z-3.,0.)+.5);let gp=o.world.xz-goal.position.xz;
+   let ray=-v.xz/max(v.y,.3);let gemHalf=.4;
+   let cell=abs(gp)/gemHalf;let outer=max(cell.x,cell.y);let gaa=max(pixel/gemHalf,.004);
+   // The bottom of the setting, deep enough to slide under the surface as the view moves.
+   let bottom=clamp(gp+ray*.14,vec2f(-gemHalf),vec2f(gemHalf));
+   let bottomUV=(vec2f(1.02)+(bottom/(2.*gemHalf)+.5)*.96)/4.;
+   let stone=textureSampleGrad(stoneAtlas,materialSampler,bottomUV,planDx*(.96/(8.*gemHalf)),planDy*(.96/(8.*gemHalf))).rgb;
+   let stoneLight=clamp(dot(stone,vec3f(.25,.6,.15))*3.6,.3,1.3);
+   // A step cut: a flat table framed by four sloping crown facets, split along the diagonals.
+   let crown=smoothstep(.66-gaa,.66+gaa,outer);
+   let side=select(vec2f(0.,sign(gp.y)),vec2f(sign(gp.x),0.),cell.x>=cell.y);
+   let facet=normalize(mix(vec3f(0,1,0),normalize(vec3f(side.x,2.4,side.y)),crown));
+   let seams=max(1.-smoothstep(0.,gaa*1.5,abs(outer-.66)),(1.-smoothstep(0.,gaa*1.5,abs(cell.x-cell.y)))*crown);
+   let fresnelGem=pow(1.-max(dot(facet,v),0.),4.);
+   var gem=tint*(stoneLight*stoneLight*.26*light*(1.-crown*.3)+mix(.04,.8,charge)*(1.-outer*.5));
+   // The rune hangs a little below the table: a bright core with a soft halo through the crystal.
+   let runeP=gp+ray*.05;let rd=runeDistance(runeP,glyph);let raa=max(pixel,.002);
+   let core=1.-smoothstep(.013-raa,.013+raa,rd);let halo=exp(-rd*38.)*.45;
+   let strokePosition=clamp((runeP.y+.42)/.84,0.,1.);
+   let inscribed=(1.-smoothstep(scene.finish.x-.025,scene.finish.x+.025,strokePosition))*smoothstep(0.,.04,scene.finish.x)*step(0.,scene.goalSlots[goalIndex/4u][goalIndex%4u]);
+   // Idle runes keep a soft neon glow, so every finish reads at a glance.
+   let pulse=.93+.07*sin(scene.options.z*2.2+o.local.x*1.7);
+   gem+=tint*((core+halo)*mix(1.5,3.,charge)*pulse+core*inscribed*3.);
+   gem+=environment(reflect(-v,facet))*(.05+fresnelGem*.4)+vec3f(.9,.88,.8)*pow(max(dot(facet,h),0.),90.)*lit.sun;
+   gem=mix(gem,tint*.6+vec3f(.25),seams*.35);
+   // A dark hairline where the gem meets the stone.
+   result=gem*mix(1.,.25,smoothstep(.975-gaa,.985,outer));
   }
   if(o.material>28.5&&o.material<29.5){
    // Emissive lava: rounded, lumpy plates of cooled crust (near black in the middle, deep red

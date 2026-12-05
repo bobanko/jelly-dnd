@@ -38,11 +38,8 @@ import {
   BUTTON_TRAVEL,
   pressureSurface,
   conveyorTile,
-  goalSocket,
-  goalButton,
-  GOAL_CAP_TOP,
+  goalGem,
 } from './geometry/mechanisms.js';
-import { goalRune } from './geometry/runes.js';
 import {
   runeTile,
   sigilBase,
@@ -794,20 +791,8 @@ export const propsMethods = {
             [0.68, 0.12, 1],
             [1, 0.65, 0.025],
           ][g.slot ?? i],
-          base = mesh.length,
-          // Material 10 pieces: local.x is the goal, local.z the part (1 rune).
-          tag = (from, part) => {
-            for (let n = from; n < mesh.length; n += 12) {
-              mesh[n + 10] = i;
-              mesh[n + 11] = part;
-            }
-          };
-        // A square button without a press: socket, coloured cap and the slot's glowing rune.
-        goalSocket(mesh, [g.x, y, g.z]);
-        goalButton(mesh, [g.x, y, g.z], g.slot ?? i);
-        const trim = mesh.length;
-        goalRune(mesh, [g.x, y + GOAL_CAP_TOP + 0.001, g.z], g.slot ?? i, color);
-        tag(trim, 1);
+          base = mesh.length;
+        goalGem(mesh, [g.x, y, g.z], i, g.slot ?? i, color);
         ride(base, g.x, y, g.z);
       });
       for (const plate of level.plates) {

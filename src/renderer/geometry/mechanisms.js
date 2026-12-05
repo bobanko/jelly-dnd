@@ -208,38 +208,22 @@ export function pressureButton(mesh, center, color, index) {
     (index * 7 + 2) % 16,
   );
 }
-// The finish: a square, static take on the button. A low socket (a rim of the blocks'
-// masonry around a dark floor, raised on the block top instead of cut into it) holds a lacquered square
-// cap in the hero slot's colour; the slot's rune is laid on top (see props.js goals).
-export const GOAL_CAP_TOP = 0.05;
-const GOAL_COLORS = ['green', 'blue', 'red', 'violet', 'amber'],
-  GOAL_STONE = [0.24, 0.205, 0.165];
-export function goalSocket(mesh, center) {
-  const [x, y, z] = center;
-  box(mesh, [x, y + 0.004, z], [0.76, 0.008, 0.76], [0.027, 0.03, 0.029], 0.003, 13, 2);
-  for (const side of [-1, 1]) {
-    box(mesh, [x, y + 0.017, z + side * 0.373], [0.8, 0.034, 0.054], GOAL_STONE, 0.012, 0);
-    box(mesh, [x + side * 0.373, y + 0.017, z], [0.054, 0.034, 0.8], GOAL_STONE, 0.012, 0);
-  }
-}
-export function goalButton(mesh, center, slot) {
-  const from = mesh.length,
-    tile = (slot * 7 + 5) % 16;
-  box(
-    mesh,
-    [center[0], center[1] + GOAL_CAP_TOP / 2, center[2]],
-    [0.64, GOAL_CAP_TOP, 0.64],
-    // A deeper shade than the buttons', so the neon rune stands out on it.
-    (BUTTON_COLORS[GOAL_COLORS[slot]] || BUTTON_COLORS.dark).map((c) => c * 0.42),
-    0.014,
-    14,
-  );
-  // Material 14 samples the stone atlas for its lacquer: map the cap's plan onto one tile.
-  for (let k = from; k < mesh.length; k += 12) {
-    mesh[k + 10] = ((tile % 4) + 0.02 + (0.5 + (mesh[k] - center[0]) / 0.66) * 0.96) / 4;
-    mesh[k + 11] =
-      (Math.floor(tile / 4) + 0.02 + (0.5 + (mesh[k + 2] - center[2]) / 0.66) * 0.96) / 4;
-  }
+// The finish: a square gem inlaid flush with the block top. It is one flat quad of material
+// 10: local.x is the goal, local.z 3 + the slot's rune glyph. solidFS gives it its depth
+// (stone seen through tinted crystal, facets and the rune glowing inside).
+export const GOAL_GEM_HALF = 0.4;
+export function goalGem(mesh, center, index, slot, color) {
+  const [x, y, z] = center,
+    r = GOAL_GEM_HALF;
+  for (const [dx, dz] of [
+    [-1, -1],
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+    [-1, 1],
+    [1, 1],
+  ])
+    mesh.push(x + dx * r, y + 0.003, z + dz * r, 0, 1, 0, ...color, 10, index, 3 + slot);
 }
 export function pressureSurface(mesh, center, profile, color, material, tile = 0, segments = 48) {
   for (let band = 0; band < profile.length - 1; band++) {

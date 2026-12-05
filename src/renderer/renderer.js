@@ -61,6 +61,17 @@ const smoothstep = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 // Collider kinds that are level masonry: cubes, floor tiles (also under belts), walls.
+// A dim glow on a finish once its jelly stands on a neighbouring cell (full on an orthogonal
+// one, fading out towards the diagonal), before goalCharge takes over on the plate itself.
+const GOAL_NEAR_GLOW = 0.3;
+const goalNearGlow = (level, goal, player) => {
+  if (!player || (player.state && player.state !== 'alive') || player.kind === 'crate') return 0;
+  const y = goal.y ?? level.world.heightAt(goal.x, goal.z) ?? 0;
+  if (Math.abs((player.y || 0) - y) >= 0.6) return 0;
+  return (
+    GOAL_NEAR_GLOW * (1 - smoothstep(1.1, 1.55, Math.hypot(player.x - goal.x, player.z - goal.z)))
+  );
+};
 const STONE_COLLIDERS = new Set(['block', 'floor', 'conveyor', 'wall']);
 const SKIN_MATERIALS = ['jelly', 'plastic', 'metal', 'wood', 'stone', 'cmyk'];
 const SKIN_SHAPES = ['cube', 'd20', 'd4', 'lego', 'meeple', 'pawn'];
@@ -1139,7 +1150,7 @@ class Renderer {
     level.goals.slice(0, 5).forEach((g, i) => {
       if (!g) return;
       const player = players.find((p, j) => (p.slot ?? j) === (g.slot ?? i)),
-        target = level.world.goalCharge(g, player);
+        target = Math.max(level.world.goalCharge(g, player), goalNearGlow(level, g, player));
       this.goalGlowStrength[i] =
         (this.goalGlowStrength[i] || 0) + (target - (this.goalGlowStrength[i] || 0)) * fade;
       uniforms.set(
