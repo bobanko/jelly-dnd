@@ -1,7 +1,7 @@
 import { grateFrame } from '../world/grates.js';
 import { grate } from './geometry/grate.js';
 import { rotateBridgeMesh, mossAt, box } from './mesh.js';
-import { woodenBridge } from './geometry/bridge.js';
+import { woodenBridge, bridgeAnchors, bridgeKnuckles, fitBridgeDeck } from './geometry/bridge.js';
 import { phaseTints, BUTTON_HOLE } from './geometry/mechanisms.js';
 import { phaseBlock, phaseGroundGlow, goalRune } from './geometry/runes.js';
 import { torchDecor, scatterDecor } from './geometry/decor.js';
@@ -344,6 +344,11 @@ export const sceneMethods = {
     const wood = [],
       spectral = [],
       parts = [];
+    level.bridges.forEach((bridge, index) => {
+      const from = wood.length;
+      bridgeAnchors(wood, bridge);
+      parts.push({ bridge: index, from, to: wood.length, fixed: true });
+    });
     level.bridges
       .filter((bridge) => bridge.color === undefined)
       .forEach((bridge) => {
@@ -371,6 +376,8 @@ export const sceneMethods = {
               12,
               2,
             );
+        fitBridgeDeck(wood, from, bridge);
+        bridgeKnuckles(wood, bridge);
         parts.push({ bridge: level.bridges.indexOf(bridge), from, to: wood.length });
       });
     level.bridges
@@ -389,6 +396,7 @@ export const sceneMethods = {
           3,
           { crisp: true },
         );
+        fitBridgeDeck(spectral, from, bridge);
         parts.push({
           bridge: level.bridges.indexOf(bridge),
           from: wood.length + from,
@@ -432,7 +440,10 @@ export const sceneMethods = {
     for (const part of this.bridgeParts) {
       const deck = this.bridgeData.subarray(part.from, part.to);
       deck.set(this.bridgeLocal.subarray(part.from, part.to));
-      rotateBridgeMesh(deck, 0, level.bridges[part.bridge], progress[part.bridge]);
+      if (part.fixed) {
+        const height = level.bridges[part.bridge].y || 0;
+        for (let k = 1; k < deck.length; k += 12) deck[k] += height;
+      } else rotateBridgeMesh(deck, 0, level.bridges[part.bridge], progress[part.bridge]);
       if (drops[part.bridge])
         for (let k = 1; k < deck.length; k += 12) deck[k] += drops[part.bridge];
     }

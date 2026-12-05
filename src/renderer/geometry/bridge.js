@@ -1,5 +1,6 @@
 import { box, lowSphere, sphere, BARREL_HOOP_ROWS } from '../mesh.js';
 import { OAK_WOOD, OAK_FRAME, bridgeOakPlank } from './wood.js';
+import { bridgePose } from '../../world/level-features.js';
 
 // Reuse the barrel's painted forged iron: dark faces, mottled patina and worn edges.
 const IRON = [1.12, 1.02, 0.88];
@@ -20,8 +21,78 @@ function rivet(mesh, center, axis, sign = 1) {
   }
 }
 
+// A faceted horizontal pin, with its painted iron attached to the cylinder's local faces.
+function axle(mesh, center, length, radius, tint = IRON) {
+  const [v0, v1] = BARREL_HOOP_ROWS,
+    vertex = (x, a, normal, cap = false) => [
+      center[0] + x,
+      center[1] + Math.cos(a) * radius,
+      center[2] + Math.sin(a) * radius,
+      ...normal,
+      ...tint,
+      31,
+      cap ? 0.35 : 0.1 + (x / length + 0.5) * 0.58,
+      cap ? (v0 + v1) / 2 : v0 + (a / (2 * Math.PI)) * (v1 - v0),
+    ];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2,
+      b = ((i + 1) / 12) * Math.PI * 2,
+      n = [0, Math.cos((a + b) / 2), Math.sin((a + b) / 2)],
+      p = vertex(-length / 2, a, n),
+      q = vertex(-length / 2, b, n),
+      r = vertex(length / 2, b, n),
+      s = vertex(length / 2, a, n);
+    mesh.push(...p, ...q, ...r, ...p, ...r, ...s);
+    for (const side of [-1, 1]) {
+      const normal = [side, 0, 0],
+        x = (side * length) / 2;
+      mesh.push(
+        center[0] + x,
+        center[1],
+        center[2],
+        ...normal,
+        ...tint,
+        31,
+        0.35,
+        (v0 + v1) / 2,
+        ...vertex(x, side > 0 ? a : b, normal, true),
+        ...vertex(x, side > 0 ? b : a, normal, true),
+      );
+    }
+  }
+}
+
+export function fitBridgeDeck(mesh, from, bridge) {
+  // Leave clearance at both banks, including the rivets projecting beyond the end caps.
+  for (let k = from; k < mesh.length; k += 12) {
+    mesh[k + 2] = bridge.z + (mesh[k + 2] - bridge.z) * 0.94;
+    mesh[k + 5] /= 0.94;
+    const length = Math.hypot(mesh[k + 3], mesh[k + 4], mesh[k + 5]);
+    for (let axis = 0; axis < 3; axis++) mesh[k + 3 + axis] /= length;
+  }
+}
+
+export function bridgeKnuckles(mesh, bridge) {
+  const { hinge } = bridgePose({ ...bridge, y: 0 }, 1);
+  for (const side of [-1, 1]) axle(mesh, [bridge.x + side * 0.36, hinge[1], hinge[2]], 0.12, 0.035);
+}
+
+export function bridgeAnchors(mesh, bridge) {
+  const { hinge } = bridgePose({ ...bridge, y: 0 }, 1);
+  for (const side of [-1, 1]) {
+    const x = bridge.x + side * 0.49;
+    // The mounting foot rests on the bank; its cheek hangs beside the moving deck.
+    iron(mesh, [x, 0.016, bridge.z - 0.565], [0.11, 0.032, 0.16]);
+    iron(mesh, [x, -0.12, hinge[2]], [0.035, 0.28, 0.1]);
+    rivet(mesh, [x, 0.034, bridge.z - 0.575], 1);
+    axle(mesh, [x + side * 0.025, hinge[1], hinge[2]], 0.035, 0.039, [1.5, 1.3, 1.02]);
+  }
+  axle(mesh, hinge, 1.04, 0.025);
+}
+
 export function woodenBridge(mesh, x, z) {
-  const seed = x * 31 + z * 17;
+  const from = mesh.length,
+    seed = x * 31 + z * 17;
   for (const side of [-1, 1])
     bridgeOakPlank(
       mesh,
@@ -71,4 +142,6 @@ export function woodenBridge(mesh, x, z) {
       rivet(mesh, [x + side * 0.457, -0.052, capZ], 0, side);
     }
   }
+  fitBridgeDeck(mesh, from, { z });
+  bridgeKnuckles(mesh, { x, z });
 }

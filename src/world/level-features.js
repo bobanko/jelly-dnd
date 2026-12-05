@@ -46,11 +46,15 @@ function bodyDebugBox(body, lattice) {
 function bridgePose(bridge, progress = 0) {
   const t = Math.max(0, Math.min(1, progress)),
     angle = (1 - t) * Math.PI * 0.5,
-    hinge = [bridge.x, bridge.y || 0, bridge.z - 0.5];
+    // Put the pin below the deck and inside its cell, so the timber's thickness swings
+    // into the opening instead of through the neighbouring northern bank.
+    hinge = [bridge.x, (bridge.y || 0) - 0.24, bridge.z - 0.46],
+    c = DMath.cos(angle),
+    s = DMath.sin(angle);
   return {
     angle,
     hinge,
-    center: [bridge.x, hinge[1] - DMath.sin(angle) * 0.5, hinge[2] + DMath.cos(angle) * 0.5],
+    center: [bridge.x, hinge[1] + 0.24 * c - 0.46 * s, hinge[2] + 0.24 * s + 0.46 * c],
   };
 }
 const spikeNormals = {

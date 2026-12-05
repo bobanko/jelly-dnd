@@ -7,6 +7,7 @@ import * as Soft from '../src/world/soft-body.js';
 import { System } from '../src/world/soft-body.js';
 import { bridgePose } from '../src/world/level-features.js';
 import { colliderLines, dashedLines } from '../src/renderer/geometry/surfaces.js';
+import { sceneMethods } from '../src/renderer/scene.js';
 function scene(positions = [[2, 2, 0]]) {
   const floor = new Set();
   for (let x = 0; x <= 9; x++) for (let z = 0; z <= 9; z++) floor.add(`${x},${z}`);
@@ -591,17 +592,65 @@ test('bridge unfolds 90 degrees as a complete deck and supports only near horizo
   );
 });
 
-test('bridge pose pivots from vertical below its northern hinge to horizontal', () => {
+test('bridge pose pivots below the deck and clear of its northern bank', () => {
   const bridge = { x: 6, y: 2, z: 6 },
     closed = bridgePose(bridge, 0),
     half = bridgePose(bridge, 0.5),
     open = bridgePose(bridge, 1);
   assert.equal(closed.angle, Math.PI / 2);
-  assert.deepEqual(closed.hinge, [6, 2, 5.5]);
-  assert.ok(Math.abs(closed.center[1] - 1.5) < 1e-12);
-  assert.ok(Math.abs(closed.center[2] - 5.5) < 1e-12);
+  assert.deepEqual(closed.hinge, [6, 1.76, 5.54]);
+  assert.ok(Math.abs(closed.center[1] - 1.3) < 1e-12);
+  assert.ok(Math.abs(closed.center[2] - 5.78) < 1e-12);
   assert.ok(half.center[1] > closed.center[1] && half.center[2] > closed.center[2]);
   assert.deepEqual(open.center, [6, 2, 6]);
+});
+
+test('wooden and spectral decks clear the stone bank while their raised hinge mounts stay fixed', () => {
+  const bridges = [
+      { x: 6, y: 2, z: 6, progress: 0 },
+      { x: 8, y: 1, z: 6, progress: 0, color: 1 },
+    ],
+    level = { bridges, world: { soft: true } },
+    renderer = {
+      ...sceneMethods,
+      bridgeBuffer: { size: Infinity },
+      device: { queue: { writeBuffer() {} } },
+    };
+  renderer.bridges(level);
+  const mounts = renderer.bridgeParts.filter((part) => part.fixed),
+    decks = renderer.bridgeParts.filter((part) => !part.fixed),
+    read = (part) => renderer.bridgeData.slice(part.from, part.to),
+    fixed = mounts.map(read),
+    folded = decks.map(read);
+  assert.equal(mounts.length, bridges.length);
+  for (const part of mounts) {
+    const vertices = read(part),
+      height = bridges[part.bridge].y;
+    assert.ok(
+      vertices.some((value, i) => i % 12 === 1 && value > height),
+      'foot sits on the bank',
+    );
+    assert.ok(
+      vertices.some((value, i) => i % 12 === 1 && value < height - 0.2),
+      'cheek reaches the pin',
+    );
+  }
+  for (let step = 0; step <= 40; step++) {
+    for (const bridge of bridges) bridge.progress = step / 40;
+    renderer.bridges(level);
+    mounts.forEach((part, i) => assert.deepEqual(read(part), fixed[i], 'mount never rotates'));
+    for (const part of decks) {
+      const north = bridges[part.bridge].z - 0.5;
+      for (let k = part.from; k < part.to; k += 12)
+        assert.ok(
+          renderer.bridgeData[k + 2] >= north + 0.003,
+          'moving geometry stays outside the stone',
+        );
+    }
+  }
+  decks.forEach((part, i) =>
+    assert.notDeepEqual(read(part), folded[i], 'deck rotates around its pin'),
+  );
 });
 
 test('bridge motion is independent of step size and mid-motion snapshots preserve momentum', () => {
