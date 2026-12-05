@@ -65,6 +65,7 @@
     "test:layout:browser": "node tests/browser-960.js",
     "test:editor:compact": "node tests/browser-editor-compact.js",
     "test:editor:erase": "node tests/browser-editor-erase.js",
+    "test:editor:move": "node tests/browser-editor-move.js",
     "test:skins:browser": "node tests/browser-skins.js"
   },
   "devDependencies": {

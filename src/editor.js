@@ -87,9 +87,9 @@ const tools = Object.fromEntries(
   groups.flatMap((g) => g[1]).map(([id, glyph, label, color]) => [id, { glyph, label, color }]),
 );
 Object.assign(tools, {
-  select: { glyph: '↖', label: 'Selection' },
+  select: { glyph: '↖', label: 'Move' },
   erase: { glyph: '⌫', label: 'Eraser' },
-  pan: { glyph: '✥', label: 'Pan view' },
+  pan: { glyph: '✥', label: 'Hand tool' },
   orbit: { glyph: '⟳', label: 'Orbit camera' },
 });
 const names = L.characters.map((p) => p.name),
@@ -346,10 +346,13 @@ function edit(fn) {
 }
 function selectTool(value) {
   stopStartViewPreview();
+  // Switching tools (or Esc) cancels an object drag instead of dropping it.
+  if (gesture?.drag) gesture.moving = false;
   finishGesture();
   tool = value;
   moveObject = null;
   $('viewport').classList.toggle('pan-tool', tool === 'pan');
+  $('viewport').classList.toggle('move-tool', tool === 'select');
   for (const button of document.querySelectorAll('[data-tool]'))
     button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
   $('active-tool').textContent = tools[tool]?.label || 'Move';
@@ -380,8 +383,8 @@ for (const [name, items] of groups) {
 }
 const panButton = element('button', '✥');
 panButton.dataset.tool = 'pan';
-panButton.title = 'Pan view (H)';
-panButton.setAttribute('aria-label', 'Pan view');
+panButton.title = 'Hand tool (H)';
+panButton.setAttribute('aria-label', 'Hand tool');
 document.querySelector('.basic-tools').append(panButton);
 const orbitButton = element('button', '⟳');
 orbitButton.dataset.tool = 'orbit';
@@ -1732,14 +1735,17 @@ function point(event) {
       screenRay(event),
       brushErase && gesture.eraseLayer
         ? pickBounds.filter((b) => eraseLayer(b.key) === gesture.eraseLayer)
-        : pickBounds,
+        : moveObject
+          ? // An object being moved is never its own target.
+            pickBounds.filter((b) => b.key !== moveObject.key || b.index !== moveObject.index)
+          : pickBounds,
       null,
       layer,
       brushErase ? null : (gesture?.planeY ?? null),
     );
   if (!p) return null;
   if (gesture?.tool === 'erase') return p;
-  if (gesture) {
+  if (gesture && !gesture.drag) {
     p.y = gesture.blockY;
     p.x += gesture.offsetX || 0;
     p.z += gesture.offsetZ || 0;
@@ -1877,8 +1883,33 @@ function paintCell(p, activeTool) {
   }
   selected = { x: p.x, y, z: p.z };
 }
+// Moves the object picked for moving to cell p; false when the move is refused.
+function dropObject(p) {
+  try {
+    if (
+      model.move(moveObject.key, moveObject.index, p.x, p.z, p.y ?? Number($('brush-height').value))
+    )
+      changed();
+    selected = { x: p.x, y: p.y, z: p.z };
+    moveObject = null;
+    return true;
+  } catch (error) {
+    toast(error.message);
+    return false;
+  }
+}
 function finishGesture() {
   if (!gesture) return;
+  if (gesture.drag) {
+    const moving = gesture.moving;
+    gesture = null;
+    $('viewport').classList.remove('object-drag');
+    if (moving && (!inside(hover) || !dropObject(hover))) moveObject = null;
+    renderProperties();
+    refreshHover();
+    invalidate();
+    return;
+  }
   if (gesture.pan || gesture.orbit) {
     gesture = null;
     $('viewport').classList.remove('camera-drag');
@@ -1923,26 +1954,21 @@ $('viewport').addEventListener('pointerdown', (event) => {
   if (!inside(p)) return;
   selected = { x: p.x, y: p.y, z: p.z };
   if (moveObject) {
-    try {
-      if (
-        model.move(
-          moveObject.key,
-          moveObject.index,
-          p.x,
-          p.z,
-          p.y ?? Number($('brush-height').value),
-        )
-      )
-        changed();
-      moveObject = null;
-      selectTool('select');
-    } catch (error) {
-      toast(error.message);
-    }
+    if (dropObject(p)) selectTool('select');
     return;
   }
   const activeTool = event.button === 2 || event.shiftKey ? 'erase' : tool;
   if (activeTool === 'select') {
+    // The move tool selects the cell; dragging an object carries it to another cell.
+    if (p.key) {
+      gesture = {
+        tool: 'select',
+        drag: { key: p.key, index: p.index },
+        x: event.clientX,
+        y: event.clientY,
+      };
+      $('viewport').setPointerCapture(event.pointerId);
+    }
     renderProperties();
     invalidate();
     return;
@@ -1989,7 +2015,20 @@ $('viewport').addEventListener('pointermove', (event) => {
     invalidate();
     return;
   }
+  if (
+    gesture?.drag &&
+    !gesture.moving &&
+    Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 4
+  ) {
+    gesture.moving = true;
+    moveObject = gesture.drag;
+    $('viewport').classList.add('object-drag');
+  }
   refreshHover();
+  if (gesture?.drag) {
+    invalidate();
+    return;
+  }
   if (gesture?.tool === 'erase' && !gesture.rectangle) {
     if (inside(hover)) paintCell(hover, 'erase');
     gesture.last = hover;

@@ -797,10 +797,20 @@ body .viewport-toolbar {
 #preview {
   cursor: crosshair;
 }
-/* The pan tool shows an open hand, as in Figma; dragging closes it. */
+.move-tool #preview {
+  cursor: default;
+}
+/* The hand tool shows an open hand, as in Figma; dragging closes it. While the pointer is
+   captured the browser shows the viewport's own cursor, so the viewport carries it too. */
+.pan-tool,
 .pan-tool #preview {
   cursor: grab;
 }
+.object-drag,
+.object-drag #preview {
+  cursor: move;
+}
+.camera-drag,
 .camera-drag #preview {
   cursor: grabbing;
 }

@@ -1,0 +1,99 @@
+import { chromium } from './browser-harness.js';
+import assert from 'node:assert/strict';
+// The move tool (V) drags objects between cells; a click only selects, Esc cancels a drag.
+(async () => {
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath:
+      process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    args: ['--enable-unsafe-webgpu', '--use-angle=d3d11'],
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }),
+      errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('http://localhost:3000/editor.html');
+    await page.waitForFunction(
+      () =>
+        typeof model !== 'undefined' &&
+        typeof previewRenderer !== 'undefined' &&
+        previewRenderer.ready,
+    );
+    await page.evaluate(() => {
+      const map = L.blank();
+      map.size = 8;
+      for (let x = 1; x <= 6; x++) for (let z = 1; z <= 6; z++) map.blocks.push({ x, y: 0, z });
+      map.crates = [{ x: 2, y: 0, z: 2 }];
+      model.load(map);
+      changed();
+      fit();
+    });
+    await page.locator('#viewport').focus();
+    await page.keyboard.press('KeyV');
+    assert.equal(await page.evaluate(() => tool), 'select');
+    const screen = (p) =>
+      page.evaluate((p) => {
+        const r = $('viewport').getBoundingClientRect(),
+          q = JellyGPU.projectPoint(screenFrame(), ...p, r.width, r.height);
+        return { x: r.left + q.x, y: r.top + q.y };
+      }, p);
+    const crate = () => page.evaluate(() => JSON.stringify(model.map.crates[0]));
+    const drag = async (from, to, beforeUp) => {
+      const a = await screen(from),
+        b = await screen(to);
+      await page.mouse.move(a.x, a.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 12; i++)
+        await page.mouse.move(a.x + ((b.x - a.x) * i) / 12, a.y + ((b.y - a.y) * i) / 12);
+      if (beforeUp) await beforeUp();
+      await page.mouse.up();
+    };
+
+    // A click selects the cell without moving anything.
+    const before = await crate(),
+      blocks = await page.evaluate(() => model.map.blocks.length);
+    const c = await screen([2, 0.4, 2]);
+    await page.mouse.click(c.x, c.y);
+    assert.equal(await crate(), before, 'click keeps the crate in place');
+    assert.equal(await page.evaluate(() => selected.x + ',' + selected.z), '2,2');
+
+    // Dragging the crate carries it to the cell under the pointer.
+    await drag([2, 0.4, 2], [4, 0.2, 4], async () => {
+      assert.ok(await page.evaluate(() => $('viewport').classList.contains('object-drag')));
+    });
+    const moved = JSON.parse(await crate());
+    assert.deepEqual([moved.x, moved.z], [4, 4], 'crate dropped on the target cell');
+    assert.equal(await page.evaluate(() => model.map.blocks.length), blocks, 'terrain untouched');
+    assert.equal(await page.evaluate(() => selected.x + ',' + selected.z), '4,4');
+
+    // Undo restores the previous cell.
+    await page.keyboard.press('Control+KeyZ');
+    assert.equal(await crate(), before, 'drag undoes as one step');
+
+    // Esc during a drag cancels it.
+    await drag([2, 0.4, 2], [5, 0.2, 5], () => page.keyboard.press('Escape'));
+    assert.equal(await crate(), before, 'Esc cancels the drag');
+    assert.equal(await page.evaluate(() => moveObject), null);
+
+    // The hand tool keeps its cursor on the captured viewport while dragging the view.
+    await page.keyboard.press('KeyH');
+    const v = await screen([3, 0, 3]);
+    await page.mouse.move(v.x, v.y);
+    await page.mouse.down();
+    await page.mouse.move(v.x + 40, v.y + 20);
+    assert.equal(
+      await page.evaluate(() => getComputedStyle($('viewport')).cursor),
+      'grabbing',
+      'viewport shows a closed hand while panning',
+    );
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => getComputedStyle($('viewport')).cursor), 'grab');
+    assert.deepEqual(errors, []);
+    console.log('PASS editor move tool drag, click select, Esc cancel and hand cursor');
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
