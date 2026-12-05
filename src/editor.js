@@ -2446,8 +2446,11 @@ function drawSpatialOverlay() {
   ctx.lineWidth = 2;
   if (selected) {
     square(selected, (selected.y ?? floor(selected.x, selected.z)) + 0.04, '#e2edb4', '#d6eea714');
+    // A drag carries only the object or tile the ray hit, so only it stays outlined.
     const picked = new Set(
-      cellObjects(selected.x, selected.z, selected.y).map((o) => o.key + ':' + o.index),
+      moveObject
+        ? [moveObject.key + ':' + moveObject.index]
+        : cellObjects(selected.x, selected.z, selected.y).map((o) => o.key + ':' + o.index),
     );
     for (const box of (pickBounds ??= editorBoxes()))
       if (picked.has(box.key + ':' + box.index)) outlineBox(box, '#e2edb4');

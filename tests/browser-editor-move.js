@@ -75,6 +75,23 @@ import assert from 'node:assert/strict';
     assert.equal(await crate(), before, 'Esc cancels the drag');
     assert.equal(await page.evaluate(() => moveObject), null);
 
+    // The ray picks one thing: dragging a bare tile moves that tile alone.
+    const has = (x, z) =>
+      page.evaluate(
+        ([x, z]) => model.map.blocks.some((b) => b.x === x && b.y === 0 && b.z === z),
+        [x, z],
+      );
+    await drag([6, 0, 6], [7, 0, 6], async () => {
+      assert.deepEqual(
+        await page.evaluate(() => moveObject && model.map[moveObject.key][moveObject.index]),
+        { x: 6, y: 0, z: 6 },
+        'the drag holds the tile under the pointer',
+      );
+    });
+    assert.ok((await has(7, 6)) && !(await has(6, 6)), 'the tile moved to the empty cell');
+    assert.equal(await page.evaluate(() => model.map.blocks.length), blocks, 'no tile added');
+    assert.equal(await crate(), before, 'the crate stayed put');
+
     // The hand tool keeps its cursor on the captured viewport while dragging the view.
     await page.keyboard.press('KeyH');
     const v = await screen([3, 0, 3]);
@@ -89,7 +106,9 @@ import assert from 'node:assert/strict';
     await page.mouse.up();
     assert.equal(await page.evaluate(() => getComputedStyle($('viewport')).cursor), 'grab');
     assert.deepEqual(errors, []);
-    console.log('PASS editor move tool drag, click select, Esc cancel and hand cursor');
+    console.log(
+      'PASS editor move tool drag of one object or tile, click select, Esc cancel and hand cursor',
+    );
   } finally {
     await browser.close();
   }
