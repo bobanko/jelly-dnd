@@ -679,11 +679,22 @@ export const shared = `
    let glyph=u32(max(o.local.z-3.,0.)+.5);let gp=o.world.xz-goal.position.xz;
    let ray=-v.xz/max(v.y,.3);let gemHalf=.4;
    let cell=abs(gp)/gemHalf;let outer=max(cell.x,cell.y);let gaa=max(pixel/gemHalf,.004);
-   // The bottom of the setting, deep enough to slide under the surface as the view moves.
-   let bottom=clamp(gp+ray*.14,vec2f(-gemHalf),vec2f(gemHalf));
-   let bottomUV=(vec2f(1.02)+(bottom/(2.*gemHalf)+.5)*.96)/4.;
-   let stone=textureSampleGrad(stoneAtlas,materialSampler,bottomUV,planDx*(.96/(8.*gemHalf)),planDy*(.96/(8.*gemHalf))).rgb;
-   let stoneLight=clamp(dot(stone,vec3f(.25,.6,.15))*3.6,.3,1.3);
+   // Interior mapping: follow the view ray into the setting, a box gemHalf wide and .14 deep,
+   // and shade what it meets first: its stone floor or one of its shadowed stone walls.
+   let into=-v;let down=max(-into.y,.04);let depth=.14;
+   let wallT=(sign(into.xz)*gemHalf-gp)/select(into.xz,vec2f(1e-4),abs(into.xz)<vec2f(1e-4));
+   let hitT=min(depth/down,min(wallT.x,wallT.y));
+   let hit=vec3f(gp.x,0.,gp.y)+into*hitT;
+   let onWall=hitT<depth/down-1e-4;let wallX=wallT.x<wallT.y;
+   // Walls lay their run along the side and their height down the setting.
+   let wallCoord=vec2f(select(hit.x,hit.z,wallX)/(2.*gemHalf)+.5,clamp(-hit.y/depth,0.,1.)*depth/(2.*gemHalf));
+   let floorCoord=hit.xz/(2.*gemHalf)+.5;
+   let bottomUV=(select(vec2f(1.02),vec2f(2.02,1.02),onWall)+clamp(select(floorCoord,wallCoord,onWall),vec2f(0.),vec2f(1.))*.96)/4.;
+   let gradScale=.96/(8.*gemHalf)*select(1.,2.,onWall);
+   let stone=textureSampleGrad(stoneAtlas,materialSampler,bottomUV,planDx*gradScale,planDy*gradScale).rgb;
+   // Walls darken towards the floor, the floor towards its walls.
+   let wallShade=select(1.-.25*smoothstep(.7,1.,max(abs(hit.x),abs(hit.z))/gemHalf),.55-.25*clamp(-hit.y/depth,0.,1.),onWall);
+   let stoneLight=clamp(dot(stone,vec3f(.25,.6,.15))*3.6,.3,1.3)*wallShade;
    // A step cut: a flat table framed by four sloping crown facets, split along the diagonals.
    let crown=smoothstep(.66-gaa,.66+gaa,outer);
    let side=select(vec2f(0.,sign(gp.y)),vec2f(sign(gp.x),0.),cell.x>=cell.y);
