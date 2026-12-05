@@ -349,6 +349,7 @@ function selectTool(value) {
   finishGesture();
   tool = value;
   moveObject = null;
+  $('viewport').classList.toggle('pan-tool', tool === 'pan');
   for (const button of document.querySelectorAll('[data-tool]'))
     button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
   $('active-tool').textContent = tools[tool]?.label || 'Move';
@@ -379,7 +380,7 @@ for (const [name, items] of groups) {
 }
 const panButton = element('button', '✥');
 panButton.dataset.tool = 'pan';
-panButton.title = 'Pan view (M)';
+panButton.title = 'Pan view (H)';
 panButton.setAttribute('aria-label', 'Pan view');
 document.querySelector('.basic-tools').append(panButton);
 const orbitButton = element('button', '⟳');
@@ -389,7 +390,7 @@ orbitButton.setAttribute('aria-label', 'Orbit camera');
 document.querySelector('.basic-tools').append(orbitButton);
 // Native title tooltips cannot render keyboard keycaps.
 for (const [i, button] of [...document.querySelectorAll('button[title]')].entries()) {
-  const match = /^(.*?) \((Ctrl\+[ZY]|[VXFM])\)$/.exec(JellyEditorI18n.source(button, 'title'));
+  const match = /^(.*?) \((Ctrl\+[ZY]|[VXFH])\)$/.exec(JellyEditorI18n.source(button, 'title'));
   if (!match) continue;
   const tooltip = element('span', undefined, 'shortcut-tooltip');
   tooltip.id = 'shortcut-tip-' + i;
@@ -2238,6 +2239,38 @@ function drawSpatialOverlay() {
     ctx.strokeStyle = color;
     ctx.stroke();
   }
+  // The wireframe of an object's pick box: the eraser and the selection tool outline whole objects.
+  function outlineBox(box, color, dashed = false) {
+    const [x, y, z] = box.min,
+      [X, Y, Z] = box.max;
+    for (const h of [y, Y])
+      path(
+        [
+          [x, h, z],
+          [X, h, z],
+          [X, h, Z],
+          [x, h, Z],
+        ],
+        color,
+        null,
+        dashed,
+      );
+    for (const [a, b] of [
+      [x, z],
+      [x, Z],
+      [X, z],
+      [X, Z],
+    ])
+      path(
+        [
+          [a, y, b],
+          [a, Y, b],
+        ],
+        color,
+        null,
+        dashed,
+      );
+  }
   function square(p, y, color, fill = null, dashed = false) {
     path(
       [
@@ -2372,8 +2405,14 @@ function drawSpatialOverlay() {
   }
   drawAxisGizmo(ctx, frame, r.width, r.height);
   ctx.lineWidth = 2;
-  if (selected)
+  if (selected) {
     square(selected, (selected.y ?? floor(selected.x, selected.z)) + 0.04, '#e2edb4', '#d6eea714');
+    const picked = new Set(
+      cellObjects(selected.x, selected.z, selected.y).map((o) => o.key + ':' + o.index),
+    );
+    for (const box of (pickBounds ??= editorBoxes()))
+      if (picked.has(box.key + ':' + box.index)) outlineBox(box, '#e2edb4');
+  }
   if (gesture?.pan || gesture?.orbit || !inside(hover) || ['pan', 'orbit'].includes(tool)) return;
   const active = gesture?.tool || tool,
     isErase = active === 'erase',
@@ -2397,37 +2436,8 @@ function drawSpatialOverlay() {
       for (let z = Math.min(start.z, hover.z); z <= Math.max(start.z, hover.z); z++)
         for (let x = Math.min(start.x, hover.x); x <= Math.max(start.x, hover.x); x++)
           square({ x, z }, areaY + 0.04, color, fill, true);
-    for (const box of all.filter((b) => targets.has(b.key + ':' + b.index))) {
-      const [x, y, z] = box.min,
-        [X, Y, Z] = box.max;
-      for (const h of [y, Y])
-        path(
-          [
-            [x, h, z],
-            [X, h, z],
-            [X, h, Z],
-            [x, h, Z],
-          ],
-          color,
-          null,
-          true,
-        );
-      for (const [a, b] of [
-        [x, z],
-        [x, Z],
-        [X, z],
-        [X, Z],
-      ])
-        path(
-          [
-            [a, y, b],
-            [a, Y, b],
-          ],
-          color,
-          null,
-          true,
-        );
-    }
+    for (const box of all.filter((b) => targets.has(b.key + ':' + b.index)))
+      outlineBox(box, color, true);
     return;
   }
   if (active === 'drone' || moveObject?.key === 'drones') {
@@ -2534,6 +2544,13 @@ function drawSpatialOverlay() {
     return;
   }
   square(hover, y + 0.045, color, fill, active !== 'select');
+  if (active === 'select' && !moveObject && hover.key) {
+    const box = (pickBounds ??= editorBoxes()).find(
+      (b) => b.key === hover.key && b.index === hover.index,
+    );
+    if (box) outlineBox(box, color, true);
+    return;
+  }
   const height =
     active === 'crate-large' || active === 'barrel'
       ? 0.98
@@ -2962,7 +2979,7 @@ addEventListener('keydown', (event) => {
   if (event.code === 'KeyV') selectTool('select');
   if (event.code === 'KeyB') selectTool('floor');
   if (event.code === 'KeyX') selectTool('erase');
-  if (event.code === 'KeyM') selectTool('pan');
+  if (event.code === 'KeyH') selectTool('pan');
   if (!event.repeat && event.code === 'KeyQ') turnCamera(-Math.PI / 4);
   if (!event.repeat && event.code === 'KeyE') turnCamera(Math.PI / 4);
   if (event.code === 'Delete' && selected) {

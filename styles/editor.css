@@ -797,6 +797,10 @@ body .viewport-toolbar {
 #preview {
   cursor: crosshair;
 }
+/* The pan tool shows an open hand, as in Figma; dragging closes it. */
+.pan-tool #preview {
+  cursor: grab;
+}
 .camera-drag #preview {
   cursor: grabbing;
 }

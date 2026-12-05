@@ -24,7 +24,7 @@ import assert from 'node:assert/strict';
     // Physical keys remain language agnostic (Russian layout produces a different key).
     await page.evaluate(() =>
       document.activeElement.dispatchEvent(
-        new KeyboardEvent('keydown', { code: 'KeyM', key: '\u044c', bubbles: true }),
+        new KeyboardEvent('keydown', { code: 'KeyH', key: '\u0440', bubbles: true }),
       ),
     );
     assert.equal(await page.locator('[data-tool=pan]').getAttribute('aria-pressed'), 'true');
@@ -145,7 +145,7 @@ import assert from 'node:assert/strict';
       JSON.stringify([previewCamera, previewTargetAngle, tool]),
     );
     await page.keyboard.press('KeyW');
-    await page.keyboard.press('KeyM');
+    await page.keyboard.press('KeyH');
     await page.keyboard.press('KeyQ');
     await page.waitForTimeout(100);
     assert.equal(
@@ -170,7 +170,7 @@ import assert from 'node:assert/strict';
     assert.deepEqual(await page.evaluate(() => previewRenderer.errors), []);
     assert.deepEqual(errors, []);
     console.log(
-      'PASS: 3D-only editor, M pan mode, language-independent WASD/arrows in isometric/perspective views, key release/blur, smooth orbit/quarter turns, unchanged map, integer/fractional steps, repeated inspector edits retain focus, limits and input shortcut isolation.',
+      'PASS: 3D-only editor, H pan mode, language-independent WASD/arrows in isometric/perspective views, key release/blur, smooth orbit/quarter turns, unchanged map, integer/fractional steps, repeated inspector edits retain focus, limits and input shortcut isolation.',
     );
   } finally {
     await browser.close();
