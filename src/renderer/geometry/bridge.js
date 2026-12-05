@@ -133,10 +133,11 @@ export function woodenBridge(mesh, x, z) {
     for (const board of [-1, 0, 1]) rivet(mesh, [capX, 0.027, z + board * 0.19], 1);
     for (const end of [-1, 1]) {
       const capZ = z + end * 0.404;
-      // Broad corner plates fold down over both exposed faces and cap the stringer ends.
-      iron(mesh, [capX, 0.025, capZ], [0.174, 0.036, 0.19]);
-      iron(mesh, [capX, -0.083, z + end * 0.485], [0.174, 0.252, 0.028]);
-      iron(mesh, [x + side * 0.441, -0.035, capZ], [0.028, 0.156, 0.19]);
+      // Join the three plates edge to edge: overlapping flush faces flicker as the camera moves.
+      // Both upright plates stop at the lid's underside; the side stops at the end plate's inside.
+      iron(mesh, [capX, 0.025, capZ], [0.19, 0.036, 0.19]);
+      iron(mesh, [capX, -0.101, z + end * 0.485], [0.19, 0.216, 0.028]);
+      iron(mesh, [x + side * 0.441, -0.053, capZ - end * 0.014], [0.028, 0.12, 0.162]);
       rivet(mesh, [capX, 0.045, capZ], 1);
       rivet(mesh, [capX, -0.075, z + end * 0.501], 2, end);
       rivet(mesh, [x + side * 0.457, -0.052, capZ], 0, side);

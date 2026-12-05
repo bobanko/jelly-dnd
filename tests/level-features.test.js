@@ -8,6 +8,7 @@ import { System } from '../src/world/soft-body.js';
 import { bridgePose } from '../src/world/level-features.js';
 import { colliderLines, dashedLines } from '../src/renderer/geometry/surfaces.js';
 import { sceneMethods } from '../src/renderer/scene.js';
+import { woodenBridge } from '../src/renderer/geometry/bridge.js';
 function scene(positions = [[2, 2, 0]]) {
   const floor = new Set();
   for (let x = 0; x <= 9; x++) for (let z = 0; z <= 9; z++) floor.add(`${x},${z}`);
@@ -651,6 +652,53 @@ test('wooden and spectral decks clear the stone bank while their raised hinge mo
   decks.forEach((part, i) =>
     assert.notDeepEqual(read(part), folded[i], 'deck rotates around its pin'),
   );
+});
+
+test('bridge iron has no overlapping coplanar outer faces that can flicker', () => {
+  const mesh = [],
+    planes = new Map();
+  woodenBridge(mesh, 0, 0);
+  for (let k = 0; k < mesh.length; k += 36) {
+    if (mesh[k + 9] !== 31) continue;
+    const axis = [0, 1, 2].find((axis) => Math.abs(mesh[k + 3 + axis]) > 0.99999);
+    if (axis === undefined) continue;
+    const offsets = [k, k + 12, k + 24],
+      plane = mesh[k + axis];
+    if (!offsets.every((i) => Math.abs(mesh[i + axis] - plane) < 1e-8)) continue;
+    const axes = [0, 1, 2].filter((i) => i !== axis),
+      triangle = offsets.map((i) => axes.map((a) => mesh[i + a])),
+      area = Math.abs(
+        (triangle[1][0] - triangle[0][0]) * (triangle[2][1] - triangle[0][1]) -
+          (triangle[1][1] - triangle[0][1]) * (triangle[2][0] - triangle[0][0]),
+      );
+    if (area < 1e-10) continue;
+    const key = [axis, Math.sign(mesh[k + 3 + axis]), Math.round(plane * 1e7)].join(':');
+    if (!planes.has(key)) planes.set(key, []);
+    planes.get(key).push(triangle);
+  }
+  // A separating edge exists for disjoint triangles and for neighbours sharing only an edge.
+  const overlap = (a, b) =>
+    [a, b].every((triangle) =>
+      triangle.every((p, i) => {
+        const q = triangle[(i + 1) % 3],
+          normal = [p[1] - q[1], q[0] - p[0]],
+          project = (points) => points.map(([x, y]) => x * normal[0] + y * normal[1]),
+          u = project(a),
+          v = project(b);
+        return (
+          Math.min(Math.max(...u), Math.max(...v)) - Math.max(Math.min(...u), Math.min(...v)) >
+          1e-10
+        );
+      }),
+    );
+  for (const [plane, triangles] of planes)
+    for (let i = 0; i < triangles.length; i++)
+      for (let j = i + 1; j < triangles.length; j++)
+        assert.equal(
+          overlap(triangles[i], triangles[j]),
+          false,
+          `coplanar metal overlap on ${plane}`,
+        );
 });
 
 test('bridge motion is independent of step size and mid-motion snapshots preserve momentum', () => {
