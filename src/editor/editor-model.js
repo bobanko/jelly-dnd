@@ -1,6 +1,25 @@
 import { grateKey } from '../world/grates.js';
 import * as levelFormat from '../world/levels.js';
 
+const riderKeys = [
+  'walls',
+  'torches',
+  'drones',
+  'beholders',
+  'spawns',
+  'goals',
+  'plates',
+  'runes',
+  'sigils',
+  'bridges',
+  'lifts',
+  'conveyors',
+  'spikes',
+  'portals',
+  'crates',
+  'archers',
+  'pickups',
+];
 const surface = ['plates', 'runes', 'sigils', 'bridges', 'lifts', 'spikes', 'portals', 'conveyors'],
   props = ['crates', 'archers', 'pickups'];
 export class Model {
@@ -466,55 +485,74 @@ export class Model {
       indices.forEach((i, n) => (map.portals[i] = chain[n]));
     });
   }
-  move(key, index, x, z, height = 0) {
+  // Objects that stand on stone cube `index` or hang on its sides: they share its cell and Y.
+  riders(index) {
+    const b = this.map.blocks[index],
+      result = [];
+    if (!b) return result;
+    for (const key of riderKeys)
+      (this.map[key] || []).forEach((p, i) => {
+        if (p && p.x === b.x && p.z === b.z && p.y === b.y) result.push({ key, index: i });
+      });
+    return result;
+  }
+  // Moves one object; a stone cube carries its riders along unless `carry` is false.
+  move(key, index, x, z, height = 0, { carry = false } = {}) {
     return this.change((map) => {
-      const p = map[key][index],
-        voxel = key === 'blocks' || key === 'beholders' || p.y !== undefined;
-      if (
-        this.map[key].some(
-          (q, j) =>
-            j !== index &&
-            q &&
-            (key === 'grates'
-              ? grateKey(q) === grateKey({ ...p, x, y: height, z })
-              : q.x === x && q.z === z && (!voxel || q.y === height)) &&
-            (!['spikes', 'torches'].includes(key) || (q.face || 'top') === (p.face || 'top')),
-        )
-      )
-        throw new Error('This cell already contains an object of this type.');
-      if (voxel) {
-        if (key === 'blocks' || key === 'grates') {
-          const other = key === 'blocks' ? 'grates' : 'blocks';
-          if (
-            key === 'grates'
-              ? !p.offset && this.at(other, x, z, height)
-              : this.map.grates.some((g) => g.x === x && g.y === height && g.z === z && !g.offset)
-          )
-            throw new Error('This cell already contains another block.');
-          this.layer(height);
-          if (!Number.isInteger(height)) throw new Error('Y must be an integer.');
-        } else if (key === 'torches' || (key === 'spikes' && p.face && p.face !== 'top'))
-          this.cube(x, height, z);
-        else this.layer(height);
-        const delta = height - (p.y || 0);
-        Object.assign(p, { x, y: height, z });
-        if (key === 'walls') p.base += delta;
-        if (key === 'lifts') {
-          p.base = height;
-          p.top = Math.min(12, p.top + delta);
-        }
-        return;
-      }
-      const previousHeight = this.at('tiles', p.x, p.z)?.height || 0,
-        floor = this.ensureFloor(x, z, height);
-      Object.assign(p, { x, z });
-      if (key === 'walls') p.base += floor.height - previousHeight;
-      if (key === 'bridges') p.y = floor.height;
-      if (key === 'lifts') {
-        p.base = floor.height;
-        p.top = Math.min(3, p.base + 1);
-      }
+      const riders = carry && key === 'blocks' ? this.riders(index) : [],
+        dy = height - (map[key][index].y ?? height);
+      this.relocate(key, index, x, z, height);
+      for (const r of riders) this.relocate(r.key, r.index, x, z, map[r.key][r.index].y + dy);
     });
+  }
+  relocate(key, index, x, z, height) {
+    const map = this.map,
+      p = map[key][index],
+      voxel = key === 'blocks' || key === 'beholders' || p.y !== undefined;
+    if (
+      this.map[key].some(
+        (q, j) =>
+          j !== index &&
+          q &&
+          (key === 'grates'
+            ? grateKey(q) === grateKey({ ...p, x, y: height, z })
+            : q.x === x && q.z === z && (!voxel || q.y === height)) &&
+          (!['spikes', 'torches'].includes(key) || (q.face || 'top') === (p.face || 'top')),
+      )
+    )
+      throw new Error('This cell already contains an object of this type.');
+    if (voxel) {
+      if (key === 'blocks' || key === 'grates') {
+        const other = key === 'blocks' ? 'grates' : 'blocks';
+        if (
+          key === 'grates'
+            ? !p.offset && this.at(other, x, z, height)
+            : this.map.grates.some((g) => g.x === x && g.y === height && g.z === z && !g.offset)
+        )
+          throw new Error('This cell already contains another block.');
+        this.layer(height);
+        if (!Number.isInteger(height)) throw new Error('Y must be an integer.');
+      } else if (key === 'torches' || (key === 'spikes' && p.face && p.face !== 'top'))
+        this.cube(x, height, z);
+      else this.layer(height);
+      const delta = height - (p.y || 0);
+      Object.assign(p, { x, y: height, z });
+      if (key === 'walls') p.base += delta;
+      if (key === 'lifts') {
+        p.base = height;
+        p.top = Math.min(12, p.top + delta);
+      }
+      return;
+    }
+    const previousHeight = this.at('tiles', p.x, p.z)?.height || 0,
+      floor = this.ensureFloor(x, z, height);
+    Object.assign(p, { x, z });
+    if (key === 'walls') p.base += floor.height - previousHeight;
+    if (key === 'bridges') p.y = floor.height;
+    if (key === 'lifts') {
+      p.base = floor.height;
+      p.top = Math.min(3, p.base + 1);
+    }
   }
   resize(size) {
     return this.change((map) => {

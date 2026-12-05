@@ -92,6 +92,69 @@ import assert from 'node:assert/strict';
     assert.equal(await page.evaluate(() => model.map.blocks.length), blocks, 'no tile added');
     assert.equal(await crate(), before, 'the crate stayed put');
 
+    // A tile carries what stands on it; with Alt it is torn off alone. The crate on (2, 2)
+    // hides the tile's top, so the drag starts on the tile's visible side face.
+    const tileSide = await page.evaluate(() => {
+      const r = $('viewport').getBoundingClientRect();
+      for (let y = r.top; y < r.bottom; y += 3)
+        for (let x = r.left; x < r.right; x += 3) {
+          const p = point({ clientX: x, clientY: y });
+          if (
+            p?.key === 'blocks' &&
+            model.map.blocks[p.index].x === 2 &&
+            model.map.blocks[p.index].z === 2
+          )
+            return { x, y };
+        }
+    });
+    assert.ok(tileSide, 'the tile under the crate is pickable from its side');
+    const dragFrom = async (start, to, alt) => {
+      const b = await screen(to);
+      if (alt) await page.keyboard.down('Alt');
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 12; i++)
+        await page.mouse.move(
+          start.x + ((b.x - start.x) * i) / 12,
+          start.y + ((b.y - start.y) * i) / 12,
+        );
+      const ghosts = await page.evaluate(() => movedBoxes(hover, hover.y ?? 0).map((b) => b.key));
+      await page.mouse.up();
+      if (alt) await page.keyboard.up('Alt');
+      return ghosts;
+    };
+    assert.deepEqual(
+      await dragFrom(tileSide, [2, 0, 7]),
+      ['blocks', 'crates'],
+      'the ghost shows the tile with its crate',
+    );
+    assert.ok(await has(2, 7), 'the tile moved');
+    assert.deepEqual(
+      [JSON.parse(await crate()).x, JSON.parse(await crate()).z],
+      [2, 7],
+      'the crate rode along',
+    );
+    await page.keyboard.press('Control+KeyZ');
+    assert.equal(await crate(), before, 'one undo returns tile and crate');
+    assert.deepEqual(await dragFrom(tileSide, [2, 0, 7], true), ['blocks'], 'Alt: tile alone');
+    assert.ok(await has(2, 7), 'the tile moved');
+    assert.equal(await crate(), before, 'Alt leaves the crate behind');
+    await page.keyboard.press('Control+KeyZ');
+
+    // Placement ghosts are full pick boxes, coloured as debug colliders: stone blue for tiles.
+    const ghost = (tool) =>
+      page.evaluate((tool) => {
+        const b = placedBoxes(tool, { x: 3, z: 3 }, 0)[0];
+        return (
+          b && { key: b.key, height: +(b.max[1] - b.min[1]).toFixed(2), color: ghostColor(b.key) }
+        );
+      }, tool);
+    assert.deepEqual(await ghost('floor'), { key: 'blocks', height: 1, color: '#38bfff' });
+    const jelly = await ghost('spawn-0');
+    assert.equal(jelly.key, 'spawns');
+    assert.ok(jelly.height > 0.5, 'a jelly ghost has its full height');
+    assert.notEqual(jelly.color, '#38bfff', 'objects differ from tiles');
+
     // The hand tool keeps its cursor on the captured viewport while dragging the view.
     await page.keyboard.press('KeyH');
     const v = await screen([3, 0, 3]);

@@ -200,6 +200,24 @@ test('floor objects never add stone under themselves; wall mounts still need the
   assert.equal(cubes(), before + 1, 'a torch still hangs on a stone block');
 });
 
+test('a moved stone cube carries the objects on and beside it unless torn off alone', () => {
+  const m = new Model(room());
+  m.change(() => {
+    m.paint('crate', 4, 4, { voxel: true, y: 0 });
+    m.paint('torch', 4, 4, { voxel: true, y: 0, face: 'south' });
+  });
+  const tile = m.map.blocks.findIndex((b) => b.x === 4 && b.y === 0 && b.z === 4);
+  assert.deepEqual(
+    m.riders(tile).map((r) => r.key),
+    ['torches', 'crates'],
+  );
+  m.move('blocks', tile, 4, 4, 1, { carry: true });
+  assert.deepEqual([m.map.crates[0].y, m.map.torches[0].y], [1, 1], 'riders keep their footing');
+  m.undo();
+  m.move('blocks', tile, 4, 4, 1);
+  assert.deepEqual([m.map.crates[0].y, m.map.torches[0].y], [0, 0], 'alone leaves them behind');
+});
+
 test('a bridge is placed on its own, without a stone cube in its cell', () => {
   const m = new Model(room());
   m.change(() => m.erase(4, 3, 0));

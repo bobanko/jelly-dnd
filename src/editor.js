@@ -14,6 +14,7 @@ import * as LevelCamera from './camera/level-camera.js';
 import * as SharedCamera from './camera/shared-camera.js';
 import { editorI18n as JellyEditorI18n } from './editor/editor-i18n.js';
 import { syncBeholderGlyphs } from './game/beholder-glyphs.js';
+import { COLLIDER_COLORS } from './renderer/geometry/surfaces.js';
 
 const L = JellyLevels,
   M = JellyEditorModel,
@@ -136,6 +137,39 @@ const cubeTool = (value) =>
 // The eraser removes either terrain voxels or the objects placed on them, never both at once.
 const terrainKeys = new Set(['blocks', 'tiles', 'walls', 'grates']);
 const eraseLayer = (key) => (key ? (terrainKeys.has(key) ? 'terrain' : 'objects') : null);
+// Placement ghosts share the debug collider colours: masonry in stone blue, each object in
+// its own hue, so a ghost tile never reads as a ghost object.
+const ghostKinds = {
+  blocks: 'block',
+  tiles: 'floor',
+  grates: 'block',
+  walls: 'wall',
+  spawns: 'jelly',
+  goals: 'goal',
+  crates: 'crate',
+  archers: 'crate',
+  torches: 'torch',
+  plates: 'plate',
+  runes: 'plate',
+  sigils: 'plate',
+  portals: 'portal',
+  spikes: 'spikes',
+  pickups: 'pickup',
+  bridges: 'bridge',
+  lifts: 'lift',
+  conveyors: 'conveyor',
+  drones: 'pickup',
+  beholders: 'portal',
+};
+const ghostColor = (key) =>
+  '#' +
+  (COLLIDER_COLORS[ghostKinds[key]] || COLLIDER_COLORS.crate)
+    .map((v) =>
+      Math.round(v * 255)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('');
 const axisColors = { X: '#ef6a5b', Y: '#8fd66a', Z: '#5f9df2' };
 const grateAxes = [
   ['x', '↔', 'Along X', 'X'],
@@ -1736,8 +1770,10 @@ function point(event) {
       brushErase && gesture.eraseLayer
         ? pickBounds.filter((b) => eraseLayer(b.key) === gesture.eraseLayer)
         : moveObject
-          ? // An object being moved is never its own target.
-            pickBounds.filter((b) => b.key !== moveObject.key || b.index !== moveObject.index)
+          ? // What is being moved is never its own target.
+            ((group) => pickBounds.filter((b) => !group.has(b.key + ':' + b.index)))(
+              new Set(dragGroup().map((o) => o.key + ':' + o.index)),
+            )
           : pickBounds,
       null,
       layer,
@@ -1834,6 +1870,77 @@ function eraseBoxes(boxes) {
   }
   return removed;
 }
+// The brush settings a tool paints cell p with, at layer y.
+function paintOptions(p, activeTool, y) {
+  const [dx, dz] = beltDirection.value.split(',').map(Number),
+    speed = Math.max(0.2, Math.min(2.5, Number(beltSpeed.value) || 0.85));
+  return {
+    height: y,
+    y,
+    voxel: true,
+    dx,
+    dz,
+    speed,
+    ...(activeTool === 'grate' ? grateSettings : {}),
+    ...(activeTool === 'torch'
+      ? {
+          face: gesture?.face || p.face || (torchFace.value === 'auto' ? 'south' : torchFace.value),
+        }
+      : {}),
+    ...(activeTool === 'spikes'
+      ? {
+          face: gesture?.face || p.face || (spikeFace.value === 'auto' ? 'top' : spikeFace.value),
+          color: spikeColor.value === '' ? null : Number(spikeColor.value),
+        }
+      : {}),
+    ...(activeTool === 'bridge'
+      ? { color: bridgeColor.value === '' ? null : Number(bridgeColor.value) }
+      : {}),
+  };
+}
+// The pick boxes a tool would add at cell p: painted into an empty map, so the ghost has the
+// object's real size. Cached per tool and cell while the pointer rests.
+let ghostCache = { key: '', boxes: [] };
+function placedBoxes(activeTool, p, y) {
+  const options = paintOptions(p, activeTool, y),
+    key = JSON.stringify([activeTool, p.x, p.z, options]);
+  if (ghostCache.key !== key) {
+    let boxes = [];
+    try {
+      const probe = new M.Model(L.blank());
+      probe.paint(activeTool, p.x, p.z, options);
+      boxes = S.boxes(probe.map);
+    } catch {
+      boxes = [];
+    }
+    ghostCache = { key, boxes };
+  }
+  return ghostCache.boxes;
+}
+// What a move carries: the picked object, plus a stone cube's riders unless Alt tears it off.
+function dragGroup() {
+  if (!moveObject) return [];
+  return [
+    moveObject,
+    ...(moveObject.key === 'blocks' && !moveObject.alone ? model.riders(moveObject.index) : []),
+  ];
+}
+// The moved group's pick boxes, shifted from its current cell to cell p.
+function movedBoxes(p, y) {
+  const origin = model.map[moveObject.key][moveObject.index];
+  if (!origin) return [];
+  const d = [p.x - origin.x, origin.y === undefined ? 0 : y - origin.y, p.z - origin.z],
+    group = new Set(dragGroup().map((o) => o.key + ':' + o.index)),
+    main = moveObject.key + ':' + moveObject.index;
+  return (pickBounds ??= editorBoxes())
+    .filter((b) => group.has(b.key + ':' + b.index))
+    .sort((a, b) => (b.key + ':' + b.index === main) - (a.key + ':' + a.index === main))
+    .map((b) => ({
+      ...b,
+      min: b.min.map((v, k) => v + d[k]),
+      max: b.max.map((v, k) => v + d[k]),
+    }));
+}
 function paintCell(p, activeTool) {
   if (activeTool === 'erase') {
     if (gesture && !gesture.eraseLayer) gesture.eraseLayer = eraseLayer(p.key);
@@ -1849,32 +1956,7 @@ function paintCell(p, activeTool) {
   const y = p.y ?? gesture?.blockY ?? Number($('brush-height').value);
   if (!inside({ ...p, y })) return;
   try {
-    const [dx, dz] = beltDirection.value.split(',').map(Number),
-      speed = Math.max(0.2, Math.min(2.5, Number(beltSpeed.value) || 0.85));
-    model.paint(activeTool, p.x, p.z, {
-      height: y,
-      y,
-      voxel: true,
-      dx,
-      dz,
-      speed,
-      ...(activeTool === 'grate' ? grateSettings : {}),
-      ...(activeTool === 'torch'
-        ? {
-            face:
-              gesture?.face || p.face || (torchFace.value === 'auto' ? 'south' : torchFace.value),
-          }
-        : {}),
-      ...(activeTool === 'spikes'
-        ? {
-            face: gesture?.face || p.face || (spikeFace.value === 'auto' ? 'top' : spikeFace.value),
-            color: spikeColor.value === '' ? null : Number(spikeColor.value),
-          }
-        : {}),
-      ...(activeTool === 'bridge'
-        ? { color: bridgeColor.value === '' ? null : Number(bridgeColor.value) }
-        : {}),
-    });
+    model.paint(activeTool, p.x, p.z, paintOptions(p, activeTool, y));
     previewDirty = true;
     pickBounds = null;
     spatialCells = null;
@@ -1887,7 +1969,14 @@ function paintCell(p, activeTool) {
 function dropObject(p) {
   try {
     if (
-      model.move(moveObject.key, moveObject.index, p.x, p.z, p.y ?? Number($('brush-height').value))
+      model.move(
+        moveObject.key,
+        moveObject.index,
+        p.x,
+        p.z,
+        p.y ?? Number($('brush-height').value),
+        { carry: !moveObject.alone },
+      )
     )
       changed();
     selected = { x: p.x, y: p.y, z: p.z };
@@ -1963,7 +2052,7 @@ $('viewport').addEventListener('pointerdown', (event) => {
     if (p.key) {
       gesture = {
         tool: 'select',
-        drag: { key: p.key, index: p.index },
+        drag: { key: p.key, index: p.index, alone: event.altKey },
         x: event.clientX,
         y: event.clientY,
       };
@@ -2015,6 +2104,8 @@ $('viewport').addEventListener('pointermove', (event) => {
     invalidate();
     return;
   }
+  // Alt tears a stone cube off the objects standing on it; it can change mid-drag.
+  if (gesture?.drag) gesture.drag.alone = event.altKey;
   if (
     gesture?.drag &&
     !gesture.moving &&
@@ -2449,7 +2540,7 @@ function drawSpatialOverlay() {
     // A drag carries only the object or tile the ray hit, so only it stays outlined.
     const picked = new Set(
       moveObject
-        ? [moveObject.key + ':' + moveObject.index]
+        ? dragGroup().map((o) => o.key + ':' + o.index)
         : cellObjects(selected.x, selected.z, selected.y).map((o) => o.key + ':' + o.index),
     );
     for (const box of (pickBounds ??= editorBoxes()))
@@ -2528,7 +2619,7 @@ function drawSpatialOverlay() {
         local(0.1, 0.17, 0.04),
         local(-0.1, 0.17, 0.04),
       ],
-      color,
+      ghostColor('torches'),
       null,
       true,
     );
@@ -2581,46 +2672,40 @@ function drawSpatialOverlay() {
   const y = hover.y ?? layer;
   if (active === 'grate' || moveObject?.key === 'grates') {
     const p = moveObject?.key === 'grates' ? model.map.grates[moveObject.index] : grateSettings,
-      corners = grateCorners({ ...p, x: hover.x, y, z: hover.z });
-    path([...corners, corners[0]], color, fill, true);
+      corners = grateCorners({ ...p, x: hover.x, y, z: hover.z }),
+      tint = ghostColor('grates');
+    path([...corners, corners[0]], tint, tint + '24', true);
     return;
   }
-  square(hover, y + 0.045, color, fill, active !== 'select');
-  if (active === 'select' && !moveObject && hover.key) {
-    const box = (pickBounds ??= editorBoxes()).find(
-      (b) => b.key === hover.key && b.index === hover.index,
-    );
+  if (active === 'select' && !moveObject) {
+    square(hover, y + 0.045, color, fill);
+    const box =
+      hover.key &&
+      (pickBounds ??= editorBoxes()).find((b) => b.key === hover.key && b.index === hover.index);
     if (box) outlineBox(box, color, true);
     return;
   }
-  const height =
-    active === 'crate-large' || active === 'barrel'
-      ? 0.98
-      : active === 'crate' || active.startsWith('spawn-')
-        ? 0.84
-        : active === 'archer'
-          ? 1.2
-          : cubeTool(active) || moveObject?.key === 'blocks'
-            ? 1
-            : moveObject?.key === 'crates'
-              ? 0.84
-              : 0;
-  if (height) {
-    const cube = cubeTool(active) || moveObject?.key === 'blocks',
-      top = cube ? y + 0.045 : y + height,
-      base = cube ? y - 1 : y;
-    for (const dx of [-0.46, 0.46])
-      for (const dz of [-0.46, 0.46])
-        path(
-          [
-            [hover.x + dx, base, hover.z + dz],
-            [hover.x + dx, top, hover.z + dz],
-          ],
-          color,
-          null,
-          true,
-        );
-    square(hover, top, color, null, true);
+  // The ghost is the real pick box of what lands here: the moved group or the new object.
+  const ghosts = moveObject ? movedBoxes(hover, y) : placedBoxes(active, hover, y);
+  if (!ghosts.length) {
+    square(hover, y + 0.045, color, fill, true);
+    return;
+  }
+  for (const [i, box] of ghosts.entries()) {
+    const tint = ghostColor(box.key);
+    if (!i)
+      path(
+        [
+          [box.min[0], box.min[1], box.min[2]],
+          [box.max[0], box.min[1], box.min[2]],
+          [box.max[0], box.min[1], box.max[2]],
+          [box.min[0], box.min[1], box.max[2]],
+        ],
+        tint,
+        tint + '24',
+        true,
+      );
+    outlineBox(box, tint, true);
   }
 }
 function rebuildPreview() {
