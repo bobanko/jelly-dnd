@@ -208,31 +208,18 @@ export function pressureButton(mesh, center, color, index) {
     (index * 7 + 2) % 16,
   );
 }
-// The finish: a square, static take on the button. A low dark socket (the button well's
-// rim and floor, raised on the block top instead of cut into it) holds a lacquered square
+// The finish: a square, static take on the button. A low socket (a rim of the blocks'
+// masonry around a dark floor, raised on the block top instead of cut into it) holds a lacquered square
 // cap in the hero slot's colour; the slot's rune is laid on top (see props.js goals).
 export const GOAL_CAP_TOP = 0.05;
-const GOAL_COLORS = ['green', 'blue', 'red', 'violet', 'amber'];
+const GOAL_COLORS = ['green', 'blue', 'red', 'violet', 'amber'],
+  GOAL_STONE = [0.24, 0.205, 0.165];
 export function goalSocket(mesh, center) {
   const [x, y, z] = center;
   box(mesh, [x, y + 0.004, z], [0.76, 0.008, 0.76], [0.027, 0.03, 0.029], 0.003, 13, 2);
   for (const side of [-1, 1]) {
-    box(
-      mesh,
-      [x, y + 0.017, z + side * 0.373],
-      [0.8, 0.034, 0.054],
-      [0.09, 0.095, 0.093],
-      0.012,
-      12,
-    );
-    box(
-      mesh,
-      [x + side * 0.373, y + 0.017, z],
-      [0.054, 0.034, 0.8],
-      [0.09, 0.095, 0.093],
-      0.012,
-      12,
-    );
+    box(mesh, [x, y + 0.017, z + side * 0.373], [0.8, 0.034, 0.054], GOAL_STONE, 0.012, 0);
+    box(mesh, [x + side * 0.373, y + 0.017, z], [0.054, 0.034, 0.8], GOAL_STONE, 0.012, 0);
   }
 }
 export function goalButton(mesh, center, slot) {
