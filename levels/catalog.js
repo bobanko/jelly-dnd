@@ -59,6 +59,7 @@ const catalog = {
         'ds-3-broken.json',
       ],
     },
+    'sigil-test-01.json',
   ],
   // Dark World: a level's file -> its darker twin's. The twin opens once the level is finished
   // in a run that has put out every one of its torches, and follows it in the level list.

@@ -108,6 +108,63 @@ test('rune conditions and labels', () => {
   assert.equal(runeLabel('=', 7), 'Σ=7');
 });
 
+test('Sevenfold Crossing requires the correct sum and is playable without the roll key', () => {
+  const key = 'sigil-test-01',
+    definition = Levels.read(Levels.level(key));
+  assert.equal(Levels.levelKind(key), 'extra');
+  assert.deepEqual(Levels.issues(definition), []);
+
+  const east = { x: 1, z: 0 },
+    west = { x: -1, z: 0 },
+    south = { x: 0, z: 1 };
+  const approach = (dropTicks) => {
+    const { world, bodies, players, goals } = Levels.instantiate(definition, Physics, Soft),
+      step = (ticks, input = []) => {
+        // The game releases movement during a fall and resumes keys still held on landing.
+        const falling = new Set();
+        for (let i = 0; i < ticks; i++) {
+          const events = world.step(
+            bodies,
+            input.map((direction, player) => (falling.has(player) ? undefined : direction)),
+          );
+          for (const event of events) {
+            if (event.type === 'fall' || event.type === 'death') falling.add(event.player);
+            if (event.type === 'land') falling.delete(event.player);
+          }
+        }
+      };
+    step(120);
+    step(dropTicks, [east, west]);
+    step(120);
+    step(54, [south, south]);
+    step(340);
+    return { world, players, goals, step };
+  };
+
+  // Releasing movement early leaves both dice on six, which keeps the lifts down.
+  const wrong = approach(90);
+  assert.deepEqual(wrong.world.runeState(wrong.world.runeGroups[0], wrong.players), {
+    faces: [6, 6],
+    sum: 12,
+    state: 'partial',
+  });
+  assert.ok(wrong.world.lifts.every((lift) => lift.height === lift.base));
+  wrong.step(120, [south, south]);
+  assert.ok(wrong.players.every((p) => p.deaths === 1));
+
+  const { world, players, goals, step } = approach(115);
+  assert.deepEqual(world.runeState(world.runeGroups[0], players), {
+    faces: [3, 4],
+    sum: 7,
+    state: 'active',
+  });
+  assert.ok(world.lifts.every((lift) => lift.height === lift.top));
+  step(200, [south, south]);
+  step(120);
+  assert.equal(world.runeState(world.runeGroups[0], players).state, 'idle');
+  assert.ok(players.every((p, i) => p.deaths === 0 && world.goalActive(goals[i], p)));
+});
+
 test('a cube jelly reports the die face on top as it is turned', () => {
   const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   assert.equal(Soft.topFace(identity), 1);
