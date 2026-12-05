@@ -163,8 +163,9 @@ export class Model {
       this.map.grates.push(p);
       return;
     }
+    // Floor objects never add stone under themselves: the floor is painted separately.
     if (/^(spawn|goal)-[0-4]$/.test(tool)) {
-      this.cube(x, y, z);
+      this.layer(y);
       this.map[tool.startsWith('spawn') ? 'spawns' : 'goals'][Number(tool.slice(-1))] = { x, y, z };
       return;
     }
@@ -230,7 +231,9 @@ export class Model {
         existing = this.map.spikes.find((p) => same(p) && (p.face || 'top') === face);
       if (!existing && this.map.spikes.length >= levelFormat.limits.spikes)
         throw new Error('Object limit reached.');
-      this.cube(x, y, z);
+      // Wall spikes hang on a stone block; floor spikes leave the floor to the brush.
+      if (face === 'top') this.layer(y);
+      else this.cube(x, y, z);
       if (face === 'top') {
         for (const other of surface.filter((k) => k !== 'spikes'))
           this.map[other] = this.map[other].filter((p) => !same(p));
@@ -255,9 +258,7 @@ export class Model {
     if (!existing && this.map[key].length >= levelFormat.limits[key])
       throw new Error('Object limit reached.');
     if (key === 'portals' && existing?.color === tool.slice(7)) return;
-    // Bridges and lifts fill their cell on their own; everything else stands on a stone cube.
-    if (key === 'bridges' || key === 'lifts') this.layer(y);
-    else this.cube(x, y, z);
+    this.layer(y);
     const groups = surface.includes(key)
       ? surface
       : props.includes(key)
@@ -492,8 +493,9 @@ export class Model {
             throw new Error('This cell already contains another block.');
           this.layer(height);
           if (!Number.isInteger(height)) throw new Error('Y must be an integer.');
-        } else if (key === 'bridges' || key === 'lifts') this.layer(height);
-        else if (key !== 'drones' && key !== 'beholders') this.cube(x, height, z);
+        } else if (key === 'torches' || (key === 'spikes' && p.face && p.face !== 'top'))
+          this.cube(x, height, z);
+        else this.layer(height);
         const delta = height - (p.y || 0);
         Object.assign(p, { x, y: height, z });
         if (key === 'walls') p.base += delta;

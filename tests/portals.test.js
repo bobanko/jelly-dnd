@@ -26,7 +26,11 @@ test('all hero portal colours roundtrip through both editor placement paths and 
     const m = new Model(L.blank());
     m.change(() => m.paint('spawn-0', 15, 15));
     m.change(() => m.paint('goal-0', 15, 14));
+    // Voxel placement leaves the floor to the brush.
+    const floor = (x, z) => voxel && m.change(() => m.paint('floor', x, z, { voxel, y: 0 }));
     L.portalColors.forEach((c, i) => {
+      floor(i * 2, 2);
+      floor(i * 2, 5);
       m.change(() => m.paint('portal-' + c.id, i * 2, 2, { voxel, y: 0 }));
       assert.ok(
         L.issues(m.map).some((s) => s.startsWith(c.name + ' portal:')),
@@ -173,8 +177,15 @@ test('editor accepts large chains, preserves order on repaint, allows ordering a
   m.change(() => m.paint('spawn-0', 15, 15));
   m.change(() => m.paint('goal-0', 15, 14));
   for (let n = 0; n < 20; n++)
-    m.change(() => m.paint('portal-violet', n % 10, Math.floor(n / 10), { voxel: true, y: 0 }));
-  for (let n = 0; n < 3; n++) m.change(() => m.paint('portal-amber', n, 4, { voxel: true, y: 0 }));
+    m.change(() => {
+      m.paint('floor', n % 10, Math.floor(n / 10), { voxel: true, y: 0 });
+      m.paint('portal-violet', n % 10, Math.floor(n / 10), { voxel: true, y: 0 });
+    });
+  for (let n = 0; n < 3; n++)
+    m.change(() => {
+      m.paint('floor', n, 4, { voxel: true, y: 0 });
+      m.paint('portal-amber', n, 4, { voxel: true, y: 0 });
+    });
   assert.equal(m.map.portals.length, 23);
   assert.deepEqual(L.issues(m.map), []);
   const before = L.copy(m.map);

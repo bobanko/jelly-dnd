@@ -170,6 +170,7 @@ test('lift and portal support their selected XYZ layer, with an independent lowe
   assert.equal(r.world.heightAt(3, 3, 0.2), 0);
   assert.equal(r.world.heightAt(3, 3), 3);
   m.change(() => m.paint('portal-violet', 2, 3, { voxel: true, y: 0 }));
+  m.change(() => m.paint('floor', 2, 3, { voxel: true, y: 3 }));
   m.change(() => m.paint('portal-violet', 2, 3, { voxel: true, y: 3 }));
   assert.equal(m.map.portals.length, 2);
   assert.deepEqual(
@@ -177,6 +178,26 @@ test('lift and portal support their selected XYZ layer, with an independent lowe
     [0, 3],
   );
   assert.deepEqual(L.issues(m.map), []);
+});
+
+test('floor objects never add stone under themselves; wall mounts still need their block', () => {
+  const m = new Model(room()),
+    cubes = () => m.map.blocks.length,
+    before = cubes();
+  for (const [tool, x] of [
+    ['spawn-1', 1],
+    ['goal-1', 2],
+    ['crate', 3],
+    ['plate', 4],
+    ['spikes', 5],
+    ['portal-violet', 6],
+  ])
+    m.change(() => m.paint(tool, x, 5, { voxel: true, y: 2 }));
+  assert.equal(cubes(), before, 'nothing placed in the air grows a cube');
+  m.move('crates', 0, 6, 6, 3);
+  assert.equal(cubes(), before, 'moving keeps the floor untouched');
+  m.change(() => m.paint('torch', 1, 1, { voxel: true, y: 2, face: 'south' }));
+  assert.equal(cubes(), before + 1, 'a torch still hangs on a stone block');
 });
 
 test('a bridge is placed on its own, without a stone cube in its cell', () => {
