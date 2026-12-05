@@ -1,7 +1,7 @@
 import { grateFrame } from '../world/grates.js';
 import { grate } from './geometry/grate.js';
 import { rotateBridgeMesh, mossAt, box } from './mesh.js';
-import { OAK_WOOD, OAK_FRAME, bridgeOakPlank } from './geometry/wood.js';
+import { woodenBridge } from './geometry/bridge.js';
 import { phaseTints, BUTTON_HOLE } from './geometry/mechanisms.js';
 import { phaseBlock, phaseGroundGlow, goalRune } from './geometry/runes.js';
 import { torchDecor, scatterDecor } from './geometry/decor.js';
@@ -349,58 +349,7 @@ export const sceneMethods = {
       .forEach((bridge) => {
         const mesh = wood;
         const from = mesh.length;
-        const x = bridge.x,
-          z = bridge.z,
-          seed = bridge.x * 31 + bridge.z * 17;
-        // A heavy plank bridge: thick crosswise oak boards on two deep stringers that hang
-        // below the deck, darker than crate wood, with iron straps riveted across both ends.
-        for (const side of [-1, 1]) {
-          bridgeOakPlank(
-            mesh,
-            [x + side * 0.36, -0.17, z],
-            [0.16, 0.3, 0.98],
-            OAK_FRAME.map((value) => value * 0.46),
-            seed + side,
-            0.02,
-          );
-          // Iron caps on the stringer ends, where they rest on the banks.
-          for (const end of [-1, 1])
-            box(
-              mesh,
-              [x + side * 0.36, -0.17, z + end * 0.47],
-              [0.18, 0.32, 0.05],
-              [0.15, 0.13, 0.11],
-              0.012,
-              12,
-              1,
-            );
-        }
-        for (let n = 0; n < 5; n++) {
-          const boardZ = z + (n - 2) * 0.19,
-            brightness = 0.52 + ((n * 3 + seed) % 5) * 0.04;
-          bridgeOakPlank(
-            mesh,
-            [x, -0.055 + (n % 3) * 0.003, boardZ],
-            [0.9, 0.11, 0.172],
-            OAK_WOOD.map((value) => value * brightness),
-            seed + n + 5,
-            0.016,
-          );
-        }
-        for (const end of [-1, 1]) {
-          const strapZ = z + end * 0.38;
-          box(mesh, [x, 0.006, strapZ], [0.92, 0.018, 0.07], [0.17, 0.15, 0.13], 0.006, 12, 1);
-          for (const across of [-0.36, -0.12, 0.12, 0.36])
-            box(
-              mesh,
-              [x + across, 0.018, strapZ],
-              [0.035, 0.016, 0.035],
-              [0.55, 0.42, 0.25],
-              0.012,
-              12,
-              2,
-            );
-        }
+        woodenBridge(mesh, bridge.x, bridge.z);
         parts.push({ bridge: level.bridges.indexOf(bridge), from, to: mesh.length });
       });
     // Spectral bridges also carry opaque pieces in the wood buffer: the glowing rune of their
