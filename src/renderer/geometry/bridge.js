@@ -25,8 +25,8 @@ export function woodenBridge(mesh, x, z) {
   for (const side of [-1, 1])
     bridgeOakPlank(
       mesh,
-      [x + side * 0.36, -0.17, z],
-      [0.16, 0.3, 0.98],
+      [x + side * 0.36, -0.135, z],
+      [0.16, 0.14, 0.98],
       OAK_FRAME.map((value) => value * 0.46),
       seed + side,
       0.012,
@@ -55,17 +55,17 @@ export function woodenBridge(mesh, x, z) {
         mesh[k + offset + 2] = (offset ? 0 : boardZ) + px * s + pz * c;
       }
   }
-  for (const end of [-1, 1]) {
-    const strapZ = z + end * 0.38;
-    iron(mesh, [x, 0.012, strapZ], [0.89, 0.024, 0.075]);
-    for (const across of [-0.13, 0.13]) rivet(mesh, [x + across, 0.027, strapZ], 1);
-    for (const side of [-1, 1]) {
-      const capX = x + side * 0.36,
-        capZ = z + end * 0.404;
+  for (const side of [-1, 1]) {
+    const capX = x + side * 0.36;
+    // Each strap crosses all five boards and fastens them to the stringer underneath.
+    iron(mesh, [capX, 0.012, z], [0.075, 0.024, 0.98]);
+    for (const board of [-1, 0, 1]) rivet(mesh, [capX, 0.027, z + board * 0.19], 1);
+    for (const end of [-1, 1]) {
+      const capZ = z + end * 0.404;
       // Broad corner plates fold down over both exposed faces and cap the stringer ends.
       iron(mesh, [capX, 0.025, capZ], [0.174, 0.036, 0.19]);
-      iron(mesh, [capX, -0.141, z + end * 0.485], [0.174, 0.368, 0.028]);
-      iron(mesh, [x + side * 0.441, -0.053, capZ], [0.028, 0.192, 0.19]);
+      iron(mesh, [capX, -0.083, z + end * 0.485], [0.174, 0.252, 0.028]);
+      iron(mesh, [x + side * 0.441, -0.035, capZ], [0.028, 0.156, 0.19]);
       rivet(mesh, [capX, 0.045, capZ], 1);
       rivet(mesh, [capX, -0.075, z + end * 0.501], 2, end);
       rivet(mesh, [x + side * 0.457, -0.052, capZ], 0, side);
