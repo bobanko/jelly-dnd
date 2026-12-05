@@ -1,39 +1,39 @@
 # Пока горит
 
-Короткая песня для jelly-dnd, около двух минут. Тёмный литургический гимн вместо баллады или вальса: фисгармония, колокол, гусли, медленный шаг процессии. Аранжировка не нарастает, а убывает: с каждым погашенным факелом пропадает один инструмент.
+Короткая песня для jelly-dnd, около двух минут. Музыка — в стиле «Я за спиной», «Как тебя звали?», «Мы выйдем вдвоём» и «Держите форму»: тёмный театральный фолк-рок с готическим оттенком и индустриальной фактурой. Особый приём этой песни: аранжировка не нарастает, а убывает. С каждым погашенным факелом пропадает один инструмент.
 
 Жрец и магесса, превращённые в желейные кубы, стоят в зале с четырьмя факелами на стене обрыва. Жрец верит, что огни — глаза бога: пока они горят, он смотрит на них. Магесса гасит их один за другим: говорят, во тьме лежит другая сторона подземелья, где ещё есть сила. На последнем факеле она срывается на шипы, и все огни вспыхивают снова. Некромант ласково объясняет, отчего они загораются. Тогда жрец гасит их сам.
 
 ## Музыкальный промпт
 
-992 символов с пробелами, без внешних переносов строк и Markdown-разметки.
+942 символов с пробелами, без внешних переносов строк и Markdown-разметки.
 
 ```text
-Short Russian dark liturgical folk hymn, slow processional 4/4, 68 BPM, about 2 minutes. Solemn, eerie, dark irony. Modal minor melody like old plainchant. Harmonium drone, low hand bell, plucked gusli, soft frame drum, bowed double bass. Arrangement subtracts: each time a torch hisses out, one instrument drops away. THREE DISTINCT VOICES, never blend or swap: PRIEST: MALE, warm clear baritone, plainchant style, narrow range, reverent, church reverb. MAGE: FEMALE, low dry contralto, mocking, half-spoken. NECROMANCER: SPOKEN ONLY, kindly elderly male voice, warm bedtime-storyteller tone, close and dry, no effects, never sings. Solo sections only, no duets, choir or backing vocals. Short refrain by PRIEST only, repeated once with a changed line. A hiss and a single bell toll for each torch. One sudden full swell, then a bare chanted countdown. Total silence; a cold shimmering synth pad, the only electronic sound, under a quiet spoken ending. Immediate stop. Clear Russian diction.
+Russian dark theatrical folk-rock ballad, gothic undertones, gritty industrial textures, ominous mid-tempo stomp, 92 BPM, about 2 minutes. Minor-key storytelling melody, low distorted guitar, droning bass, dry metallic percussion, sparse organ, rough bowed strings. Drama, bitter black humor, a sinister twist. THREE DISTINCT FIXED VOICES, never blend or swap: PRIEST: MALE, very low clean basso profundo, heavy chest resonance, solemn chant-like phrasing, no rasp. MAGE: FEMALE, low dry smoky contralto, mocking, half-spoken. NECROMANCER: SPOKEN ONLY, velvet elderly male voice, warm, amused, politely menacing, close and dry, never sings. Solo sections only, no duets or choir. Each time a torch hisses out, one instrument drops away. One sudden full swell, then a bare chanted countdown, total silence, a cold synth drone under the spoken ending. Clear Russian diction. No glossy pop, cheerful comedy, heroic fanfares or symphonic bombast.
 ```
 
 Ограничения (поле Exclude styles):
 
 ```text
-Distorted guitars, rock drums, heavy metal, growls, demonic voice, duet harmonies, choir, gospel, epic orchestra, cinematic build, pop beat, cheerful tone, Christmas bells, sleigh bells, music box, long instrumental solos.
+Choir, gospel, church hymn, growls, metal screaming, epic orchestra, cinematic build, pop beat, cheerful tone, Christmas bells, sleigh bells, music box, long instrumental solos.
 ```
 
 ## Голоса
 
-- Жрец: мужской, тёплый чистый баритон, подача как у древнего распева: узкий диапазон, благоговейно, с храмовой реверберацией.
+- Жрец: мужской, очень низкий чистый бас, грудной тембр, торжественная подача, близкая к распеву, без хрипа.
 - Магесса: женский, низкое сухое контральто, насмешливо, наполовину говорком.
-- Некромант: только речь, без пения и без эффектов. Добрый пожилой голос, как у дедушки, который читает сказку на ночь, у самого микрофона. Вместо гротеска и шёпота — ласка.
+- Некромант: только речь, без пения. Бархатный пожилой голос, тёплый и насмешливо-вежливый, у самого микрофона, как маг в «Держите форму». Угроза прячется за лаской.
 
-Колокол и шипение отмечают каждый погашенный факел. После гибели магессы все инструменты разом возвращаются, а финальный отсчёт жреца звучит почти без сопровождения. Единственный электронный звук — холодный мерцающий пэд в самом конце: так звучит Dark World.
+Шипение отмечает каждый погашенный факел. После гибели магессы все инструменты разом возвращаются, а финальный отсчёт жреца звучит почти без сопровождения. В самом конце, в тишине, звучит холодный электронный гул: так звучит Dark World.
 
 ## Текст песни
 
 ```text
-[Intro — PRIEST ONLY, chanted on one note, harmonium drone]
+[Intro — PRIEST ONLY, chanted on one note over a low drone]
 Пока горит — Ты видишь нас.
 Аминь.
 
-[Verse 1 — PRIEST ONLY, male baritone, plainchant hymn]
+[Verse 1 — PRIEST ONLY, very low clean bass, solemn]
 За что нас Он сделал прозрачной водой?
 Наш грех — на просвет, как монета на дне.
 Он не отвернулся. Он смотрит за мной:
@@ -45,7 +45,7 @@ Distorted guitars, rock drums, heavy metal, growls, demonic voice, duet harmonie
 Но шепчут, что сила — во тьме. Помолчи.
 И я наклоняюсь к огню на скале.
 
-[A wet hiss. One bell toll. One instrument drops out.]
+[A wet hiss. One instrument drops out.]
 
 [Refrain — PRIEST ONLY]
 Три глаза осталось. Он смотрит. Он здесь.
@@ -55,7 +55,7 @@ Distorted guitars, rock drums, heavy metal, growls, demonic voice, duet harmonie
 Святоша, твой Бог — это пакля и жир.
 Задую — и мне отворится тот мир.
 
-[Two hisses. Two bell tolls. The music thins to a drone.]
+[Two hisses. The music thins to a drone.]
 
 [Refrain — PRIEST ONLY, slower, unsure]
 Один только глаз. Ты же видишь — Он здесь.
@@ -78,14 +78,14 @@ Distorted guitars, rock drums, heavy metal, growls, demonic voice, duet harmonie
 Так вот чем Ты светишь. Так вот чей Ты глаз.
 Я сам погашу — за неё и за нас.
 
-[PRIEST ONLY — chanted countdown on one note, a hiss and a bell after each]
+[PRIEST ONLY — chanted countdown on one note, a hiss after each]
 Четыре.
 Три.
 Два.
 ...
 Один.
 
-[Total silence. A cold shimmering synth pad fades in.]
+[Total silence. A cold synth drone fades in.]
 
 [PRIEST ONLY — spoken, hushed]
 Темно.
