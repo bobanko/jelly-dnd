@@ -372,10 +372,7 @@ const BELT_HALF = 0.4,
 // chevrons are drawn by solidFS (material 16); the segmented copper rails, rivets and the end
 // rollers are geometry. Rollers close only the ends that do not join another belt. A belt
 // fed only from one side (`turn` -1 left, 1 right) bends round the inner corner instead.
-export function conveyorTile(
-  mesh,
-  { code, speed, openBack, openFront, tips = false, railLeft = true, railRight = true, turn = 0 },
-) {
+export function conveyorTile(mesh, { code, speed, openBack, openFront, tips = false, turn = 0 }) {
   const copper = [0.5, 0.26, 0.12],
     slate = [0.31, 0.255, 0.21],
     up = [0, 1, 0],
@@ -501,10 +498,8 @@ export function conveyorTile(
     mesh[k + 11] = speed;
   }
   const rails = [];
-  if (!turn) {
-    if (railLeft) rails.push({ path: straight(-RAIL), length: 1 });
-    if (railRight) rails.push({ path: straight(RAIL), length: 1 });
-  } else
+  if (!turn) rails.push({ path: straight(-RAIL), length: 1 }, { path: straight(RAIL), length: 1 });
+  else
     rails.push(
       { path: arc(0.5 - RAIL, 4, 1 / 3), length: 1 / 3 },
       { path: arc(0.5 + RAIL, 16, 4 / 3), length: 4 / 3 },
@@ -560,7 +555,6 @@ export function conveyorTile(
       mesh[k + 11] = speed;
     }
     for (const side of [-1, 1]) {
-      if (!turn && !(side < 0 ? railLeft : railRight)) continue;
       const x = side * RAIL,
         knuckle = 0.056 + (end > 0 && tipping ? TIP_RISE : 0);
       sweep(

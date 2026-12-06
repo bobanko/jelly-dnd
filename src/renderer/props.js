@@ -834,24 +834,23 @@ export const propsMethods = {
             ),
           feeds = (o) => o && o.x + (o.dx || 0) === belt.x && o.z + (o.dz ?? 1) === belt.z,
           openBack = !feeds(beltAt(-dx, -dz)),
-          // Local side s lies at world offset (dz * s, -dx * s).
-          railLeft = !feeds(beltAt(-dz, dx)),
-          railRight = !feeds(beltAt(dz, -dx));
+          // Local side s lies at world offset (dz * s, -dx * s). A side feeder only bends
+          // the belt (below); a straight belt keeps its rail there, and the feeder tips over it.
+          fedLeft = feeds(beltAt(-dz, dx)),
+          fedRight = feeds(beltAt(dz, -dx));
         return {
           y,
           dx,
           dz,
           ahead: beltAt(dx, dz),
           openBack,
-          railLeft,
-          railRight,
           // Fed from just one side and nothing behind: the belt bends round that corner.
-          turn: openBack && railLeft !== railRight ? (railLeft ? 1 : -1) : 0,
+          turn: openBack && fedLeft !== fedRight ? (fedRight ? 1 : -1) : 0,
         };
       };
       for (const belt of level.world.conveyors) {
         const from = mesh.length,
-          { y, dx, dz, ahead, openBack, railLeft, railRight, turn } = beltShape(belt),
+          { y, dx, dz, ahead, openBack, turn } = beltShape(belt),
           code = dx > 0 ? 1 : dx < 0 ? 3 : dz < 0 ? 2 : 0,
           // A belt that runs into the side of a straight crosswise belt lifts its end over
           // that belt, as if tipping its load onto it.
@@ -865,8 +864,6 @@ export const propsMethods = {
           openBack,
           openFront: !ahead,
           tips,
-          railLeft,
-          railRight,
           turn,
         });
         for (let k = from; k < mesh.length; k += 12)
