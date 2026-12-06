@@ -1058,6 +1058,29 @@ body.preview-mode .viewport-footer > span:nth-child(2) {
   color: #b7b7a0;
   margin-bottom: 7px;
 }
+/* The R / Shift+R keys that turn the object, at the right of its direction group's title. */
+.block-colors legend:has(.turn-keys) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+.turn-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  color: #8f9a88;
+  white-space: nowrap;
+}
+.turn-arrow {
+  margin-left: 4px;
+  font-size: 12px;
+}
+.turn-keys kbd {
+  margin: 0 1px;
+  padding: 1px 3px;
+}
 .color-options {
   display: flex;
   align-items: center;

@@ -246,6 +246,18 @@ const panKeys = new Set(),
 const editingField = (target) =>
   target?.closest('input,select,textarea,[contenteditable]:not([contenteditable="false"])');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Direction groups of objects that R turns (see turnObjects).
+const TURNABLE_GROUPS = new Set([
+  'Belt',
+  'Belt direction',
+  'Grate direction',
+  'Spike attachment',
+  'Torch attachment',
+  'Beam direction',
+  'Gaze direction',
+  'Barrel axis',
+  'Direction',
+]);
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -772,8 +784,25 @@ function directionRadios(
   ],
 ) {
   const group = element('fieldset', undefined, 'block-colors direction-radios'),
-    options = element('div', undefined, 'direction-options');
-  group.append(element('legend', title));
+    options = element('div', undefined, 'direction-options'),
+    legend = element('legend', title);
+  // Groups the R key turns show its keys, with turning arrows for the action.
+  if (TURNABLE_GROUPS.has(title)) {
+    const keys = element('span', undefined, 'turn-keys'),
+      hint = 'R turns clockwise, Shift+R counterclockwise';
+    keys.title = hint;
+    keys.setAttribute('aria-label', hint);
+    keys.setAttribute('role', 'note');
+    const arrow = (glyph) => {
+      const icon = element('span', glyph, 'turn-arrow');
+      icon.setAttribute('aria-hidden', 'true');
+      return icon;
+    };
+    keys.append(arrow('↻'), element('kbd', 'R'), arrow('↺'), element('kbd', 'Shift'), '+');
+    keys.append(element('kbd', 'R'));
+    legend.append(keys);
+  }
+  group.append(legend);
   for (const [v, arrow, label, axis] of choices) {
     const row = element('label'),
       input = element('input'),
@@ -3075,6 +3104,48 @@ $('play').onclick = () => {
     toast('Could not prepare level test: ' + error.message);
   }
 };
+// R turns what has a direction a quarter turn clockwise (Shift+R the other way): the active
+// tool's brush if it has a direction, otherwise the objects in the selected cell.
+function turnBrush(turns) {
+  const face = (setting, name) => {
+    if (setting.value === 'auto' || setting.value === 'top') return false;
+    setting.value = JellyEditorModel.turnFace(setting.value, turns);
+    for (const input of document.querySelectorAll(`input[name="${name}"]`))
+      input.checked = input.value === setting.value;
+    return true;
+  };
+  if (tool === 'conveyor') {
+    const [dx, dz] = beltDirection.value.split(',').map(Number);
+    beltDirection.value = JellyEditorModel.turnVector(dx, dz, turns).join(',');
+    for (const input of document.querySelectorAll('input[name="belt-direction"]'))
+      input.checked = input.value === beltDirection.value;
+    return true;
+  }
+  if (tool === 'grate') {
+    JellyEditorModel.turnObject('grates', grateSettings, turns);
+    renderGrateBrush();
+    return true;
+  }
+  if (tool === 'spikes') return face(spikeFace, 'spike-face');
+  if (tool === 'torch') return face(torchFace, 'torch-face');
+  return false;
+}
+function turnObjects(turns) {
+  if (turnBrush(turns)) {
+    refreshHover();
+    invalidate();
+    return;
+  }
+  if (!selected) return;
+  const targets = cellObjects(selected.x, selected.z, selected.y).filter(({ key, p }) =>
+    JellyEditorModel.turnObject(key, structuredClone(p), turns),
+  );
+  if (targets.length)
+    edit((map) => {
+      for (const { key, index } of targets)
+        JellyEditorModel.turnObject(key, map[key][index], turns);
+    });
+}
 addEventListener('keydown', (event) => {
   // The levels popup keeps its own keys: Tab, Enter, Escape.
   if ($('levels-dialog').open) return;
@@ -3151,6 +3222,10 @@ addEventListener('keydown', (event) => {
   if (event.code === 'KeyH') selectTool('pan');
   if (!event.repeat && event.code === 'KeyQ') turnCamera(-Math.PI / 4);
   if (!event.repeat && event.code === 'KeyE') turnCamera(Math.PI / 4);
+  if (event.code === 'KeyR') {
+    event.preventDefault();
+    turnObjects(event.shiftKey ? -1 : 1);
+  }
   if (event.code === 'Delete' && selected) {
     const targets = eraseTargets(selected, selected, selected.y ?? 0);
     edit(() => eraseBoxes(targets));

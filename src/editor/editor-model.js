@@ -630,3 +630,39 @@ export function randomLevelName(used = new Set(), random = Math.random) {
 }
 
 export { surface, props };
+// Turning objects a quarter turn about the vertical: turns 1 is clockwise seen from above with
+// north up (north → east → south → west), -1 the other way.
+const FACES = ['north', 'east', 'south', 'west'];
+export const turnFace = (face, turns) =>
+  FACES.includes(face) ? FACES[(FACES.indexOf(face) + turns + 4) % 4] : face;
+// A grid direction (dx, dz) turned: clockwise takes north (0, -1) to east (1, 0).
+export const turnVector = (dx, dz, turns) => (turns > 0 ? [-dz || 0, dx] : [dz, -dx || 0]);
+// Turns one object in place; returns whether it has a direction to turn.
+export function turnObject(key, p, turns) {
+  if (key === 'conveyors' || key === 'archers' || key === 'beholders') {
+    [p.dx, p.dz] = turnVector(p.dx || 0, p.dz ?? 1, turns);
+    return true;
+  }
+  if (key === 'torches' || (key === 'spikes' && p.face && p.face !== 'top')) {
+    p.face = turnFace(p.face, turns);
+    return true;
+  }
+  if (key === 'drones' && p.direction) {
+    p.direction = turnFace(p.direction, turns);
+    return true;
+  }
+  if (key === 'crates' && p.barrel) {
+    p.barrel = p.barrel === 'x' ? 'z' : 'x';
+    return true;
+  }
+  if (key === 'grates') {
+    // A standing grate's offset runs across its axis: along z for axis x, along x for axis z.
+    // Turned, the boundary it stands on turns with it; a lying grate only turns its bars.
+    const offset = p.offset ?? 0,
+      standing = p.plane !== 'horizontal';
+    if (standing && offset) p.offset = (p.axis === 'z') === turns > 0 ? offset : -offset;
+    p.axis = p.axis === 'z' ? 'x' : 'z';
+    return true;
+  }
+  return false;
+}

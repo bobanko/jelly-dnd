@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { World } from '../src/world/physics.js';
 import { System } from '../src/world/soft-body.js';
 import L from '../src/world/levels.js';
-import { Model } from '../src/editor/editor-model.js';
+import { Model, turnObject } from '../src/editor/editor-model.js';
 function scene(positions = [[2, 3, 0]], rigid = false) {
   const floor = new Set();
   for (let x = 0; x <= 10; x++) for (let z = 0; z <= 6; z++) floor.add(`${x},${z}`);
@@ -201,4 +201,29 @@ test('a belt picks the colour of the speed preset nearest its speed', async () =
     [0.6, 1.2, 1.8, 2.4],
   );
   assert.deepEqual([0.2, 0.85, 0.95, 1.4, 1.6, 2.5].map(beltTier), [0, 0, 1, 1, 2, 3]);
+});
+
+test('R turns directed objects a quarter turn, clockwise or back', () => {
+  const belt = { dx: 0, dz: -1 };
+  turnObject('conveyors', belt, 1);
+  assert.deepEqual(belt, { dx: 1, dz: 0 }, 'north turns to east');
+  turnObject('conveyors', belt, -1);
+  assert.deepEqual(belt, { dx: 0, dz: -1 });
+  const torch = { face: 'west' };
+  turnObject('torches', torch, 1);
+  assert.equal(torch.face, 'north');
+  const top = { face: 'top' };
+  assert.equal(turnObject('spikes', top, 1), false, 'floor spikes have no direction');
+  const barrel = { large: true, barrel: 'x' };
+  turnObject('crates', barrel, -1);
+  assert.equal(barrel.barrel, 'z');
+  // A grate on the north boundary goes to the east one, then the south one.
+  const grate = { axis: 'x', offset: -0.5 };
+  turnObject('grates', grate, 1);
+  assert.deepEqual(grate, { axis: 'z', offset: 0.5 });
+  turnObject('grates', grate, 1);
+  assert.deepEqual(grate, { axis: 'x', offset: 0.5 });
+  turnObject('grates', grate, -1);
+  assert.deepEqual(grate, { axis: 'z', offset: 0.5 });
+  assert.equal(turnObject('crates', {}, 1), false);
 });

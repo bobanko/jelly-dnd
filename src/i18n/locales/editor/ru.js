@@ -112,6 +112,8 @@ export default {
   paint: 'кисть',
   erase: 'стереть',
   rotate: 'вращать',
+  'R turns clockwise, Shift+R counterclockwise':
+    'R — повернуть по часовой стрелке, Shift+R — против',
   pan: 'сдвиг',
   view: 'вид',
   CELL: 'КЛЕТКА',
