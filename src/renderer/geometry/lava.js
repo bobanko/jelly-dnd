@@ -7,7 +7,7 @@ import { LAVA_LIGHT_LIMIT } from '../layout.js';
 export const LAVA_DEPTH = 0.05;
 // How far a rim reaches in from the cell edge. A rim is a full block-high slab flush with
 // the faces of ordinary blocks, so its courses and joints run on with theirs.
-export const CURB = 0.28;
+export const CURB = 0.14;
 const BASIN_TOP = LAVA_DEPTH + 0.02,
   // Ordinary blocks are 0.97 wide: their faces stand this far from the cell centre.
   FACE = 0.485;
