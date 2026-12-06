@@ -356,7 +356,7 @@ function save() {
   } catch (error) {
     $('save-status').textContent = 'Not saved';
     $('save-status').className = 'invalid';
-    toast('Could not save in this browser. Export the file instead.');
+    toast('Could not save in this browser. Save the level to a file instead.');
     return false;
   }
 }
@@ -2897,58 +2897,47 @@ function replaceMap(map, filename = sourceFilename) {
     fit();
   } else save();
 }
+// Map files the editor knows: the campaign in its order, then other files in levels/.
+const otherLevelFiles = [];
+const knownLevelFiles = () => [...JellyLevelCatalog.standard, ...otherLevelFiles];
 $('new').onclick = () => {
   const map = L.blank();
   const used = new Set([
     model.map.name,
-    ...[...catalogSelect.options].map((option) => option.value.replace(/\.json$/i, '')),
+    ...knownLevelFiles().map((file) => file.replace(/\.json$/i, '')),
   ]);
   map.name = M.randomLevelName(used);
   replaceMap(map, null);
 };
-const catalogPicker = element('label', undefined, 'catalog-picker'),
-  catalogSelect = element('select');
-catalogSelect.id = 'catalog-map';
-catalogSelect.setAttribute('aria-label', 'Campaign map');
 const campaignTitle = (key) =>
   `${L.levelNumber(key)}. ${L.displayName(L.level(key), JellyI18n.language)}`;
-for (const file of JellyLevelCatalog.standard) {
-  const option = element('option', campaignTitle(L.keyOf(file)));
-  option.dataset.levelName = L.keyOf(file);
-  option.value = file;
-  catalogSelect.append(option);
+function levelEntry(file, title) {
+  const item = element('li'),
+    button = element('button', title);
+  button.type = 'button';
+  button.dataset.file = file;
+  button.onclick = () => openLevelFile(file);
+  item.append(button);
+  return item;
 }
-catalogSelect.value = JellyLevelCatalog.standard.includes(sourceFilename)
-  ? sourceFilename
-  : JellyLevelCatalog.standard[0];
-catalogPicker.append(catalogSelect);
-addEventListener('languagechange', () => {
-  for (const option of catalogSelect.options) {
-    // Campaign maps only; "Other maps" keep their file names.
-    if (!option.dataset.levelName) continue;
-    option.textContent = campaignTitle(option.dataset.levelName);
-  }
-});
-// Maps in levels/ outside the campaign, listed by the dev server or the build's index.
-const otherMaps = element('optgroup');
-otherMaps.label = 'Other maps';
-fetch('levels/index.json', { cache: 'no-store' })
-  .then((response) => (response.ok ? response.json() : { levels: [] }))
-  .then(({ levels = [] }) => {
-    for (const file of levels.filter((file) => !JellyLevelCatalog.standard.includes(file))) {
-      const option = element('option', file.replace(/\.json$/i, ''));
-      option.value = file;
-      otherMaps.append(option);
-    }
-    if (otherMaps.children.length) catalogSelect.append(otherMaps);
-    if ([...otherMaps.children].some((option) => option.value === sourceFilename))
-      catalogSelect.value = sourceFilename;
-  })
-  .catch(() => {});
-const openCatalogMap = element('button', 'Open map');
-openCatalogMap.id = 'open-catalog-map';
-openCatalogMap.onclick = async () => {
-  const file = catalogSelect.value;
+function renderLevelList() {
+  $('campaign-levels').replaceChildren(
+    ...JellyLevelCatalog.standard.map((file) => levelEntry(file, campaignTitle(L.keyOf(file)))),
+  );
+  // Other maps keep their file names.
+  $('other-levels').replaceChildren(
+    ...otherLevelFiles.map((file) => levelEntry(file, file.replace(/\.json$/i, ''))),
+  );
+  $('other-levels-section').hidden = !otherLevelFiles.length;
+  markOpenLevel();
+}
+function markOpenLevel() {
+  for (const button of $('levels-dialog').querySelectorAll('[data-file]'))
+    if (button.dataset.file === sourceFilename) button.setAttribute('aria-current', 'true');
+    else button.removeAttribute('aria-current');
+}
+async function openLevelFile(file) {
+  $('levels-dialog').close();
   // A map the game loaded at start (campaign or extra) opens from there.
   if (L.levelKind(L.keyOf(file))) return replaceMap(L.level(L.keyOf(file)), file);
   try {
@@ -2958,14 +2947,33 @@ openCatalogMap.onclick = async () => {
   } catch (error) {
     toast('Could not open the map: ' + error.message);
   }
+}
+renderLevelList();
+addEventListener('languagechange', renderLevelList);
+// Maps in levels/ outside the campaign, listed by the dev server or the build's index.
+fetch('levels/index.json', { cache: 'no-store' })
+  .then((response) => (response.ok ? response.json() : { levels: [] }))
+  .then(({ levels = [] }) => {
+    otherLevelFiles.push(...levels.filter((file) => !JellyLevelCatalog.standard.includes(file)));
+    renderLevelList();
+  })
+  .catch(() => {});
+$('open-levels').onclick = () => {
+  finishGesture();
+  markOpenLevel();
+  $('levels-dialog').showModal();
+  ($('levels-dialog').querySelector('[aria-current]') ?? $('close-levels')).focus();
+};
+$('close-levels').onclick = () => $('levels-dialog').close();
+// A click on the backdrop lands on the dialog itself.
+$('levels-dialog').onclick = (event) => {
+  if (event.target === $('levels-dialog')) $('levels-dialog').close();
 };
 // A copy of the open map under a file name of its own, e.g. to start its Dark World twin:
-// export it to levels/ and pair the two in levels/catalog.js (dark).
-const duplicateMap = element('button', 'Copy');
-duplicateMap.id = 'duplicate-map';
-duplicateMap.title = 'Copy of this map under a new file name';
-duplicateMap.onclick = () => {
-  const taken = new Set([...catalogSelect.options].map((option) => option.value)),
+// save it to levels/ and pair the two in levels/catalog.js (dark).
+$('duplicate-map').onclick = () => {
+  $('levels-dialog').close();
+  const taken = new Set(knownLevelFiles()),
     base =
       (sourceFilename || model.map.name)
         .replace(/\.json$/i, '')
@@ -2981,11 +2989,8 @@ duplicateMap.onclick = () => {
       copy.names[language] =
         `${name} (${JellyI18n?.messages[language]?.copySuffix ?? 'copy'})`.slice(0, 80);
   replaceMap(copy, file);
-  toast(`Created a copy: ${file}. Export it to levels/.`);
+  toast(`Created a copy: ${file}. Save it to levels/.`);
 };
-const mapActions = element('div', undefined, 'header-map-actions');
-mapActions.append(catalogPicker, openCatalogMap, $('new'), duplicateMap);
-$('import').before(mapActions);
 $('validate').onclick = () => {
   expandedIssues = !expandedIssues;
   renderIssues();
@@ -3001,7 +3006,7 @@ $('export').onclick = () => {
     (model.map.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').trim() || 'level') + '.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-  toast('Level exported.');
+  toast('Level saved to a file.');
 };
 $('import').onclick = () => $('file').click();
 $('file').onchange = async (event) => {
@@ -3011,9 +3016,9 @@ $('file').onchange = async (event) => {
     if (file.size > 1024 * 1024) throw new Error('File is too large (maximum 1 MB).');
     const imported = L.read(await file.text());
     replaceMap(imported, file.name);
-    toast('Level imported.');
+    toast('Level loaded.');
   } catch (error) {
-    toast('Import failed: ' + error.message);
+    toast('Could not load the file: ' + error.message);
   }
   event.target.value = '';
 };
@@ -3036,6 +3041,8 @@ $('play').onclick = () => {
   }
 };
 addEventListener('keydown', (event) => {
+  // The levels popup keeps its own keys: Tab, Enter, Escape.
+  if ($('levels-dialog').open) return;
   if ((event.ctrlKey || event.metaKey) && event.code === 'KeyS') {
     event.preventDefault();
     if (event.target.closest('input,select,textarea')) event.target.blur();

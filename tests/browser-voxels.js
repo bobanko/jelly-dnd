@@ -98,6 +98,12 @@ import fs from 'node:fs';
     await page.locator('#redo').click();
     await page.locator('#brush-shape input[value="brush"]').check();
     await page.selectOption('#brush-height', '4');
+    // Cubes at height 4 rise above the fitted level box: zoom out so they stay in view.
+    await page.evaluate(() => {
+      previewZoom = 0.85;
+      invalidate();
+    });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
     const c = await screen(1, 4, 6),
       d = await screen(3, 4, 6);
     await page.mouse.move(c.x, c.y);

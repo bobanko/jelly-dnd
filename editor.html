@@ -13,9 +13,19 @@
   </head>
   <body class="preview-mode">
     <header class="topbar">
-      <a class="brand" href="./"><span>✦</span> JELLY <i>&</i> BONES</a
-      ><span class="mode-label">WORKSHOP</span
-      ><input id="level-name" maxlength="80" aria-label="Level name" /><span
+      <a class="back-to-game" href="./" title="Back to game" aria-label="Back to game"
+        ><svg class="back-arrow" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path
+            d="M10 3 5 8l5 5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          /></svg
+        ><img src="assets/icons/skull.svg" alt="" width="24" height="24"
+      /></a>
+      <input id="level-name" maxlength="80" aria-label="Level name" /><span
         id="save-status"
         role="status"
         >Saved</span
@@ -23,12 +33,72 @@
       <div class="actions">
         <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button
         ><button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button
-        ><span class="separator"></span><button id="new">New map</button
-        ><button id="import">Import</button><button id="export">Export ↓</button
+        ><span class="separator"></span
+        ><button id="open-levels" class="icon-button" aria-haspopup="dialog">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path
+              d="M2 3.5h5v4H2Zm7 0h5v4H9Zm-7 5h5v4H2Zm7 0h5v4H9Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+            /></svg
+          ><span>Levels</span></button
+        ><button id="new" class="icon-button" title="New map" aria-label="New map">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path
+              d="M8 3v10M3 8h10"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+          </svg></button
+        ><button id="export" class="icon-button" title="Save level to file">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path
+              d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 11v2.5h11V11"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            /></svg
+          ><span>Save</span></button
+        ><button id="import" class="icon-button" title="Load level from file">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path
+              d="M8 10V2M4.5 5.5 8 2l3.5 3.5M2.5 11v2.5h11V11"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            /></svg
+          ><span>Load</span></button
         ><button id="play" class="primary">▶ Play</button>
       </div>
       <input id="file" type="file" accept=".json,application/json" hidden />
     </header>
+    <dialog id="levels-dialog" aria-labelledby="levels-heading">
+      <div class="levels-dialog-heading">
+        <h2 id="levels-heading">Levels</h2>
+        <button id="close-levels" class="dialog-close" title="Close" aria-label="Close">×</button>
+      </div>
+      <div class="levels-dialog-body">
+        <section aria-labelledby="campaign-heading">
+          <h3 id="campaign-heading">Campaign</h3>
+          <ol id="campaign-levels" class="level-list"></ol>
+        </section>
+        <section id="other-levels-section" aria-labelledby="other-levels-heading" hidden>
+          <h3 id="other-levels-heading">Other maps</h3>
+          <ul id="other-levels" class="level-list"></ul>
+        </section>
+      </div>
+      <div class="levels-dialog-footer">
+        <button id="duplicate-map" title="Copy of this map under a new file name">
+          Copy current map
+        </button>
+      </div>
+    </dialog>
     <div class="workbench">
       <aside class="palette">
         <div class="panel-heading"><span>PALETTE</span></div>

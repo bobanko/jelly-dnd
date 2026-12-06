@@ -84,12 +84,16 @@ import assert from 'node:assert/strict';
     );
     await page.goto('http://localhost:3000/editor.html');
     await page.waitForFunction(() => typeof model !== 'undefined' && previewRenderer?.ready);
-    // Campaign maps sit directly in the picker; other files in levels/ follow in a group.
-    assert.equal(await page.locator('#catalog-map > option').count(), catalog.standard.length);
+    // Campaign maps fill the levels popup's first list; other files in levels/ follow.
+    assert.equal(await page.locator('#campaign-levels button').count(), catalog.standard.length);
     assert.equal(await page.evaluate(() => sourceFilename), first);
-    const next = catalog.standard[1];
-    await page.locator('#catalog-map').selectOption(next);
-    await page.locator('#open-catalog-map').click();
+    const next = catalog.standard[1],
+      openLevel = async (file) => {
+        await page.locator('#open-levels').click();
+        await page.locator(`#levels-dialog [data-file="${file}"]`).click();
+        assert.equal(await page.locator('#levels-dialog').evaluate((dialog) => dialog.open), false);
+      };
+    await openLevel(next);
     assert.equal(await page.evaluate(() => sourceFilename), next);
     assert.equal(
       await page.evaluate(() => model.map.name),
@@ -102,10 +106,12 @@ import assert from 'node:assert/strict';
     assert.equal(download.suggestedFilename(), next);
     await page.reload();
     await page.waitForFunction(() => typeof model !== 'undefined');
-    assert.equal(await page.locator('#catalog-map').inputValue(), next);
+    assert.equal(
+      await page.locator('#levels-dialog [aria-current="true"]').getAttribute('data-file'),
+      next,
+    );
     assert.equal(await page.evaluate(() => sourceFilename), next);
-    await page.locator('#catalog-map').selectOption(first);
-    await page.locator('#open-catalog-map').click();
+    await openLevel(first);
     assert.equal(await page.evaluate(() => model.map.name), 'Only in map');
     await page.locator('#undo').click();
     assert.equal(
