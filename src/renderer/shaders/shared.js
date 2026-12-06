@@ -649,11 +649,18 @@ export const shared = `
    let tone=clamp(dot(grain,vec3f(.25,.6,.15))*3.4,0.,1.);
    let edge=clamp(o.local.z,0.,1.);
    metalWear=clamp(max(max(edge*.7,lip)*smoothstep(.15,.75,tone+edge*.25),smoothstep(.72,.95,tone)*.45),0.,1.);
-   let moss=clamp(smoothstep(.56,.72,dot(blotch,vec3f(.25,.6,.15))*3.2)*(1.-edge)*(.35+.65*(1.-max(n.y,0.)))+(1.-smoothstep(.0,.016,joint))*.35,0.,1.);
+   // Moss: patchy clumps creeping up from the floor and out of the gaps between blocks,
+   // thinner up the sides and only specks on top. The rail's height comes from the world
+   // (its base stands on a whole level).
+   let base=1.-smoothstep(.0,.07,o.world.y-round(o.world.y));
+   let gap=1.-smoothstep(.003,.03,joint);
+   let clumps=smoothstep(.5,.7,dot(blotch,vec3f(.25,.6,.15))*3.2);
+   let specks=smoothstep(.8,.92,tone)*smoothstep(.55,.7,dot(blotch,vec3f(.25,.6,.15))*3.2);
+   let moss=clamp((clumps*(base*1.1+gap*.8+(1.-max(n.y,0.))*.25)+specks*.6)*(1.-edge*.8),0.,1.);
    // A muted bronze-brown body; bare copper shows only where edges and lips are worn.
    var copper=mix(vec3f(.085,.04,.024),vec3f(.2,.09,.048),tone);
    copper=mix(copper,vec3f(.72,.3,.13),metalWear*.85);
-   copper=mix(copper,vec3f(.1,.12,.035)*(.75+.5*tone),moss*.45);
+   copper=mix(copper,vec3f(.14,.22,.05)*(.7+.6*tone),moss*.85);
    color=copper*(1.-groove*.85);metalWear*=1.-moss;
   }
   if(o.material<.5||(o.material>16.5&&o.material<17.5)){
