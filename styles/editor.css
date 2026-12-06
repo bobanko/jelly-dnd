@@ -586,20 +586,21 @@ kbd {
 #issues:empty {
   display: none;
 }
+/* Sized by the UI scale rather than zoomed, so the fixed centring stays in screen pixels. */
 #toast {
   position: fixed;
   left: 50%;
-  bottom: 62px;
+  bottom: calc(62px * var(--editor-ui-scale));
   transform: translateX(-50%);
-  max-width: min(500px, 90vw);
-  padding: 12px 18px;
+  max-width: min(calc(500px * var(--editor-ui-scale)), 90vw);
+  padding: calc(12px * var(--editor-ui-scale)) calc(18px * var(--editor-ui-scale));
   border: 1px solid #b7c79f55;
   background: #23332bfa;
   color: #e0eccf;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--editor-ui-scale));
   box-shadow: 0 10px 45px #0005;
   z-index: 20;
-  font-size: 12px;
+  font-size: calc(12px * var(--editor-ui-scale));
   line-height: 1.6;
 }
 #gpu-message {
