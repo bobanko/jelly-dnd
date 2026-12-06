@@ -349,6 +349,11 @@ const circleSection = (radius, segments = 12, edge = 0) =>
 const BELT_COPPER = 37,
   // Rail segments per unit of u: joints fall on every third of a tile.
   RAIL_SEGMENTS = 3;
+// The belt's top, its end drum's radius and where the drum's axis lies from the tile centre
+// (the drum reaches the tile edge).
+export const BELT_TOP = 0.045,
+  BELT_DRUM = 0.045,
+  BELT_DRUM_AT = 0.5 - BELT_DRUM;
 const BELT_HALF = 0.4,
   RAIL = 0.425;
 // One conveyor tile in local space, moving towards +z. The belt's plates, seams and
@@ -360,7 +365,6 @@ export function conveyorTile(
   { code, speed, openBack, openFront, railLeft = true, railRight = true, turn = 0 },
 ) {
   const copper = [0.5, 0.26, 0.12],
-    drum = [0.22, 0.2, 0.18],
     slate = [0.3, 0.28, 0.26],
     up = [0, 1, 0],
     from = mesh.length;
@@ -411,14 +415,15 @@ export function conveyorTile(
       }
     };
   // Dark slate treads: a full tile on a straight belt, a quarter ring on a turn.
-  // A straight belt ends under the drum where it does not join the next belt.
-  const back = openBack ? -0.45 : -0.5,
-    front = openFront ? 0.45 : 0.5;
+  // Where a belt does not join the next one, its flat run stops at the drum and the plates
+  // wrap round it (below).
+  const back = openBack ? -BELT_DRUM_AT : -0.5,
+    front = openFront ? BELT_DRUM_AT : 0.5;
   if (!turn)
     box(
       mesh,
-      [0, 0.007, (back + front) / 2],
-      [BELT_HALF * 2, 0.022, front - back],
+      [0, (BELT_TOP - 0.004) / 2, (back + front) / 2],
+      [BELT_HALF * 2, BELT_TOP + 0.004, front - back],
       slate,
       0.004,
       16,
@@ -429,7 +434,11 @@ export function conveyorTile(
       ring = (radius, k) => {
         const a = -Math.PI / 2 - turn * (k / steps) * (Math.PI / 2);
         return {
-          p: [pivot[0] + Math.cos(a) * radius, 0.018, pivot[1] + Math.sin(a) * radius],
+          p: [
+            pivot[0] + Math.cos(a) * radius,
+            BELT_TOP,
+            Math.min(pivot[1] + Math.sin(a) * radius, front),
+          ],
           n: up,
         };
       };
@@ -471,9 +480,10 @@ export function conveyorTile(
     [1, openFront],
   ]) {
     if (!open) continue;
-    // A drum across the belt end, its axle held in a round copper knuckle on each rail
-    // with a bolt head on the outside.
-    const z = end * 0.45,
+    // The plates wrap round a drum across the belt end and run back underneath: a half
+    // cylinder of belt that the shader keeps counting the plates over. The drum's axle is
+    // held in a round copper knuckle on each rail, with a bolt head on the outside.
+    const z = end * BELT_DRUM_AT,
       across = (x, y) => ({
         at: [x, y, z],
         side: [0, 0, 1],
@@ -481,7 +491,28 @@ export function conveyorTile(
         along: [1, 0, 0],
         u: 0.5 / RAIL_SEGMENTS,
       });
-    sweep(mesh, [across(-RAIL, 0.02), across(RAIL, 0.02)], circleSection(0.042), drum, 18);
+    const wrap = mesh.length,
+      steps = 12;
+    sweep(
+      mesh,
+      [across(-BELT_HALF, BELT_TOP - BELT_DRUM), across(BELT_HALF, BELT_TOP - BELT_DRUM)],
+      Array.from({ length: steps + 1 }, (_, k) => {
+        const a = (k / steps) * Math.PI;
+        return [
+          end * Math.sin(a) * BELT_DRUM,
+          Math.cos(a) * BELT_DRUM,
+          end * Math.sin(a),
+          Math.cos(a),
+        ];
+      }),
+      slate,
+      16,
+    );
+    // The shader learns which end it is from the code: +64 the front, +128 the back.
+    for (let k = wrap; k < mesh.length; k += 12) {
+      mesh[k + 10] = code + (end > 0 ? 64 : 128);
+      mesh[k + 11] = speed;
+    }
     for (const side of [-1, 1]) {
       if (!turn && !(side < 0 ? railLeft : railRight)) continue;
       const x = side * RAIL;

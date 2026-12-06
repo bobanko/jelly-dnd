@@ -5,6 +5,7 @@ import { runeGlyphShader } from '../geometry/runes.js';
 import { CURB } from '../geometry/lava.js';
 import { LEVEL_BEAM_FADE } from '../../world/beam-reach.js';
 import { BELT_SPEEDS } from '../../world/belt-speeds.js';
+import { BELT_DRUM } from '../geometry/mechanisms.js';
 // Linear HDR colour of the void at the bottom of the screen, shared by fog and sky.
 export const VOID_COLOR = '.0026,.0034,.0068';
 // The void of a Dark World level: the same depth, gone violet.
@@ -669,7 +670,10 @@ export const shared = `
   var beltGlow=vec3f(0.);
   if(o.material>15.5&&o.material<16.5){
    let axes=array<vec2f,4>(vec2f(0,1),vec2f(1,0),vec2f(0,-1),vec2f(-1,0));let packed=u32(round(o.local.x));let code=min(packed%16u,11u);
-   let axis=axes[code%4u];let side=vec2f(axis.y,-axis.x);let cell=round(o.world.xz);
+   let axis=axes[code%4u];let side=vec2f(axis.y,-axis.x);
+   // An end where the plates wrap round the drum (packed in 64s: 1 the front, 2 the back).
+   let wrapEnd=packed/64u;let end=select(-1.,1.,wrapEnd==1u);
+   let cell=round(o.world.xz-select(vec2f(0.),axis*end*.1,wrapEnd>0u));
    var across=dot(o.world.xz-cell,side);var along=dot(o.world.xz,axis);
    // A turn (code 4+ from the left, 8+ from the right) fans its plates round the inner corner:
    // along runs over the quarter ring in one tile's length, in step with the belts at both ends.
@@ -677,11 +681,17 @@ export const shared = `
    if(curved){
     let d=o.world.xz-pivot;across=length(d)-.5;along=dot(cell,entry)-.5+atan2(dot(d,entry),dot(d,-axis))/1.5707963;
    }
+   // Over the drum the plates go on round the curve, by the angle of its surface from the top.
+   var bend=0.;
+   if(wrapEnd>0u){
+    bend=clamp(atan2(dot(n.xz,axis)*end,n.y),0.,3.1416);along=dot(cell,axis)+end*(${0.5 - BELT_DRUM}+${BELT_DRUM}*bend);
+   }
    let travel=scene.options.z*o.local.z;let track=along-travel;
    // Three tread plates per tile with stepped seams, a lit leading bevel and a painted
    // chevron pointing the way the belt moves.
    let w=clamp(across/.4,-1.,1.);let plate=track*3.+.15*clamp((.62-abs(w))/.22,0.,1.);let f=fract(plate);
-   let seam=1.-smoothstep(.025,.075,min(f,1.-f));let bevel=smoothstep(.06,.1,f)*(1.-smoothstep(.1,.2,f));
+   // Rigid plates part over the drum, so their seams open up like petals as they turn under.
+   let opening=1.+bend*1.8;let seam=1.-smoothstep(.025*opening,.075*opening,min(f,1.-f));let bevel=smoothstep(.06,.1,f)*(1.-smoothstep(.1,.2,f));
    let grit=textureSampleGrad(stoneAtlas,materialSampler,vec2f(across*.9,fract(plate*.37))*.5+.25,dx,dy).rgb;
    let wear=clamp(dot(grit,vec3f(.25,.6,.15))*3.,.7,1.2);
    // A bold painted chevron per plate with a faint glow, readable from across the room. On a
@@ -701,10 +711,10 @@ export const shared = `
    }
    chevron*=1.-seam*select(1.,.4,curved);
    let ridge=.75+.25*smoothstep(.0,.35,f)*(1.-smoothstep(.65,1.,f));
-   color=o.color*wear*ridge*(1.+bevel*1.1)*(1.-seam*.86);
+   color=o.color*wear*ridge*(1.+bevel*1.1)*(1.-seam*.86)*(1.-.65*smoothstep(.2,1.5,bend));
    // The chevrons wear the colour of the belt's speed preset (packed above the code in 16s).
    let paints=array<vec3f,${BELT_SPEEDS.length}>(${BELT_SPEEDS.map((p) => `vec3f(${p.paint.join(',')})`).join(',')});
-   let paint=paints[min(packed/16u,${BELT_SPEEDS.length - 1}u)];
+   let paint=paints[min((packed%64u)/16u,${BELT_SPEEDS.length - 1}u)];
    color=mix(color,paint*(.85+.15*wear),chevron);
    beltGlow=paint*vec3f(.5,.4,.3)*chevron;
   }
