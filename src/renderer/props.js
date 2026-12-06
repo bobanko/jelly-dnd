@@ -819,15 +819,13 @@ export const propsMethods = {
           }
         ride(from, trap.x, trap.y ?? level.world.heightAt(trap.x, trap.z) ?? 0, trap.z);
       }
-      for (const belt of level.world.conveyors) {
-        const from = mesh.length,
-          y = belt.y ?? level.world.heightAt(belt.x, belt.z) ?? 0,
+      // How a belt meets its neighbours on the same floor: one ahead continues it, one behind
+      // or to a side that points here feeds it, so no roller or rail closes that edge.
+      const beltShape = (belt) => {
+        const y = belt.y ?? level.world.heightAt(belt.x, belt.z) ?? 0,
           dx = belt.dx || 0,
           dz = belt.dz ?? 1,
-          code = dx > 0 ? 1 : dx < 0 ? 3 : dz < 0 ? 2 : 0;
-        // Neighbouring belts on the same floor: one ahead continues this belt, one behind
-        // or to a side that points here feeds it, so no roller or rail closes that edge.
-        const beltAt = (ox, oz) =>
+          beltAt = (ox, oz) =>
             level.world.conveyors.find(
               (o) =>
                 o.x === belt.x + ox &&
@@ -838,16 +836,35 @@ export const propsMethods = {
           openBack = !feeds(beltAt(-dx, -dz)),
           // Local side s lies at world offset (dz * s, -dx * s).
           railLeft = !feeds(beltAt(-dz, dx)),
-          railRight = !feeds(beltAt(dz, -dx)),
+          railRight = !feeds(beltAt(dz, -dx));
+        return {
+          y,
+          dx,
+          dz,
+          ahead: beltAt(dx, dz),
+          openBack,
+          railLeft,
+          railRight,
           // Fed from just one side and nothing behind: the belt bends round that corner.
-          turn = openBack && railLeft !== railRight ? (railLeft ? 1 : -1) : 0;
+          turn: openBack && railLeft !== railRight ? (railLeft ? 1 : -1) : 0,
+        };
+      };
+      for (const belt of level.world.conveyors) {
+        const from = mesh.length,
+          { y, dx, dz, ahead, openBack, railLeft, railRight, turn } = beltShape(belt),
+          code = dx > 0 ? 1 : dx < 0 ? 3 : dz < 0 ? 2 : 0,
+          // A belt that runs into the side of a straight crosswise belt lifts its end over
+          // that belt, as if tipping its load onto it.
+          tips =
+            !!ahead && (ahead.dx || 0) * dx + (ahead.dz ?? 1) * dz === 0 && !beltShape(ahead).turn;
         conveyorTile(mesh, {
           // The shader reads the turn from the code (+4 bends from the left, +8 from the
           // right) and, in steps of 16, the speed preset that colours the chevrons.
           code: code + (turn < 0 ? 4 : turn > 0 ? 8 : 0) + 16 * beltTier(belt.speed ?? 0.85),
           speed: belt.speed ?? 0.85,
           openBack,
-          openFront: !beltAt(dx, dz),
+          openFront: !ahead,
+          tips,
           railLeft,
           railRight,
           turn,

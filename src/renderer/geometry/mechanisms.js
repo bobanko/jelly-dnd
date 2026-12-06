@@ -318,17 +318,18 @@ function sweep(mesh, frames, section, color, material) {
   }
 }
 // A rail's cross-section, after the conveyor concept: a flat copper bar with chamfered top
-// edges, standing on the floor (its bottom is hidden). The chamfers are marked as worn edges;
+// edges, standing on the floor (its bottom is hidden; `depth` reaches below it, as far as a
+// raised rail must to still stand on the floor). The chamfers are marked as worn edges;
 // the points repeat where a face meets a chamfer so the wear stays on the chamfer.
 const RAIL_HALF = 0.05,
   RAIL_HEIGHT = 0.08;
-function railSection() {
+function railSection(depth = 0.004) {
   const h = RAIL_HALF,
     top = RAIL_HEIGHT,
     c = 0.016,
     d = Math.SQRT1_2;
   return [
-    [-h, -0.004, -1, 0],
+    [-h, -depth, -1, 0],
     [-h, top - c, -1, 0],
     [-h, top - c, -d, d, 1],
     [-h + c, top, -d, d, 1],
@@ -337,7 +338,7 @@ function railSection() {
     [h - c, top, d, d, 1],
     [h, top - c, d, d, 1],
     [h, top - c, 1, 0],
-    [h, -0.004, 1, 0],
+    [h, -depth, 1, 0],
   ];
 }
 const circleSection = (radius, segments = 12, edge = 0) =>
@@ -353,7 +354,16 @@ const BELT_COPPER = 37,
 // (the drum reaches the tile edge).
 export const BELT_TOP = 0.045,
   BELT_DRUM = 0.045,
-  BELT_DRUM_AT = 0.5 - BELT_DRUM;
+  BELT_DRUM_AT = 0.5 - BELT_DRUM,
+  // A belt tipping onto a crosswise belt starts rising here and lifts its end by this much.
+  TIP_FROM = 0.12,
+  TIP_RISE = 0.055;
+// How high a tipping belt's end is raised at z (local, along the belt): an eased ramp from
+// TIP_FROM to the drum, level before and after.
+function tipLift(z) {
+  const t = Math.min(1, Math.max(0, (z - TIP_FROM) / (BELT_DRUM_AT - TIP_FROM)));
+  return TIP_RISE * t * t * (3 - 2 * t);
+}
 const BELT_HALF = 0.4,
   RAIL = 0.425;
 // One conveyor tile in local space, moving towards +z. The belt's plates, seams and
@@ -362,7 +372,7 @@ const BELT_HALF = 0.4,
 // fed only from one side (`turn` -1 left, 1 right) bends round the inner corner instead.
 export function conveyorTile(
   mesh,
-  { code, speed, openBack, openFront, railLeft = true, railRight = true, turn = 0 },
+  { code, speed, openBack, openFront, tips = false, railLeft = true, railRight = true, turn = 0 },
 ) {
   const copper = [0.5, 0.26, 0.12],
     slate = [0.3, 0.28, 0.26],
@@ -370,9 +380,17 @@ export function conveyorTile(
     from = mesh.length;
   // A rail's path: frames along a straight side or round the pivot of a turn, u running
   // over `length` (in thirds of a tile, so the rail splits into whole segments).
+  // A tipping belt's rails rise with its end, in steps along the ramp.
   const straight = (x) =>
-      [-0.5, 0.5].map((z) => ({
-        at: [x, 0, z],
+      (tipping
+        ? [
+            -0.5,
+            ...Array.from({ length: 9 }, (_, k) => TIP_FROM + (k / 8) * (BELT_DRUM_AT - TIP_FROM)),
+            0.5,
+          ]
+        : [-0.5, 0.5]
+      ).map((z) => ({
+        at: [x, tipping ? tipLift(z) : 0, z],
         side: [1, 0, 0],
         up,
         along: [0, 0, 1],
@@ -417,8 +435,10 @@ export function conveyorTile(
   // Dark slate treads: a full tile on a straight belt, a quarter ring on a turn.
   // Where a belt does not join the next one, its flat run stops at the drum and the plates
   // wrap round it (below).
-  const back = openBack ? -BELT_DRUM_AT : -0.5,
-    front = openFront ? BELT_DRUM_AT : 0.5;
+  // A belt tipping onto a crosswise one (`tips`) rises from TIP_FROM to its front drum.
+  const tipping = tips && !openFront && !turn,
+    back = openBack ? -BELT_DRUM_AT : -0.5,
+    front = openFront ? BELT_DRUM_AT : tipping ? TIP_FROM : 0.5;
   if (!turn)
     box(
       mesh,
@@ -451,6 +471,28 @@ export function conveyorTile(
       facet(mesh, [a, c, d], slate, 16);
     }
   }
+  if (tipping) {
+    // The ramp eases in and out (smoothstep), level with the flat run and with the top of
+    // the raised drum.
+    const steps = 8,
+      length = BELT_DRUM_AT - TIP_FROM,
+      at = (k, x) => {
+        const t = k / steps,
+          slope = (TIP_RISE * 6 * t * (1 - t)) / length;
+        return {
+          p: [x, BELT_TOP + tipLift(TIP_FROM + t * length), TIP_FROM + t * length],
+          n: normalize([0, 1, -slope]),
+        };
+      };
+    for (let k = 0; k < steps; k++) {
+      const a = at(k, -BELT_HALF),
+        b = at(k, BELT_HALF),
+        c = at(k + 1, BELT_HALF),
+        d = at(k + 1, -BELT_HALF);
+      facet(mesh, [a, b, c], slate, 16);
+      facet(mesh, [a, c, d], slate, 16);
+    }
+  }
   for (let k = from; k < mesh.length; k += 12) {
     mesh[k + 10] = code;
     mesh[k + 11] = speed;
@@ -465,19 +507,19 @@ export function conveyorTile(
       { path: arc(0.5 + RAIL, 16, 4 / 3), length: 4 / 3 },
     );
   for (const { path, length } of rails) {
-    sweep(mesh, path, railSection(), copper, BELT_COPPER);
+    sweep(mesh, path, railSection(tipping ? TIP_RISE + 0.004 : 0.004), copper, BELT_COPPER);
     // Each segment is riveted down near both of its ends, either side of every joint.
     const count = Math.round(length * RAIL_SEGMENTS),
       inset = 0.035 / length;
     for (let k = 0; k < count; k++)
       for (const t of [k / count + inset, (k + 1) / count - inset]) {
         const f = along(path, t);
-        rivet([f.at[0], RAIL_HEIGHT, f.at[2]], [0.012, 0.009, 0.012]);
+        rivet([f.at[0], f.at[1] + RAIL_HEIGHT, f.at[2]], [0.012, 0.009, 0.012]);
       }
   }
   for (const [end, open] of [
     [-1, openBack && !turn],
-    [1, openFront],
+    [1, openFront || tipping],
   ]) {
     if (!open) continue;
     // The plates wrap round a drum across the belt end and run back underneath: a half
@@ -492,10 +534,11 @@ export function conveyorTile(
         u: 0.5 / RAIL_SEGMENTS,
       });
     const wrap = mesh.length,
-      steps = 12;
+      steps = 12,
+      axle = BELT_TOP - BELT_DRUM + (end > 0 && tipping ? TIP_RISE : 0);
     sweep(
       mesh,
-      [across(-BELT_HALF, BELT_TOP - BELT_DRUM), across(BELT_HALF, BELT_TOP - BELT_DRUM)],
+      [across(-BELT_HALF, axle), across(BELT_HALF, axle)],
       Array.from({ length: steps + 1 }, (_, k) => {
         const a = (k / steps) * Math.PI;
         return [
@@ -515,16 +558,17 @@ export function conveyorTile(
     }
     for (const side of [-1, 1]) {
       if (!turn && !(side < 0 ? railLeft : railRight)) continue;
-      const x = side * RAIL;
+      const x = side * RAIL,
+        knuckle = 0.056 + (end > 0 && tipping ? TIP_RISE : 0);
       sweep(
         mesh,
-        [across(x - 0.058, 0.056), across(x + 0.058, 0.056)],
+        [across(x - 0.058, knuckle), across(x + 0.058, knuckle)],
         circleSection(0.056, 16, 0.3),
         copper,
         BELT_COPPER,
       );
-      rivet([x + side * 0.058, 0.056, z], [0.008, 0.021, 0.021]);
-      rivet([x, 0.112, z], [0.011, 0.007, 0.011]);
+      rivet([x + side * 0.058, knuckle, z], [0.008, 0.021, 0.021]);
+      rivet([x, knuckle + 0.056, z], [0.011, 0.007, 0.011]);
     }
   }
 }
