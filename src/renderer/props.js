@@ -832,15 +832,22 @@ export const propsMethods = {
                 o.z === belt.z + oz &&
                 (o.y ?? level.world.heightAt(o.x, o.z) ?? 0) === y,
             ),
-          feeds = (o) => o && o.x + (o.dx || 0) === belt.x && o.z + (o.dz ?? 1) === belt.z;
-        conveyorTile(mesh, {
-          code,
-          speed: belt.speed ?? 0.85,
-          openBack: !feeds(beltAt(-dx, -dz)),
-          openFront: !beltAt(dx, dz),
+          feeds = (o) => o && o.x + (o.dx || 0) === belt.x && o.z + (o.dz ?? 1) === belt.z,
+          openBack = !feeds(beltAt(-dx, -dz)),
           // Local side s lies at world offset (dz * s, -dx * s).
-          railLeft: !feeds(beltAt(-dz, dx)),
-          railRight: !feeds(beltAt(dz, -dx)),
+          railLeft = !feeds(beltAt(-dz, dx)),
+          railRight = !feeds(beltAt(dz, -dx)),
+          // Fed from just one side and nothing behind: the belt bends round that corner.
+          turn = openBack && railLeft !== railRight ? (railLeft ? 1 : -1) : 0;
+        conveyorTile(mesh, {
+          // The shader reads the turn from the code: +4 bends from the left, +8 from the right.
+          code: code + (turn < 0 ? 4 : turn > 0 ? 8 : 0),
+          speed: belt.speed ?? 0.85,
+          openBack,
+          openFront: !beltAt(dx, dz),
+          railLeft,
+          railRight,
+          turn,
         });
         for (let k = from; k < mesh.length; k += 12)
           for (const offset of [0, 3]) {
