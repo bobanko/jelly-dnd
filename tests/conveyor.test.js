@@ -180,3 +180,16 @@ test('conveyor editing, directions, speed, height and old version-1 map files ro
     assert.throws(() => L.read(invalid));
   }
 });
+
+test('belts ease loads back to their middle line, but do not draw in loads beside them', () => {
+  const g = scene([[3, 3.12, 0]]);
+  lane(g.world);
+  const off = g.world.conveyorVelocity(g.players[0]);
+  assert.ok(Math.abs(off.x - 1.2) < 1e-10, 'the forward speed stays the belt speed');
+  assert.ok(Math.abs(off.z + 0.168) < 1e-10, 'a load south of the line is drawn north');
+  assert.ok(g.world.conveyorVelocity({ ...g.players[0], z: 2.7 }).z > 0.15);
+  assert.equal(g.world.conveyorVelocity({ ...g.players[0], z: 3 }).z, 0);
+  assert.equal(g.world.conveyorVelocity({ ...g.players[0], z: 3.7 }).z, 0);
+  g.step(240);
+  assert.ok(Math.abs(g.players[0].z - 3) < 0.05, 'the load settles on the middle line');
+});

@@ -100,6 +100,10 @@ function spikeBoxes(spike, height = 0, extension = 1) {
     }
   return boxes;
 }
+// How fast a conveyor draws loads towards its middle line (per second of offset), and the
+// most sideways speed it gives them.
+const BELT_CENTRING = 1.4,
+  BELT_CENTRING_LIMIT = 0.3;
 function install(World) {
   Object.assign(World.prototype, {
     conveyorVelocity(p, foot = p.y || 0) {
@@ -121,9 +125,21 @@ function install(World) {
           Math.min(p.z + half, belt.z + 0.5) - Math.max(p.z - half, belt.z - 0.5),
         );
         const weight = (overlapX * overlapZ) / area,
-          speed = belt.speed ?? 0.85;
-        x += (belt.dx || 0) * speed * weight;
-        z += (belt.dz ?? 1) * speed * weight;
+          speed = belt.speed ?? 0.85,
+          dx = belt.dx || 0,
+          dz = belt.dz ?? 1,
+          // Offset across the belt from its middle line. A load centred over the belt is eased
+          // back onto that line; one beside it, only overlapping, is not drawn in.
+          side = (p.x - belt.x) * dz - (p.z - belt.z) * dx,
+          centre =
+            Math.abs(side) > 0.5
+              ? 0
+              : -Math.max(
+                  -BELT_CENTRING_LIMIT,
+                  Math.min(BELT_CENTRING_LIMIT, side * BELT_CENTRING),
+                );
+        x += (dx * speed + dz * centre) * weight;
+        z += (dz * speed - dx * centre) * weight;
       }
       return { x, z };
     },
