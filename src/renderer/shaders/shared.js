@@ -279,22 +279,26 @@ export const shared = `
  }
  // Arithmetic hash (no transcendental functions), cheap enough for per-pixel noise.
  fn hash(p:vec3f)->f32{var q=fract(p*.1031);q+=dot(q,q.zyx+31.32);return fract((q.x+q.y)*q.z);}
- fn lavaNoise(p:vec2f)->f32{
+ // Value noise and its local gradient, used as a height field for the crust and the melt.
+ fn lavaNoise(p:vec2f)->vec3f{
   let cell=floor(p);let f=fract(p);let w=f*f*(3.-2.*f);
   let a=hash(vec3f(cell,23.));let b=hash(vec3f(cell+vec2f(1,0),23.));
   let c=hash(vec3f(cell+vec2f(0,1),23.));let d=hash(vec3f(cell+vec2f(1,1),23.));
-  return mix(mix(a,b,w.x),mix(c,d,w.x),w.y);
+  let lo=mix(a,b,w.x);let hi=mix(c,d,w.x);
+  let gradient=6.*f*(1.-f)*vec2f(mix(b-a,d-c,w.y),hi-lo);
+  return vec3f(mix(lo,hi,w.y),gradient);
  }
  // Lava crust: Voronoi plates whose centres drift slowly. Returns the distance to the nearest
- // plate centre and the gap to the second nearest (small along the glowing cracks).
- fn lavaCells(p:vec2f)->vec2f{
+ // plate centre, the gap to the second nearest and the slope of the nearest plate's dome.
+ fn lavaCells(p:vec2f)->vec4f{
   let cell=floor(p);let f=fract(p);var d1=8.;var d2=8.;
+  var nearest=vec2f(0.);
   for(var j=-1;j<=1;j++){for(var i=-1;i<=1;i++){
    let g=vec2f(f32(i),f32(j));let seed=vec2f(hash(vec3f(cell+g,7.)),hash(vec3f(cell+g,13.)));
-   let center=g+.15+seed*.7+.1*sin(scene.options.z*.35+seed*6.28)-f;let d=length(center);
-   if(d<d1){d2=d1;d1=d;}else if(d<d2){d2=d;}
+   let center=g+.15+seed*.7+.1*sin(scene.options.z*.35+seed*6.28)-f;let d=dot(center,center);
+   if(d<d1){d2=d1;d1=d;nearest=center;}else if(d<d2){d2=d;}
   }}
-  return vec2f(d1,d2-d1);
+  return vec4f(sqrt(d1),sqrt(d2)-sqrt(d1),nearest);
  }
  // The void fog below the lowest floor fades into the sky colour painted by the post pass.
  const VOID_COLOR=vec3f(${VOID_COLOR});
@@ -726,23 +730,36 @@ export const shared = `
    let t=scene.options.z;let q=o.world.xz;let aa=clamp(pixel,.001,.07);
    let warp=vec2f(sin(q.y*2.3+t*.16)+sin(q.y*6.1+q.x*3.7)*.9,sin(q.x*2.1-t*.13)+sin(q.x*5.7-q.y*4.3)*.9)*.11;
    let plates=lavaCells(q*1.9+warp);
-   let chips=lavaCells(q*8.5+warp*3.+vec2f(4.7,1.3));
-   let grain=mix(lavaNoise(q*43.),.5,smoothstep(.006,.023,pixel));
-   let relief=lavaNoise(q*17.+warp*2.);
-   // The fractured outline exposes a hot lip around each plate of cooling rock.
-   let edge=min(.52-plates.x,(plates.y-.1)*.62)+(relief-.5)*.12+(grain-.5)*.035;
+   let rock=lavaNoise(q*12.+warp*2.);
+   let grain=lavaNoise(q*36.);
+   let fine=1.-smoothstep(.006,.024,pixel);
+   let edge=min(.50-plates.x,(plates.y-.095)*.62)+(rock.x-.5)*.12+(grain.x-.5)*.03*fine;
    let plate=smoothstep(-aa,aa,edge);
-   let lip=1.-smoothstep(.015,.085,edge);
-   let crust=mix(vec3f(.027,.014,.012),vec3f(.115,.049,.026),relief)*(.68+.64*grain);
-   let fractures=(1.-smoothstep(.018,.035+aa*8.5,chips.y))*smoothstep(.28,.72,relief)*(1.-smoothstep(.006,.025,pixel));
-   let hotCrust=crust+vec3f(.46,.058,.008)*lip+vec3f(.29,.036,.006)*fractures;
-   // Thin, uneven filaments run through the channels, over slower bands of moving melt.
-   let flow=lavaNoise(q*5.5+warp*5.+vec2f(t*.11,-t*.09));
-   let veinWidth=.018+flow*.055;
-   let veins=(1.-smoothstep(veinWidth,veinWidth+.023+aa*1.9,plates.y))*(.4+.6*flow);
-   let heat=smoothstep(.02,.20,-edge)*(.35+.65*flow);
-   let molten=mix(vec3f(.78,.067,.007),vec3f(1.42,.34,.035),heat);
-   result=mix(molten+vec3f(.55,.27,.035)*veins,hotCrust,plate);
+   // The height field bends the light over the rock's dome and across smaller ridges.
+   let rockSlope=plates.zw*.95+rock.yz*.48+grain.yz*.24*fine;
+   let rockNormal=normalize(n-vec3f(rockSlope.x,0.,rockSlope.y));
+   let matte=.30+.84*max(dot(rockNormal,l),0.);
+   let rockGlint=pow(max(dot(rockNormal,h),0.),24.)*.17;
+   let lip=1.-smoothstep(.005,.07,edge);
+   let crust=mix(vec3f(.027,.016,.012),vec3f(.065,.034,.022),rock.x)*matte;
+   let hotCrust=crust+vec3f(.24,.028,.004)*lip+vec3f(.44,.28,.18)*rockGlint;
+   // A thin moving skin reflects light. The glow below it is sampled through the refracted
+   // view ray, so the currents shift under the surface as the camera moves.
+   let skin=lavaNoise(q*8.+warp*3.+vec2f(t*.28,-t*.17));
+   let liquidSlope=skin.yz*.18*(1.-smoothstep(.02,.06,pixel));
+   let liquidNormal=normalize(n-vec3f(liquidSlope.x,0.,liquidSlope.y));
+   let ray=refract(-v,liquidNormal,.74);
+   let depth=q+ray.xz*(.17/max(-ray.y,.25));
+   let current=lavaNoise(depth*5.6+warp*3.+vec2f(-t*.14,t*.10)).x;
+   let pockets=lavaNoise(depth*11.+vec2f(current*1.4+t*.08,-t*.13)).x;
+   let heat=smoothstep(.23,.78,current*.72+pockets*.28);
+   let deepMelt=mix(vec3f(.63,.036,.004),vec3f(1.8,.42,.042),heat);
+   let film=mix(vec3f(.36,.041,.008),vec3f(1.0,.18,.021),skin.x);
+   let facing=clamp(dot(liquidNormal,v),0.,1.);
+   let surfaceOpacity=.19+.48*pow(1.-facing,3.)+.13*skin.x;
+   let liquidGlint=pow(max(dot(liquidNormal,h),0.),55.)*.32;
+   let molten=mix(deepMelt,film,surfaceOpacity)+vec3f(.82,.62,.39)*liquidGlint;
+   result=mix(molten,hotCrust,plate);
    // The melt shies away from stone: next to a wall or rim a narrow, hard-edged shadow gap
    // opens, with a thin brighter crest just before it. The vertex colour holds
    // bits of the closed sides (r), which of them are rims (g) and the inner corner stones (b);
@@ -757,11 +774,11 @@ export const shared = `
    for(var k=0u;k<4u;k++){
     if((stones&(1u<<k))!=0u){gap=min(gap,length(max(vec2f(${0.5 - CURB})-d*corners[k],vec2f(0.))));}
    }
-   let shore=gap+(relief-.5)*.018;
+   let shore=gap+(rock.x-.5)*.018;
    let groove=1.-smoothstep(.014-aa*.3,.029+aa*.3,shore);
    let crestDistance=(shore-.044)/(.012+aa*.3);
    let crest=exp(-crestDistance*crestDistance);
-   result=mix(result+vec3f(.6,.18,.024)*crest*(.25+.75*flow),vec3f(.02,.004,.002),groove*.96);
+   result=mix(result+vec3f(.42,.105,.012)*crest*(.3+.7*skin.x),vec3f(.02,.004,.002),groove*.96);
    return vec4f(result,1.);
   }
   let glow=vec3f(2.4,2.35,2.2)*(.8+.2*max(0.,dot(n,v)));
