@@ -450,6 +450,7 @@ export function conveyorTile(
       0.004,
       16,
       2,
+      { crisp: true },
     );
   else {
     const steps = 16,
