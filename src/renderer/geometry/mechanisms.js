@@ -344,7 +344,9 @@ const circleSection = (radius, segments = 12, edge = 0) =>
 // Worn copper of the belt rails, drawn by solidFS from the (u, edge) the sweep stores.
 const BELT_COPPER = 37,
   // Rail segments per unit of u: joints fall on every third of a tile.
-  RAIL_SEGMENTS = 3;
+  RAIL_SEGMENTS = 3,
+  // Half the gap between two rail blocks, in u.
+  RAIL_GAP = 0.008;
 // The belt's top, its end drum's radius and where the drum's axis lies from the tile centre
 // (the drum reaches the tile edge).
 export const BELT_TOP = 0.055,
@@ -406,18 +408,19 @@ export function conveyorTile(mesh, { code, speed, openBack, openFront, tips = fa
           u: (k / steps) * length,
         };
       }),
-    // A point a fraction `t` along a path, with its frame.
-    along = (path, t) => {
-      const x = t * (path.length - 1),
-        i = Math.min(Math.floor(x), path.length - 2),
-        f = x - i,
-        a = path[i],
-        b = path[i + 1];
+    // The frame at `u` along a path, between the path's frames either side.
+    along = (path, u) => {
+      let i = 0;
+      while (i < path.length - 2 && path[i + 1].u < u) i++;
+      const a = path[i],
+        b = path[i + 1],
+        f = (u - a.u) / (b.u - a.u);
       return {
         at: a.at.map((v, k) => v + (b.at[k] - v) * f),
         side: normalize(a.side.map((v, k) => v + (b.side[k] - v) * f)),
         up,
         along: normalize(a.along.map((v, k) => v + (b.along[k] - v) * f)),
+        u,
       };
     },
     // A copper rivet head; its u sits mid-segment so no joint is drawn across it.
@@ -504,19 +507,29 @@ export function conveyorTile(mesh, { code, speed, openBack, openFront, tips = fa
       { path: arc(0.5 + RAIL, 16, 4 / 3), length: 4 / 3 },
     );
   for (const { path, length } of rails) {
-    sweep(mesh, path, railSection(tipping ? TIP_RISE + 0.004 : 0.004), copper, BELT_COPPER);
-    // Each segment is riveted down near both of its ends, either side of every joint.
+    // A rail is a row of separate blocks, a narrow gap between each and the next, each
+    // riveted down with a pair of rivets near both of its ends.
     const count = Math.round(length * RAIL_SEGMENTS),
-      inset = 0.035 / length;
-    for (let k = 0; k < count; k++)
-      for (const t of [k / count + inset, (k + 1) / count - inset]) {
-        const f = along(path, t);
+      section = railSection(tipping ? TIP_RISE + 0.004 : 0.004);
+    for (let k = 0; k < count; k++) {
+      const start = k / RAIL_SEGMENTS + RAIL_GAP,
+        end = (k + 1) / RAIL_SEGMENTS - RAIL_GAP;
+      sweep(
+        mesh,
+        [along(path, start), ...path.filter((f) => f.u > start && f.u < end), along(path, end)],
+        section,
+        copper,
+        BELT_COPPER,
+      );
+      for (const u of [start + 0.03, end - 0.03]) {
+        const f = along(path, u);
         for (const offset of [-0.028, 0.028])
           rivet(
             f.at.map((v, i) => v + f.side[i] * offset + (i === 1 ? RAIL_HEIGHT : 0)),
             [0.011, 0.008, 0.011],
           );
       }
+    }
   }
   for (const [end, open] of [
     [-1, openBack && !turn],
