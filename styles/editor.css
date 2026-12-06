@@ -1101,6 +1101,19 @@ body.preview-mode .viewport-footer > span:nth-child(2) {
   text-shadow: 0 1px 3px #000;
   pointer-events: none;
 }
+.color-swatch span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0;
+  color: #1d1a14;
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.color-swatch:has(span):has(input:checked)::after {
+  content: none;
+}
 .color-swatch:has(input:focus-visible) {
   outline: 2px solid #f6d998;
   outline-offset: 3px;

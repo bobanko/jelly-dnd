@@ -1,5 +1,6 @@
 import { groupBeamColor } from '../world/beholders.js';
 import Levels from '../world/levels.js';
+import { beltTier } from '../world/belt-speeds.js';
 import { box, lowSphere, sphere, rod } from './mesh.js';
 import {
   barrelGeometry,
@@ -768,7 +769,8 @@ export const propsMethods = {
       JSON.stringify(level.plates.map((p) => [p.x, p.y, p.z, p.color])),
       level.world.spikes.length,
       level.world.portals.length,
-      level.world.conveyors.length,
+      // Speeds are baked into the belt vertices, with the preset colour they pick.
+      JSON.stringify(level.world.conveyors.map((b) => [b.x, b.y, b.z, b.dx, b.dz, b.speed])),
       JSON.stringify(level.world.torches || []),
       this.sceneVersion,
     ].join(',');
@@ -840,8 +842,9 @@ export const propsMethods = {
           // Fed from just one side and nothing behind: the belt bends round that corner.
           turn = openBack && railLeft !== railRight ? (railLeft ? 1 : -1) : 0;
         conveyorTile(mesh, {
-          // The shader reads the turn from the code: +4 bends from the left, +8 from the right.
-          code: code + (turn < 0 ? 4 : turn > 0 ? 8 : 0),
+          // The shader reads the turn from the code (+4 bends from the left, +8 from the
+          // right) and, in steps of 16, the speed preset that colours the chevrons.
+          code: code + (turn < 0 ? 4 : turn > 0 ? 8 : 0) + 16 * beltTier(belt.speed ?? 0.85),
           speed: belt.speed ?? 0.85,
           openBack,
           openFront: !beltAt(dx, dz),

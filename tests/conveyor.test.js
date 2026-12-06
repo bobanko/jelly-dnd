@@ -193,3 +193,12 @@ test('belts ease loads back to their middle line, but do not draw in loads besid
   g.step(240);
   assert.ok(Math.abs(g.players[0].z - 3) < 0.05, 'the load settles on the middle line');
 });
+
+test('a belt picks the colour of the speed preset nearest its speed', async () => {
+  const { BELT_SPEEDS, beltTier } = await import('../src/world/belt-speeds.js');
+  assert.deepEqual(
+    BELT_SPEEDS.map((p) => p.speed),
+    [0.6, 1.2, 1.8, 2.4],
+  );
+  assert.deepEqual([0.2, 0.85, 0.95, 1.4, 1.6, 2.5].map(beltTier), [0, 0, 1, 1, 2, 3]);
+});

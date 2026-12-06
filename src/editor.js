@@ -1,5 +1,6 @@
 import { grateCorners } from './world/grates.js';
 import JellyLevels from './world/levels.js';
+import { BELT_SPEEDS, beltTier } from './world/belt-speeds.js';
 import { i18n as JellyI18n } from './i18n/i18n.js';
 import { runeLabel } from './world/runes.js';
 import * as JellyGPU from './renderer/index.js';
@@ -529,6 +530,23 @@ directionRadios(conveyorBrush, 'Belt', beltDirection.value, 'belt-direction', (v
   refreshHover();
   invalidate();
 });
+conveyorBrush.dataset.object = 'conveyor-brush';
+// Speed presets as colour swatches; the number still takes any speed, and the swatch of the
+// nearest preset (the colour the belt will wear) follows it.
+const beltPresetChoices = BELT_SPEEDS.map((p) => [p.speed, p.name, p.color, p.label]),
+  beltPreset = (speed) => BELT_SPEEDS[beltTier(speed)].speed;
+colorRadios(
+  conveyorBrush,
+  'Belt speed',
+  BELT_SPEEDS[0].speed,
+  beltPresetChoices,
+  (v) => {
+    beltSpeed.value = v;
+    refreshHover();
+    invalidate();
+  },
+  'belt-speed-brush',
+);
 const speedLabel = element('label', 'cells/s '),
   beltSpeed = element('input');
 beltSpeed.id = 'belt-speed';
@@ -536,8 +554,13 @@ beltSpeed.type = 'number';
 beltSpeed.min = '.2';
 beltSpeed.max = '2.5';
 beltSpeed.step = '.1';
-beltSpeed.value = '.85';
+beltSpeed.value = String(BELT_SPEEDS[0].speed);
 beltSpeed.setAttribute('aria-label', 'Conveyor speed');
+beltSpeed.oninput = () => {
+  const preset = String(beltPreset(Number(beltSpeed.value) || 0.85));
+  for (const input of document.querySelectorAll('input[name="belt-speed-brush"]'))
+    input.checked = input.value === preset;
+};
 speedLabel.append(beltSpeed);
 conveyorBrush.append(speedLabel);
 document.querySelector('.viewport-toolbar').append(conveyorBrush);
@@ -875,9 +898,11 @@ function colorRadios(
   const group = element('fieldset', undefined, 'block-colors'),
     options = element('div', undefined, 'color-options');
   group.append(element('legend', title));
-  for (const [v, name, color] of choices) {
+  for (const [v, name, color, text] of choices) {
     const label = element('label', undefined, 'color-swatch'),
       input = element('input');
+    // A short mark on the swatch (a speed preset's ×2) where the colour alone says too little.
+    if (text) label.append(element('span', text));
     label.style.setProperty('--swatch', color);
     label.title = name;
     input.type = 'radio';
@@ -1488,10 +1513,20 @@ function renderProperties() {
           });
         },
       );
-      field(card, 'Belt speed, cells/s', p.speed, { min: 0.2, max: 2.5, step: 0.1 }, (v) => {
+      const speedTo = (v) => {
         beltSpeed.value = v;
+        beltSpeed.oninput();
         set('speed', v);
-      });
+      };
+      colorRadios(
+        card,
+        'Belt speed',
+        beltPreset(p.speed),
+        beltPresetChoices,
+        speedTo,
+        'belt-speed-' + card.dataset.object,
+      );
+      field(card, 'Belt speed, cells/s', p.speed, { min: 0.2, max: 2.5, step: 0.1 }, speedTo);
     }
     if (key === 'crates' && p.barrel)
       directionRadios(

@@ -4,6 +4,7 @@ import { ASSEMBLY_BLOCK_END } from '../assembly.js';
 import { runeGlyphShader } from '../geometry/runes.js';
 import { CURB } from '../geometry/lava.js';
 import { LEVEL_BEAM_FADE } from '../../world/beam-reach.js';
+import { BELT_SPEEDS } from '../../world/belt-speeds.js';
 // Linear HDR colour of the void at the bottom of the screen, shared by fog and sky.
 export const VOID_COLOR = '.0026,.0034,.0068';
 // The void of a Dark World level: the same depth, gone violet.
@@ -647,7 +648,7 @@ export const shared = `
   if(o.material>13.5&&o.material<14.5){let stone=textureSampleGrad(stoneAtlas,materialSampler,uv,dx,dy).rgb;color*=clamp(dot(stone,vec3f(.25,.6,.15))*3.5,.3,1.35);}
   var beltGlow=vec3f(0.);
   if(o.material>15.5&&o.material<16.5){
-   let axes=array<vec2f,4>(vec2f(0,1),vec2f(1,0),vec2f(0,-1),vec2f(-1,0));let code=min(u32(round(o.local.x)),11u);
+   let axes=array<vec2f,4>(vec2f(0,1),vec2f(1,0),vec2f(0,-1),vec2f(-1,0));let packed=u32(round(o.local.x));let code=min(packed%16u,11u);
    let axis=axes[code%4u];let side=vec2f(axis.y,-axis.x);let cell=round(o.world.xz);
    var across=dot(o.world.xz-cell,side);var along=dot(o.world.xz,axis);
    // A turn (code 4+ from the left, 8+ from the right) fans its plates round the inner corner:
@@ -681,8 +682,11 @@ export const shared = `
    chevron*=1.-seam*select(1.,.4,curved);
    let ridge=.75+.25*smoothstep(.0,.35,f)*(1.-smoothstep(.65,1.,f));
    color=o.color*wear*ridge*(1.+bevel*1.1)*(1.-seam*.86);
-   color=mix(color,vec3f(.95,.55,.18)*(.85+.15*wear),chevron);
-   beltGlow=vec3f(.5,.22,.05)*chevron;
+   // The chevrons wear the colour of the belt's speed preset (packed above the code in 16s).
+   let paints=array<vec3f,${BELT_SPEEDS.length}>(${BELT_SPEEDS.map((p) => `vec3f(${p.paint.join(',')})`).join(',')});
+   let paint=paints[min(packed/16u,${BELT_SPEEDS.length - 1}u)];
+   color=mix(color,paint*(.85+.15*wear),chevron);
+   beltGlow=paint*vec3f(.5,.4,.3)*chevron;
   }
   let lit=dungeonLight(o.world,n,n.y,1.);let light=lit.light;let marks=lit.marks;
   var result=color*light+beltGlow;
