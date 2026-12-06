@@ -265,7 +265,7 @@ export function pressureSurface(mesh, center, profile, color, material, tile = 0
     }
   }
 }
-// Pushes one triangle of {p, n} corners, wound so that its front faces along the normals.
+// Pushes one triangle of {p, n, uv} corners, wound so that its front faces along the normals.
 function facet(mesh, corners, color, material) {
   const [a, b, c] = corners,
     face = cross(
@@ -274,15 +274,17 @@ function facet(mesh, corners, color, material) {
     ),
     facing = face[0] * a.n[0] + face[1] * a.n[1] + face[2] * a.n[2];
   for (const corner of facing < 0 ? [a, c, b] : [a, b, c])
-    mesh.push(...corner.p, ...corner.n, ...color, material, 0, 0);
+    mesh.push(...corner.p, ...corner.n, ...color, material, ...(corner.uv || [0, 0]));
 }
 // Sweeps a closed cross-section along a path. Each frame places the section plane:
-// {at, side, up} with unit side and up vectors; the section lists [s, u, normalS, normalU].
-// The ends are closed with flat caps.
+// {at, side, up, u} with unit side and up vectors and u its distance along the piece; the
+// section lists [s, up, normalS, normalUp, edge]. Vertices carry (u, edge) for the shader,
+// edge marking worn corners. The ends are closed with flat caps, worn towards their rim.
 function sweep(mesh, frames, section, color, material) {
-  const point = (f, [s, u, ns, nu]) => ({
+  const point = (f, [s, u, ns, nu, edge = 0]) => ({
     p: f.at.map((v, k) => v + f.side[k] * s + f.up[k] * u),
     n: normalize(f.side.map((v, k) => v * ns + f.up[k] * nu)),
+    uv: [f.u ?? 0, edge],
   });
   for (let i = 0; i + 1 < frames.length; i++)
     for (let j = 0; j < section.length; j++) {
@@ -303,49 +305,54 @@ function sweep(mesh, frames, section, color, material) {
     [frames.at(-1), frames.at(-2)],
   ]) {
     const n = normalize(f.at.map((v, k) => v - toward.at[k])),
-      at = (s, u) => ({ p: f.at.map((v, k) => v + f.side[k] * s + f.up[k] * u), n });
+      at = (s, u, edge) => ({
+        p: f.at.map((v, k) => v + f.side[k] * s + f.up[k] * u),
+        n,
+        uv: [f.u ?? 0, edge],
+      });
     for (let j = 0; j < section.length; j++) {
       const a = section[j],
         b = section[(j + 1) % section.length];
-      facet(mesh, [at(...middle), at(a[0], a[1]), at(b[0], b[1])], color, material);
+      facet(mesh, [at(...middle, 0), at(a[0], a[1], 1), at(b[0], b[1], 1)], color, material);
     }
   }
 }
-// A rail's cross-section: a bar rounded over the top, standing on the floor (its bottom
-// is open). `grow` widens it for the collars clamped around the rail.
-function railSection(grow = 0) {
-  const half = 0.047 + grow,
-    height = 0.074 + grow,
-    radius = 0.034 + grow * 0.5,
-    points = [
-      [-half, -0.004, -1, 0],
-      [-half, height - radius, -1, 0],
-    ];
-  for (const [cx, from] of [
-    [-half + radius, Math.PI],
-    [half - radius, Math.PI / 2],
-  ])
-    for (let k = 1; k <= 3; k++) {
-      const a = from - (k / 3) * (Math.PI / 2);
-      points.push([
-        cx + Math.cos(a) * radius,
-        height - radius + Math.sin(a) * radius,
-        Math.cos(a),
-        Math.sin(a),
-      ]);
-    }
-  points.push([half, height - radius, 1, 0], [half, -0.004, 1, 0]);
-  return points;
+// A rail's cross-section, after the conveyor concept: a flat copper bar with chamfered top
+// edges, standing on the floor (its bottom is hidden). The chamfers are marked as worn edges;
+// the points repeat where a face meets a chamfer so the wear stays on the chamfer.
+const RAIL_HALF = 0.05,
+  RAIL_HEIGHT = 0.08;
+function railSection() {
+  const h = RAIL_HALF,
+    top = RAIL_HEIGHT,
+    c = 0.016,
+    d = Math.SQRT1_2;
+  return [
+    [-h, -0.004, -1, 0],
+    [-h, top - c, -1, 0],
+    [-h, top - c, -d, d, 1],
+    [-h + c, top, -d, d, 1],
+    [-h + c, top, 0, 1],
+    [h - c, top, 0, 1],
+    [h - c, top, d, d, 1],
+    [h, top - c, d, d, 1],
+    [h, top - c, 1, 0],
+    [h, -0.004, 1, 0],
+  ];
 }
-const circleSection = (radius, segments = 12) =>
+const circleSection = (radius, segments = 12, edge = 0) =>
   Array.from({ length: segments }, (_, k) => {
     const a = (k / segments) * Math.PI * 2;
-    return [Math.cos(a) * radius, Math.sin(a) * radius, Math.cos(a), Math.sin(a)];
+    return [Math.cos(a) * radius, Math.sin(a) * radius, Math.cos(a), Math.sin(a), edge];
   });
+// Worn copper of the belt rails, drawn by solidFS from the (u, edge) the sweep stores.
+const BELT_COPPER = 37,
+  // Rail segments per unit of u: joints fall on every third of a tile.
+  RAIL_SEGMENTS = 3;
 const BELT_HALF = 0.4,
   RAIL = 0.425;
 // One conveyor tile in local space, moving towards +z. The belt's plates, seams and
-// chevrons are drawn by solidFS (material 16); the copper rails, their collars and the end
+// chevrons are drawn by solidFS (material 16); the segmented copper rails, rivets and the end
 // rollers are geometry. Rollers close only the ends that do not join another belt. A belt
 // fed only from one side (`turn` -1 left, 1 right) bends round the inner corner instead.
 export function conveyorTile(
@@ -353,16 +360,22 @@ export function conveyorTile(
   { code, speed, openBack, openFront, railLeft = true, railRight = true, turn = 0 },
 ) {
   const copper = [0.5, 0.26, 0.12],
-    bright = [0.68, 0.4, 0.19],
-    drum = [0.18, 0.17, 0.16],
+    drum = [0.22, 0.2, 0.18],
     slate = [0.3, 0.28, 0.26],
     up = [0, 1, 0],
     from = mesh.length;
-  // A rail's path: frames along a straight side or round the pivot of a turn.
+  // A rail's path: frames along a straight side or round the pivot of a turn, u running
+  // over `length` (in thirds of a tile, so the rail splits into whole segments).
   const straight = (x) =>
-      [-0.5, 0.5].map((z) => ({ at: [x, 0, z], side: [1, 0, 0], up, along: [0, 0, 1] })),
+      [-0.5, 0.5].map((z) => ({
+        at: [x, 0, z],
+        side: [1, 0, 0],
+        up,
+        along: [0, 0, 1],
+        u: z + 0.5,
+      })),
     pivot = [turn * 0.5, 0.5],
-    arc = (radius, steps) =>
+    arc = (radius, steps, length) =>
       Array.from({ length: steps + 1 }, (_, k) => {
         const a = -Math.PI / 2 - turn * (k / steps) * (Math.PI / 2),
           side = [Math.cos(a), 0, Math.sin(a)];
@@ -370,7 +383,8 @@ export function conveyorTile(
           at: [pivot[0] + side[0] * radius, 0, pivot[1] + side[2] * radius],
           side,
           up,
-          along: [-side[2] * -turn, 0, side[0] * -turn],
+          along: [side[2] * turn, 0, -side[0] * turn],
+          u: (k / steps) * length,
         };
       }),
     // A point a fraction `t` along a path, with its frame.
@@ -386,9 +400,30 @@ export function conveyorTile(
         up,
         along: normalize(a.along.map((v, k) => v + (b.along[k] - v) * f)),
       };
+    },
+    // A copper rivet head; its u sits mid-segment so no joint is drawn across it.
+    rivet = (at, size) => {
+      const start = mesh.length;
+      sphere(mesh, at, size, copper, BELT_COPPER, null, lowSphere);
+      for (let k = start; k < mesh.length; k += 12) {
+        mesh[k + 10] = 0.5 / RAIL_SEGMENTS;
+        mesh[k + 11] = 1;
+      }
     };
   // Dark slate treads: a full tile on a straight belt, a quarter ring on a turn.
-  if (!turn) box(mesh, [0, 0.007, 0], [BELT_HALF * 2, 0.022, 1], slate, 0.004, 16, 2);
+  // A straight belt ends under the drum where it does not join the next belt.
+  const back = openBack ? -0.45 : -0.5,
+    front = openFront ? 0.45 : 0.5;
+  if (!turn)
+    box(
+      mesh,
+      [0, 0.007, (back + front) / 2],
+      [BELT_HALF * 2, 0.022, front - back],
+      slate,
+      0.004,
+      16,
+      2,
+    );
   else {
     const steps = 16,
       ring = (radius, k) => {
@@ -413,57 +448,52 @@ export function conveyorTile(
   }
   const rails = [];
   if (!turn) {
-    if (railLeft) rails.push({ path: straight(-RAIL), collars: [0.25, 0.75] });
-    if (railRight) rails.push({ path: straight(RAIL), collars: [0.25, 0.75] });
+    if (railLeft) rails.push({ path: straight(-RAIL), length: 1 });
+    if (railRight) rails.push({ path: straight(RAIL), length: 1 });
   } else
     rails.push(
-      { path: arc(0.5 - RAIL, 4), collars: [] },
-      { path: arc(0.5 + RAIL, 16), collars: [1 / 6, 0.5, 5 / 6] },
+      { path: arc(0.5 - RAIL, 4, 1 / 3), length: 1 / 3 },
+      { path: arc(0.5 + RAIL, 16, 4 / 3), length: 4 / 3 },
     );
-  for (const { path, collars } of rails) {
-    sweep(mesh, path, railSection(), copper, 12);
-    // Bolted collars clamp the rail in sections, each with a rivet on top.
-    for (const t of collars) {
-      const f = along(path, t),
-        at = (d) => ({ ...f, at: f.at.map((v, k) => v + f.along[k] * d) });
-      sweep(mesh, [at(-0.02), at(0.02)], railSection(0.009), bright, 12);
-      sphere(
-        mesh,
-        [f.at[0], 0.088, f.at[2]],
-        [0.013, 0.008, 0.013],
-        [0.86, 0.62, 0.36],
-        12,
-        null,
-        lowSphere,
-      );
-    }
+  for (const { path, length } of rails) {
+    sweep(mesh, path, railSection(), copper, BELT_COPPER);
+    // Each segment is riveted down near both of its ends, either side of every joint.
+    const count = Math.round(length * RAIL_SEGMENTS),
+      inset = 0.035 / length;
+    for (let k = 0; k < count; k++)
+      for (const t of [k / count + inset, (k + 1) / count - inset]) {
+        const f = along(path, t);
+        rivet([f.at[0], RAIL_HEIGHT, f.at[2]], [0.012, 0.009, 0.012]);
+      }
   }
   for (const [end, open] of [
     [-1, openBack && !turn],
     [1, openFront],
   ]) {
     if (!open) continue;
-    // A drum across the belt end, its axle held in a round copper boss on each rail.
-    const z = end * 0.455,
-      across = (x, y) => ({ at: [x, y, z], side: [0, 0, 1], up, along: [1, 0, 0] });
-    sweep(mesh, [across(-RAIL, 0.014), across(RAIL, 0.014)], circleSection(0.045), drum, 1);
+    // A drum across the belt end, its axle held in a round copper knuckle on each rail
+    // with a bolt head on the outside.
+    const z = end * 0.45,
+      across = (x, y) => ({
+        at: [x, y, z],
+        side: [0, 0, 1],
+        up,
+        along: [1, 0, 0],
+        u: 0.5 / RAIL_SEGMENTS,
+      });
+    sweep(mesh, [across(-RAIL, 0.02), across(RAIL, 0.02)], circleSection(0.042), drum, 18);
     for (const side of [-1, 1]) {
       if (!turn && !(side < 0 ? railLeft : railRight)) continue;
       const x = side * RAIL;
       sweep(
         mesh,
-        [across(x - 0.056, 0.045), across(x + 0.056, 0.045)],
-        circleSection(0.054),
+        [across(x - 0.058, 0.056), across(x + 0.058, 0.056)],
+        circleSection(0.056, 16, 0.3),
         copper,
-        12,
+        BELT_COPPER,
       );
-      sweep(
-        mesh,
-        [across(x + side * 0.054, 0.045), across(x + side * 0.068, 0.045)],
-        circleSection(0.024, 6),
-        bright,
-        12,
-      );
+      rivet([x + side * 0.058, 0.056, z], [0.008, 0.021, 0.021]);
+      rivet([x, 0.112, z], [0.011, 0.007, 0.011]);
     }
   }
 }

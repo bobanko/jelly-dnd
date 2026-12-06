@@ -631,6 +631,26 @@ export const shared = `
    color=mix(color,vec3f(.14,.075,.032),patina*.42);
    color=mix(color,o.color*.55+vec3f(.2,.21,.19),metalWear*.5);
   }
+  let beltCopper=o.material>36.5&&o.material<37.5;
+  if(beltCopper){
+   // Worn copper of the conveyor rails: a dark body, bright worn chamfers and joint lips,
+   // verdigris and moss gathering in blotches and the joints. local.x runs along the rail
+   // (a joint every third of a tile), local.z marks worn edges.
+   let segment=fract(o.local.x*3.);let joint=min(segment,1.-segment)/3.;
+   let groove=1.-smoothstep(.003,.006+pixel,joint);
+   let lip=(1.-smoothstep(.005,.022+pixel,joint))*(1.-groove);
+   let atlas=vec2f(.51,.26);let q=o.world.xz+vec2f(o.world.y*.7,-o.world.y*.5);
+   let grain=textureSampleGrad(stoneAtlas,materialSampler,atlas+fract(q*2.1)*.22,planDx*.46,planDy*.46).rgb;
+   let blotch=textureSampleGrad(stoneAtlas,materialSampler,atlas+fract(q*.43+vec2f(.37,.11))*.22,planDx*.095,planDy*.095).rgb;
+   let tone=clamp(dot(grain,vec3f(.25,.6,.15))*3.4,0.,1.);
+   let edge=clamp(o.local.z,0.,1.);
+   metalWear=clamp(max(max(edge*.7,lip)*smoothstep(.15,.75,tone+edge*.25),smoothstep(.72,.95,tone)*.45),0.,1.);
+   let moss=clamp(smoothstep(.56,.72,dot(blotch,vec3f(.25,.6,.15))*3.2)*(1.-edge)*(.35+.65*(1.-max(n.y,0.)))+(1.-smoothstep(.0,.016,joint))*.35,0.,1.);
+   var copper=mix(vec3f(.12,.04,.018),vec3f(.32,.105,.04),tone);
+   copper=mix(copper,vec3f(.85,.38,.16),metalWear*.8);
+   copper=mix(copper,vec3f(.2,.2,.03)*(.75+.5*tone),moss*.6);
+   color=copper*(1.-groove*.85);metalWear*=1.-moss;
+  }
   if(o.material<.5||(o.material>16.5&&o.material<17.5)){
    let texel=textureSampleGrad(stoneAtlas,materialSampler,uv,dx,dy).rgb;color*=mix(vec3f(clamp(dot(texel,vec3f(.25,.6,.15))*3.6,.38,1.22)),texel*3.6,.2);
   }
@@ -701,6 +721,10 @@ export const shared = `
   if(o.material>30.5&&o.material<31.5){result+=vec3f(.5,.36,.3)*pow(max(0.,dot(n,h)),40.);}
   if(o.material>34.5&&o.material<35.5){result+=environment(reflect(-v,n))*.06+vec3f(.55,.5,.45)*pow(max(0.,dot(n,h)),38.)*lit.sun;}
   if(o.material>13.5&&o.material<14.5){result+=color*.12+vec3f(.18)*pow(max(0.,dot(n,h)),80.);}
+  if(beltCopper){
+   let gloss=pow(max(0.,dot(n,h)),mix(20.,70.,metalWear));let tint=mix(vec3f(.85,.45,.25),vec3f(1.,.78,.58),metalWear);
+   result+=environment(reflect(-v,n))*tint*mix(.04,.16,metalWear)+tint*gloss*mix(.2,.75,metalWear)*lit.sun;
+  }
   if(spikeMetal){
    let reflected=environment(reflect(-v,n));let gloss=pow(max(0.,dot(n,h)),mix(32.,85.,metalWear));
    result+=reflected*mix(.045,.12,metalWear)+vec3f(.36,.33,.27)*gloss*lit.sun;
