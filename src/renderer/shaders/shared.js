@@ -279,6 +279,12 @@ export const shared = `
  }
  // Arithmetic hash (no transcendental functions), cheap enough for per-pixel noise.
  fn hash(p:vec3f)->f32{var q=fract(p*.1031);q+=dot(q,q.zyx+31.32);return fract((q.x+q.y)*q.z);}
+ fn lavaNoise(p:vec2f)->f32{
+  let cell=floor(p);let f=fract(p);let w=f*f*(3.-2.*f);
+  let a=hash(vec3f(cell,23.));let b=hash(vec3f(cell+vec2f(1,0),23.));
+  let c=hash(vec3f(cell+vec2f(0,1),23.));let d=hash(vec3f(cell+vec2f(1,1),23.));
+  return mix(mix(a,b,w.x),mix(c,d,w.x),w.y);
+ }
  // Lava crust: Voronoi plates whose centres drift slowly. Returns the distance to the nearest
  // plate centre and the gap to the second nearest (small along the glowing cracks).
  fn lavaCells(p:vec2f)->vec2f{
@@ -716,24 +722,27 @@ export const shared = `
    result=gem*mix(1.,.25,smoothstep(.975-gaa,.985,outer));
   }
   if(o.material>28.5&&o.material<29.5){
-   // Emissive lava: rounded, lumpy plates of cooled crust (near black in the middle, deep red
-   // towards the rim) resting on red-orange melt that runs orange-hot in the seams. It lies
-   // still like a lake: the plates only breathe and slowly reshape.
-   let t=scene.options.z;let q=o.world.xz;
-   // A wobbly warp bends the straight cell borders into winding channels.
-   let warp=vec2f(sin(q.y*2.3+t*.21)+sin(q.y*6.1+q.x*3.7)*.9,sin(q.x*2.1-t*.17)+sin(q.x*5.7-q.y*4.3)*.9)*.11;
-   let big=lavaCells(q*1.9+warp);let small=lavaCells(q*4.9+warp*2.+vec2f(4.7,1.3));
-   // edge: distance inside a plate (negative out in the melt), from its lumpy disc and the seam.
-   let lumps=(small.x-.35)*.25;
-   let edge=min(.5-big.x-lumps,(big.y-.12)*.6+lumps*.3);
-   let plate=smoothstep(-.02,.04,edge);
-   let streak=.88+.12*sin(q.x*3.1+q.y*2.3+sin(q.y*4.7-q.x*1.9)*1.3+t*.4);
-   let heat=max(smoothstep(.06,.22,-edge),1.-smoothstep(.0,.05,big.y));
-   let pulse=(.86+.14*sin(t*1.6+big.x*7.+q.x*1.3))*streak;
-   // Low green keeps the melt red-orange after the tone curve and gamma, not yellow.
-   let crust=mix(vec3f(.3,.018,.004),vec3f(.04,.006,.003),smoothstep(.0,.26,edge))+vec3f(.55,.045,.005)*(1.-smoothstep(.0,.07,edge))*pulse;
-   let molten=mix(vec3f(.9,.075,.006),vec3f(1.15,.24,.02),heat)*pulse;
-   result=mix(molten,crust,plate);
+   // World coordinates carry the crust and the flow across adjoining tiles.
+   let t=scene.options.z;let q=o.world.xz;let aa=clamp(pixel,.001,.07);
+   let warp=vec2f(sin(q.y*2.3+t*.16)+sin(q.y*6.1+q.x*3.7)*.9,sin(q.x*2.1-t*.13)+sin(q.x*5.7-q.y*4.3)*.9)*.11;
+   let plates=lavaCells(q*1.9+warp);
+   let chips=lavaCells(q*8.5+warp*3.+vec2f(4.7,1.3));
+   let grain=mix(lavaNoise(q*43.),.5,smoothstep(.006,.023,pixel));
+   let relief=lavaNoise(q*17.+warp*2.);
+   // The fractured outline exposes a hot lip around each plate of cooling rock.
+   let edge=min(.52-plates.x,(plates.y-.1)*.62)+(relief-.5)*.12+(grain-.5)*.035;
+   let plate=smoothstep(-aa,aa,edge);
+   let lip=1.-smoothstep(.015,.085,edge);
+   let crust=mix(vec3f(.027,.014,.012),vec3f(.115,.049,.026),relief)*(.68+.64*grain);
+   let fractures=(1.-smoothstep(.018,.035+aa*8.5,chips.y))*smoothstep(.28,.72,relief)*(1.-smoothstep(.006,.025,pixel));
+   let hotCrust=crust+vec3f(.46,.058,.008)*lip+vec3f(.29,.036,.006)*fractures;
+   // Thin, uneven filaments run through the channels, over slower bands of moving melt.
+   let flow=lavaNoise(q*5.5+warp*5.+vec2f(t*.11,-t*.09));
+   let veinWidth=.018+flow*.055;
+   let veins=(1.-smoothstep(veinWidth,veinWidth+.023+aa*1.9,plates.y))*(.4+.6*flow);
+   let heat=smoothstep(.02,.20,-edge)*(.35+.65*flow);
+   let molten=mix(vec3f(.78,.067,.007),vec3f(1.42,.34,.035),heat);
+   result=mix(molten+vec3f(.55,.27,.035)*veins,hotCrust,plate);
    // The melt shies away from stone: next to a wall or rim a narrow, hard-edged shadow gap
    // opens, with a thin brighter crest just before it. The vertex colour holds
    // bits of the closed sides (r), which of them are rims (g) and the inner corner stones (b);
@@ -748,9 +757,11 @@ export const shared = `
    for(var k=0u;k<4u;k++){
     if((stones&(1u<<k))!=0u){gap=min(gap,length(max(vec2f(${0.5 - CURB})-d*corners[k],vec2f(0.))));}
    }
-   let groove=1.-smoothstep(.018,.034,gap);
-   let crest=exp(-pow((gap-.05)/.018,2.));
-   result=mix(result*(1.+crest*.35),vec3f(.02,.004,.002),groove*.97);
+   let shore=gap+(relief-.5)*.018;
+   let groove=1.-smoothstep(.014-aa*.3,.029+aa*.3,shore);
+   let crestDistance=(shore-.044)/(.012+aa*.3);
+   let crest=exp(-crestDistance*crestDistance);
+   result=mix(result+vec3f(.6,.18,.024)*crest*(.25+.75*flow),vec3f(.02,.004,.002),groove*.96);
    return vec4f(result,1.);
   }
   let glow=vec3f(2.4,2.35,2.2)*(.8+.2*max(0.,dot(n,v)));
