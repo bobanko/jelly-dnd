@@ -5,7 +5,7 @@ import { runeGlyphShader } from '../geometry/runes.js';
 import { CURB } from '../geometry/lava.js';
 import { LEVEL_BEAM_FADE } from '../../world/beam-reach.js';
 import { BELT_SPEEDS } from '../../world/belt-speeds.js';
-import { BELT_DRUM } from '../geometry/mechanisms.js';
+import { BELT_DRUM, BELT_RELIEF } from '../geometry/mechanisms.js';
 // Linear HDR colour of the void at the bottom of the screen, shared by fog and sky.
 export const VOID_COLOR = '.0026,.0034,.0068';
 // The void of a Dark World level: the same depth, gone violet.
@@ -524,6 +524,8 @@ export const shared = `
   bodies=bodyLight(p,up,scene.body4,scene.bodySlots[1].x,own,bodies);
   var r:Lighting;r.light=light*bodies.scale+bodies.add;r.marks=bodies.marks;r.sun=sun;return r;
  }
+ // Height of a belt plate along its length (p in plates, rising to 1 before its front lip).
+ fn beltRelief(p:f32)->f32{let f=fract(p);return smoothstep(0.,.3,f)*(1.-smoothstep(.955,1.,f));}
  fn orderedThreshold(pixel:vec2f)->f32{
   let bayer=array<f32,16>(0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
   let cell=vec2u(pixel)%4u;return (bayer[cell.y*4u+cell.x]+.5)/16.;
@@ -608,7 +610,8 @@ export const shared = `
   let torchEmber=o.material>31.5&&o.material<32.5;
   let emberStrength=select(1.,scene.torches[min(u32(o.local.x),7u)].w,torchEmber);
   if(torchEmber&&emberStrength<.01){discard;}
-  let n=normalize(o.normal);let v=normalize(scene.eye.xyz-o.world);let l=normalize(scene.light.xyz-o.world);let h=normalize(v+l);
+  // The belt plates bend n by their relief (bump mapping), so it is a var.
+  var n=normalize(o.normal);let v=normalize(scene.eye.xyz-o.world);let l=normalize(scene.light.xyz-o.world);let h=normalize(v+l);
   var color=o.color;var metalWear=0.;
   let uv=o.local.xz;let dx=dpdx(uv);let dy=dpdy(uv);
   let pixel=max(length(dpdx(o.world)),length(dpdy(o.world)));
@@ -687,31 +690,49 @@ export const shared = `
     bend=clamp(atan2(dot(n.xz,axis)*end,n.y),0.,3.1416);along=dot(cell,axis)+end*(${0.5 - BELT_DRUM}+${BELT_DRUM}*bend);
    }
    let travel=scene.options.z*o.local.z;let track=along-travel;
-   // Three tread plates per tile with stepped seams, a lit leading bevel and a painted
-   // chevron pointing the way the belt moves.
-   let w=clamp(across/.4,-1.,1.);let plate=track*3.+.15*clamp((.62-abs(w))/.22,0.,1.);let f=fract(plate);
+   // Three tread plates per tile, shaped after the conveyor mockup: each plate's front edge
+   // juts forward in a flat-topped step across the middle third, and the plates lie like
+   // shingles, each front edge raised over the rear of the plate ahead.
+   let w=clamp(across/.4,-1.,1.);let q=track*3.;
+   let step=.24*clamp((.52-abs(w))/.25,0.,1.);let p=q-step;let f=fract(p);
+   let aa=max(pixel*3.,.004);
    // Rigid plates part over the drum, so their seams open up like petals as they turn under.
-   let opening=1.+bend*1.8;let seam=1.-smoothstep(.025*opening,.075*opening,min(f,1.-f));let bevel=smoothstep(.06,.1,f)*(1.-smoothstep(.1,.2,f));
-   let grit=textureSampleGrad(stoneAtlas,materialSampler,vec2f(across*.9,fract(plate*.37))*.5+.25,dx,dy).rgb;
-   let wear=clamp(dot(grit,vec3f(.25,.6,.15))*3.,.7,1.2);
-   // A bold painted chevron per plate with a faint glow, readable from across the room. On a
-   // turn each chevron keeps its shape and turns with the belt, so the nearest plates' are tried.
-   let q=track*3.;let aa=max(pixel*3.,.004);var chevron=0.;
+   let opening=1.+bend*1.8;let seam=1.-smoothstep(.012*opening,(.03+aa)*opening,min(f,1.-f));
+   // A V notch cut into each plate's side midway, where the links hinge, as in the mockup.
+   let link=fract(q);let notch=smoothstep(-aa*.4,aa*.4,abs(w)-(.8+.2*abs(link-.5)/.1));
+   // Relief: a plate rises gently from its rear (tucked under the plate behind) and ends in a
+   // steep lip. Its slope bends the normal; the lip shades the rear of the plate ahead.
+   let relief=(1.-smoothstep(.012,.03,pixel))*(1.-smoothstep(.05,.3,bend));
+   let e=.006;let slope=(beltRelief(p+e)-beltRelief(p-e))/(2.*e);
+   var trackGrad=axis;var acrossGrad=side;
+   if(curved){
+    let d=o.world.xz-pivot;let r2=max(dot(d,d),1e-4);
+    trackGrad=(dot(d,-axis)*entry+dot(d,entry)*axis)/r2/1.5707963;acrossGrad=d/sqrt(r2);
+   }
+   let stepSlope=select(0.,-.24/.25*sign(w),abs(w)>.27&&abs(w)<.52);
+   let gradient=slope*(3.*trackGrad-stepSlope*acrossGrad/.4)*${BELT_RELIEF}*relief;
+   n=normalize(n-vec3f(gradient.x,0.,gradient.y));
+   let tucked=mix(.5,1.,smoothstep(0.,.24,f));
+   let grit=textureSampleGrad(stoneAtlas,materialSampler,vec2f(across*.9,fract(p*.37))*.5+.25,dx,dy).rgb;
+   let wear=mix(1.,clamp(dot(grit,vec3f(.25,.6,.15))*3.,.7,1.2),.3);
+   // A bold painted chevron per plate, its edges a little chipped, readable from across the
+   // room. On a turn each chevron keeps its shape and turns with the belt, so the nearest
+   // plates' are tried.
+   var chevron=0.;let chip=(dot(grit,vec3f(.25,.6,.15))*3.-.9)*.018*(1.-smoothstep(.004,.012,pixel));
    for(var k=-1;k<=1;k++){
-    let n=floor(q)+f32(k);var ahead=q-n-.55;var cw=w;
+    let n=floor(q)+f32(k);var ahead=q-n-.89;var cw=w;
     if(curved){
      // A tip past either end of the ring lies on the straight belt there, as that belt draws it.
-     let s=(n+.55)/3.+travel-dot(cell,entry)+.5;let phi=clamp(s,0.,1.)*1.5707963;
+     let s=(n+.89)/3.+travel-dot(cell,entry)+.5;let phi=clamp(s,0.,1.)*1.5707963;
      let radial=-axis*cos(phi)+entry*sin(phi);let tangent=axis*sin(phi)+entry*cos(phi);
      let rel=o.world.xz-pivot-radial*.5-tangent*(s-clamp(s,0.,1.));
      ahead=dot(rel,tangent)*3.;cw=dot(rel,radial)/.4;
     }
-    let arrow=abs(ahead+.6*abs(cw));
-    chevron=max(chevron,(1.-smoothstep(.12-aa,.12+aa,arrow))*(1.-smoothstep(.56,.62,abs(cw))));
+    let arrow=abs(ahead+abs(cw));
+    chevron=max(chevron,(1.-smoothstep(.14+chip-aa,.14+chip+aa,arrow))*(1.-smoothstep(.47,.5+aa,abs(cw))));
    }
-   chevron*=1.-seam*select(1.,.4,curved);
-   let ridge=.75+.25*smoothstep(.0,.35,f)*(1.-smoothstep(.65,1.,f));
-   color=o.color*wear*ridge*(1.+bevel*1.1)*(1.-seam*.86)*(1.-.65*smoothstep(.2,1.5,bend));
+   chevron*=(1.-seam*select(1.,.4,curved))*(1.-notch);
+   color=o.color*wear*tucked*(1.-seam*.8)*(1.-notch*.62)*(1.-.65*smoothstep(.2,1.5,bend));
    // The chevrons wear the colour of the belt's speed preset (packed above the code in 16s).
    let paints=array<vec3f,${BELT_SPEEDS.length}>(${BELT_SPEEDS.map((p) => `vec3f(${p.paint.join(',')})`).join(',')});
    let paint=paints[min((packed%64u)/16u,${BELT_SPEEDS.length - 1}u)];

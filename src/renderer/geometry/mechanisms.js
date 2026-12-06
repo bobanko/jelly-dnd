@@ -355,6 +355,8 @@ const BELT_COPPER = 37,
 export const BELT_TOP = 0.045,
   BELT_DRUM = 0.045,
   BELT_DRUM_AT = 0.5 - BELT_DRUM,
+  // How high a belt plate's front lip stands over the plate ahead, for its shading.
+  BELT_RELIEF = 0.008,
   // A belt tipping onto a crosswise belt starts rising here and lifts its end by this much.
   TIP_FROM = 0.12,
   TIP_RISE = 0.055;
@@ -375,7 +377,7 @@ export function conveyorTile(
   { code, speed, openBack, openFront, tips = false, railLeft = true, railRight = true, turn = 0 },
 ) {
   const copper = [0.5, 0.26, 0.12],
-    slate = [0.3, 0.28, 0.26],
+    slate = [0.31, 0.255, 0.21],
     up = [0, 1, 0],
     from = mesh.length;
   // A rail's path: frames along a straight side or round the pivot of a turn, u running
