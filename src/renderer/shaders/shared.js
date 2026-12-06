@@ -524,8 +524,12 @@ export const shared = `
   bodies=bodyLight(p,up,scene.body4,scene.bodySlots[1].x,own,bodies);
   var r:Lighting;r.light=light*bodies.scale+bodies.add;r.marks=bodies.marks;r.sun=sun;return r;
  }
- // Height of a belt plate along its length (p in plates, rising to 1 before its front lip).
- fn beltRelief(p:f32)->f32{let f=fract(p);return smoothstep(0.,.3,f)*(1.-smoothstep(.955,1.,f));}
+ // Height of a belt plate along its length (p in plates): it rises from under the plate
+ // behind, then its front edge rolls off in a rounded nose before the short drop of the lip.
+ fn beltRelief(p:f32)->f32{
+  let f=fract(p);let round=clamp((f-.8)/.18,0.,1.);
+  return smoothstep(0.,.3,f)*(1.-.7*round*round)*(1.-smoothstep(.975,1.,f));
+ }
  fn orderedThreshold(pixel:vec2f)->f32{
   let bayer=array<f32,16>(0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
   let cell=vec2u(pixel)%4u;return (bayer[cell.y*4u+cell.x]+.5)/16.;
@@ -721,6 +725,8 @@ export const shared = `
    let gradient=slope*(3.*trackGrad-stepSlope*acrossGrad/.4)*${BELT_RELIEF}*relief;
    n=normalize(n-vec3f(gradient.x,0.,gradient.y));
    let tucked=mix(.5,1.,smoothstep(0.,.24,f));
+   // The rounded nose catches a soft sheen just before the lip.
+   let nose=smoothstep(.76,.92,f)*(1.-smoothstep(.95,.985,f))*relief;
    let grit=textureSampleGrad(stoneAtlas,materialSampler,vec2f(across*.9,fract(p*.37))*.5+.25,dx,dy).rgb;
    let wear=mix(1.,clamp(dot(grit,vec3f(.25,.6,.15))*3.,.7,1.2),.3);
    // A bold painted chevron per plate, its edges a little chipped, readable from across the
@@ -740,7 +746,7 @@ export const shared = `
     chevron=max(chevron,(1.-smoothstep(.14+chip-aa,.14+chip+aa,arrow))*(1.-smoothstep(.47,.5+aa,abs(cw))));
    }
    chevron*=(1.-seam*select(1.,.4,curved))*(1.-notch);
-   color=o.color*wear*tucked*(1.-seam*.8)*(1.-notch*.62)*(1.-.65*smoothstep(.2,1.5,bend));
+   color=o.color*wear*tucked*(1.+nose*.45)*(1.-seam*.8)*(1.-notch*.62)*(1.-.65*smoothstep(.2,1.5,bend));
    // The chevrons wear the colour of the belt's speed preset (packed above the code in 16s).
    let paints=array<vec3f,${BELT_SPEEDS.length}>(${BELT_SPEEDS.map((p) => `vec3f(${p.paint.join(',')})`).join(',')});
    let paint=paints[min((packed%64u)/16u,${BELT_SPEEDS.length - 1}u)];

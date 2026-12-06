@@ -353,7 +353,7 @@ export const BELT_TOP = 0.055,
   BELT_DRUM = 0.055,
   BELT_DRUM_AT = 0.5 - BELT_DRUM,
   // How high a belt plate's front lip stands over the plate ahead, for its shading.
-  BELT_RELIEF = 0.008,
+  BELT_RELIEF = 0.012,
   // A belt tipping onto a crosswise belt starts rising here and lifts its end by this much.
   TIP_FROM = 0.12,
   TIP_RISE = 0.055;
