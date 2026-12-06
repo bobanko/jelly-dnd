@@ -317,29 +317,24 @@ function sweep(mesh, frames, section, color, material) {
     }
   }
 }
-// A rail's cross-section, after the conveyor concept: a flat copper bar with chamfered top
+// A rail's cross-section, after the conveyor mockup: a chunky block with broad rounded top
 // edges, standing on the floor (its bottom is hidden; `depth` reaches below it, as far as a
-// raised rail must to still stand on the floor). The chamfers are marked as worn edges;
-// the points repeat where a face meets a chamfer so the wear stays on the chamfer.
-const RAIL_HALF = 0.05,
-  RAIL_HEIGHT = 0.08;
+// raised rail must to still stand on the floor). The rounds are marked as worn edges.
+const RAIL_HALF = 0.062,
+  RAIL_HEIGHT = 0.105;
 function railSection(depth = 0.004) {
   const h = RAIL_HALF,
     top = RAIL_HEIGHT,
-    c = 0.016,
-    d = Math.SQRT1_2;
-  return [
-    [-h, -depth, -1, 0],
-    [-h, top - c, -1, 0],
-    [-h, top - c, -d, d, 1],
-    [-h + c, top, -d, d, 1],
-    [-h + c, top, 0, 1],
-    [h - c, top, 0, 1],
-    [h - c, top, d, d, 1],
-    [h, top - c, d, d, 1],
-    [h, top - c, 1, 0],
-    [h, -depth, 1, 0],
-  ];
+    c = 0.024,
+    // A quarter round on each top edge; its middle carries the worn-edge mark.
+    corner = (sign) =>
+      [0, 1, 2, 3].map((k) => {
+        const a = sign < 0 ? Math.PI - (k / 3) * (Math.PI / 2) : (k / 3) * (Math.PI / 2),
+          nx = Math.cos(a),
+          ny = Math.sin(a);
+        return [sign * (h - c) + nx * c, top - c + ny * c, nx, ny, k === 1 || k === 2 ? 1 : 0];
+      });
+  return [[-h, -depth, -1, 0], ...corner(-1), ...corner(1).reverse(), [h, -depth, 1, 0]];
 }
 const circleSection = (radius, segments = 12, edge = 0) =>
   Array.from({ length: segments }, (_, k) => {
@@ -352,8 +347,8 @@ const BELT_COPPER = 37,
   RAIL_SEGMENTS = 3;
 // The belt's top, its end drum's radius and where the drum's axis lies from the tile centre
 // (the drum reaches the tile edge).
-export const BELT_TOP = 0.045,
-  BELT_DRUM = 0.045,
+export const BELT_TOP = 0.055,
+  BELT_DRUM = 0.055,
   BELT_DRUM_AT = 0.5 - BELT_DRUM,
   // How high a belt plate's front lip stands over the plate ahead, for its shading.
   BELT_RELIEF = 0.008,
@@ -367,14 +362,17 @@ function tipLift(z) {
   return TIP_RISE * t * t * (3 - 2 * t);
 }
 const BELT_HALF = 0.4,
-  RAIL = 0.425;
+  RAIL = 0.43,
+  // The round copper knuckle holding an end drum: about as tall as the rail, a little wider.
+  KNUCKLE = 0.066,
+  KNUCKLE_HALF = 0.07;
 // One conveyor tile in local space, moving towards +z. The belt's plates, seams and
 // chevrons are drawn by solidFS (material 16); the segmented copper rails, rivets and the end
 // rollers are geometry. Rollers close only the ends that do not join another belt. A belt
 // fed only from one side (`turn` -1 left, 1 right) bends round the inner corner instead.
 export function conveyorTile(mesh, { code, speed, openBack, openFront, tips = false, turn = 0 }) {
   const copper = [0.5, 0.26, 0.12],
-    slate = [0.31, 0.255, 0.21],
+    slate = [0.16, 0.15, 0.145],
     up = [0, 1, 0],
     from = mesh.length;
   // A rail's path: frames along a straight side or round the pivot of a turn, u running
@@ -436,8 +434,9 @@ export function conveyorTile(mesh, { code, speed, openBack, openFront, tips = fa
   // wrap round it (below).
   // A belt tipping onto a crosswise one (`tips`) rises from TIP_FROM to its front drum.
   const tipping = tips && !openFront && !turn,
-    back = openBack ? -BELT_DRUM_AT : -0.5,
-    front = openFront ? BELT_DRUM_AT : tipping ? TIP_FROM : 0.5;
+    // Joined ends reach over the next tile by the bevel, so no seam of light shows between.
+    back = openBack ? -BELT_DRUM_AT : -0.504,
+    front = openFront ? BELT_DRUM_AT : tipping ? TIP_FROM : 0.504;
   if (!turn)
     box(
       mesh,
@@ -512,7 +511,11 @@ export function conveyorTile(mesh, { code, speed, openBack, openFront, tips = fa
     for (let k = 0; k < count; k++)
       for (const t of [k / count + inset, (k + 1) / count - inset]) {
         const f = along(path, t);
-        rivet([f.at[0], f.at[1] + RAIL_HEIGHT, f.at[2]], [0.012, 0.009, 0.012]);
+        for (const offset of [-0.028, 0.028])
+          rivet(
+            f.at.map((v, i) => v + f.side[i] * offset + (i === 1 ? RAIL_HEIGHT : 0)),
+            [0.011, 0.008, 0.011],
+          );
       }
   }
   for (const [end, open] of [
@@ -556,16 +559,16 @@ export function conveyorTile(mesh, { code, speed, openBack, openFront, tips = fa
     }
     for (const side of [-1, 1]) {
       const x = side * RAIL,
-        knuckle = 0.056 + (end > 0 && tipping ? TIP_RISE : 0);
+        knuckle = KNUCKLE + (end > 0 && tipping ? TIP_RISE : 0);
       sweep(
         mesh,
-        [across(x - 0.058, knuckle), across(x + 0.058, knuckle)],
-        circleSection(0.056, 16, 0.3),
+        [across(x - KNUCKLE_HALF, knuckle), across(x + KNUCKLE_HALF, knuckle)],
+        circleSection(KNUCKLE, 20, 0.3),
         copper,
         BELT_COPPER,
       );
-      rivet([x + side * 0.058, knuckle, z], [0.008, 0.021, 0.021]);
-      rivet([x, knuckle + 0.056, z], [0.011, 0.007, 0.011]);
+      // A broad bolt head in the middle of the knuckle's outer face.
+      rivet([x + side * KNUCKLE_HALF, knuckle, z], [0.01, 0.026, 0.026]);
     }
   }
 }

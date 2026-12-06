@@ -641,8 +641,8 @@ export const shared = `
    // verdigris and moss gathering in blotches and the joints. local.x runs along the rail
    // (a joint every third of a tile), local.z marks worn edges.
    let segment=fract(o.local.x*3.);let joint=min(segment,1.-segment)/3.;
-   let groove=1.-smoothstep(.003,.006+pixel,joint);
-   let lip=(1.-smoothstep(.005,.022+pixel,joint))*(1.-groove);
+   let groove=1.-smoothstep(.004,.008+pixel,joint);
+   let lip=(1.-smoothstep(.008,.026+pixel,joint))*(1.-groove);
    let atlas=vec2f(.51,.26);let q=o.world.xz+vec2f(o.world.y*.7,-o.world.y*.5);
    let grain=textureSampleGrad(stoneAtlas,materialSampler,atlas+fract(q*2.1)*.22,planDx*.46,planDy*.46).rgb;
    let blotch=textureSampleGrad(stoneAtlas,materialSampler,atlas+fract(q*.43+vec2f(.37,.11))*.22,planDx*.095,planDy*.095).rgb;
@@ -650,9 +650,10 @@ export const shared = `
    let edge=clamp(o.local.z,0.,1.);
    metalWear=clamp(max(max(edge*.7,lip)*smoothstep(.15,.75,tone+edge*.25),smoothstep(.72,.95,tone)*.45),0.,1.);
    let moss=clamp(smoothstep(.56,.72,dot(blotch,vec3f(.25,.6,.15))*3.2)*(1.-edge)*(.35+.65*(1.-max(n.y,0.)))+(1.-smoothstep(.0,.016,joint))*.35,0.,1.);
-   var copper=mix(vec3f(.12,.04,.018),vec3f(.32,.105,.04),tone);
-   copper=mix(copper,vec3f(.85,.38,.16),metalWear*.8);
-   copper=mix(copper,vec3f(.2,.2,.03)*(.75+.5*tone),moss*.6);
+   // A muted bronze-brown body; bare copper shows only where edges and lips are worn.
+   var copper=mix(vec3f(.085,.04,.024),vec3f(.2,.09,.048),tone);
+   copper=mix(copper,vec3f(.72,.3,.13),metalWear*.85);
+   copper=mix(copper,vec3f(.1,.12,.035)*(.75+.5*tone),moss*.45);
    color=copper*(1.-groove*.85);metalWear*=1.-moss;
   }
   if(o.material<.5||(o.material>16.5&&o.material<17.5)){
@@ -736,8 +737,10 @@ export const shared = `
    // The chevrons wear the colour of the belt's speed preset (packed above the code in 16s).
    let paints=array<vec3f,${BELT_SPEEDS.length}>(${BELT_SPEEDS.map((p) => `vec3f(${p.paint.join(',')})`).join(',')});
    let paint=paints[min((packed%64u)/16u,${BELT_SPEEDS.length - 1}u)];
-   color=mix(color,paint*(.85+.15*wear),chevron);
-   beltGlow=paint*vec3f(.5,.4,.3)*chevron;
+   // Matte paint, a little chalky, with only a faint glow to keep it readable in the dark.
+   let matte=mix(paint,vec3f(dot(paint,vec3f(.3,.55,.15)))*vec3f(1.,.9,.8),.22);
+   color=mix(color,matte*(.8+.2*wear),chevron);
+   beltGlow=matte*vec3f(.2,.16,.12)*chevron;
   }
   let lit=dungeonLight(o.world,n,n.y,1.);let light=lit.light;let marks=lit.marks;
   var result=color*light+beltGlow;
