@@ -1,0 +1,1907 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Lock — Jelly &amp; Bones</title>
+  <style>
+    /* =========================================================================
+       1. Базовые стили и плоская высококонтрастная тёмная палитра
+       ========================================================================= */
+    :root {
+      --bg-page: #0f172a;
+      --bg-panel: #162033;
+      --bg-card: #1e293b;
+      --bg-elevated: #273549;
+      --border-subtle: #334155;
+      --border-strong: #475569;
+
+      --text-main: #f1f5f9;
+      --text-sub: #94a3b8;
+      --text-muted: #64748b;
+
+      --tile-floor: #1e293b;
+      --tile-wall: #090d16;
+
+      --color-a: #22c55e;
+      --color-a-bg: rgba(34, 197, 94, 0.16);
+      --color-b: #3b82f6;
+      --color-b-bg: rgba(59, 130, 246, 0.18);
+      --color-c: #f59e0b;
+      --color-c-bg: rgba(245, 158, 11, 0.22);
+      --color-p: #a855f7;
+      --color-p-bg: rgba(168, 85, 247, 0.18);
+      --color-wait: #fbbf24;
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      min-height: 100vh;
+      line-height: 1.45;
+      padding: 12px;
+      display: flex;
+      justify-content: center;
+      overflow-x: hidden;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 880px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* =========================================================================
+       2. Шапка и статус-бар
+       ========================================================================= */
+    .header {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 14px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .header h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      letter-spacing: -0.01em;
+    }
+
+    .badge-tag {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-sub);
+    }
+
+    .header p {
+      font-size: 0.84rem;
+      color: var(--text-sub);
+      margin-top: 3px;
+    }
+
+    .status-bar {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .status-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .stat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.86rem;
+      color: var(--text-sub);
+    }
+
+    .stat-pill strong {
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      color: var(--text-main);
+    }
+
+    .active-indicator {
+      padding: 2px 9px;
+      border-radius: var(--radius-sm);
+      font-weight: 700;
+      font-size: 0.84rem;
+    }
+
+    .active-indicator.is-a {
+      color: #86efac;
+      background: var(--color-a-bg);
+      border: 1px solid rgba(34, 197, 94, 0.5);
+    }
+
+    .active-indicator.is-b {
+      color: #93c5fd;
+      background: var(--color-b-bg);
+      border: 1px solid rgba(59, 130, 246, 0.5);
+    }
+
+    .status-msg {
+      font-size: 0.84rem;
+      padding: 5px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-sub);
+    }
+
+    .status-msg.is-error {
+      color: #fca5a5;
+      background: rgba(248, 113, 113, 0.14);
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+
+    .status-msg.is-win {
+      color: #86efac;
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.5);
+      font-weight: 600;
+    }
+
+    /* =========================================================================
+       3. Основная раскладка: доска + панель управления
+       ========================================================================= */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 740px) {
+      .workspace {
+        grid-template-columns: 1.12fr 0.88fr;
+        align-items: start;
+      }
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--text-sub);
+    }
+
+    .portal-tag {
+      padding: 2px 8px;
+      border-radius: var(--radius-sm);
+      background: var(--color-p-bg);
+      border: 1px solid rgba(168, 85, 247, 0.5);
+      color: #e9d5ff;
+      font-weight: 600;
+    }
+
+    /* Строго квадратные клетки сетки 5x4 на всех экранах */
+    .board-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 360px;
+      margin: 0 auto;
+      touch-action: none;
+    }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+      width: 100%;
+      max-width: 360px;
+      margin: 0 auto;
+    }
+
+    .portal-link-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .cell {
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      min-width: 0;
+      min-height: 0;
+      position: relative;
+      box-sizing: border-box;
+      border-radius: var(--radius-sm);
+      background-color: var(--tile-floor);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      overflow: hidden;
+    }
+
+    .cell.wall {
+      background-color: var(--tile-wall);
+      border-color: #1e293b;
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(255, 255, 255, 0.04) 0px,
+        rgba(255, 255, 255, 0.04) 4px,
+        transparent 4px,
+        transparent 8px
+      );
+    }
+
+    .cell.portal {
+      background-color: var(--color-p-bg);
+      border: 2px solid var(--color-p);
+    }
+
+    .cell.portal.is-waiting {
+      border-color: var(--color-wait);
+      box-shadow: inset 0 0 0 2px rgba(251, 191, 36, 0.4);
+    }
+
+    .cell.goal-a {
+      box-shadow: inset 0 0 0 2px rgba(34, 197, 94, 0.65);
+    }
+
+    .cell.goal-b {
+      box-shadow: inset 0 0 0 2px rgba(59, 130, 246, 0.65);
+    }
+
+    .cell-index {
+      position: absolute;
+      top: 2px;
+      left: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      line-height: 1;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .cell-corner-label {
+      position: absolute;
+      top: 2px;
+      right: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 700;
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .label-portal { color: #e9d5ff; }
+    .label-goal-a { color: var(--color-a); }
+    .label-goal-b { color: var(--color-b); }
+
+    .cell-bottom-tag {
+      position: absolute;
+      bottom: 2px;
+      left: 2px;
+      right: 2px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 0.56rem;
+      font-weight: 700;
+      line-height: 1.1;
+      color: #d8b4fe;
+      pointer-events: none;
+    }
+
+    .entity-crate {
+      width: 64%;
+      height: 64%;
+      border-radius: 5px;
+      background-color: var(--color-c-bg);
+      border: 2px solid var(--color-c);
+      color: #fde68a;
+      font-weight: 800;
+      font-size: clamp(0.8rem, 3vw, 1rem);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+    }
+
+    .entity-jelly {
+      width: 68%;
+      height: 68%;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: clamp(0.85rem, 3.2vw, 1.05rem);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 3;
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+
+    .entity-jelly.jelly-a {
+      background-color: #14532d;
+      border: 2px solid var(--color-a);
+      color: #bbf7d0;
+    }
+
+    .entity-jelly.jelly-b {
+      background-color: #1e3a8a;
+      border: 2px solid var(--color-b);
+      color: #dbeafe;
+    }
+
+    .entity-jelly.is-selected {
+      outline: 2.5px solid #ffffff;
+      outline-offset: 2px;
+      transform: scale(1.06);
+    }
+
+    .wait-badge {
+      position: absolute;
+      bottom: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #78350f;
+      border: 1px solid var(--color-wait);
+      color: #fef08a;
+      font-family: var(--font-mono);
+      font-size: 0.55rem;
+      font-weight: 800;
+      padding: 0 4px;
+      border-radius: 3px;
+      letter-spacing: 0.03em;
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .win-banner {
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.55);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .win-banner[hidden] {
+      display: none;
+    }
+
+    .win-banner-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #86efac;
+    }
+
+    .win-banner-text {
+      font-size: 0.82rem;
+      color: var(--text-sub);
+      margin-top: 2px;
+    }
+
+    /* =========================================================================
+       4. Кнопки выбора игрока, D-Pad и управление
+       ========================================================================= */
+    .section-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-sub);
+      margin-bottom: 6px;
+    }
+
+    button {
+      font-family: var(--font-sans);
+      font-weight: 600;
+      color: var(--text-main);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .player-switcher {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn-player {
+      min-height: 46px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 0.9rem;
+    }
+
+    .btn-player.btn-a.active {
+      background: var(--color-a-bg);
+      border-color: var(--color-a);
+      color: #86efac;
+    }
+
+    .btn-player.btn-b.active {
+      background: var(--color-b-bg);
+      border-color: var(--color-b);
+      color: #93c5fd;
+    }
+
+    .swatch-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .swatch-dot.a { background: var(--color-a); }
+    .swatch-dot.b { background: var(--color-b); }
+
+    .dpad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      max-width: 246px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .btn-dpad {
+      min-height: 52px;
+      font-size: 1.3rem;
+      background: var(--bg-elevated);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dpad-empty {
+      visibility: hidden;
+    }
+
+    .history-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn-util {
+      min-height: 44px;
+      padding: 8px 10px;
+      font-size: 0.85rem;
+    }
+
+    .btn-win-again {
+      min-height: 40px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      background: rgba(34, 197, 94, 0.22);
+      border-color: rgba(34, 197, 94, 0.6);
+      color: #bbf7d0;
+    }
+
+    .shortcuts-note {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    kbd {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-sub);
+    }
+
+    /* =========================================================================
+       5. Легенда, свёрнутый блок BFS-проверки и экспорт JSON
+       ========================================================================= */
+    .legend-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--text-sub);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 6px 8px;
+    }
+
+    .legend-icon {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+    }
+
+    details.bfs-details {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    details.bfs-details summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 14px 16px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      user-select: none;
+    }
+
+    details.bfs-details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.bfs-details summary:hover {
+      background: var(--bg-card);
+    }
+
+    .summary-hint {
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-sub);
+    }
+
+    .bfs-content {
+      padding: 14px 16px 16px 16px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .bfs-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table.bfs-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+      text-align: left;
+    }
+
+    table.bfs-table th,
+    table.bfs-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    table.bfs-table th {
+      color: var(--text-sub);
+      font-weight: 600;
+      background: var(--bg-card);
+    }
+
+    table.bfs-table td.mono {
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }
+
+    .tag-ok { color: #4ade80; }
+    .tag-null { color: #fbbf24; }
+
+    .solution-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .solution-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn-autoplay {
+      min-height: 36px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      background: rgba(168, 85, 247, 0.2);
+      border-color: rgba(168, 85, 247, 0.55);
+      color: #e9d5ff;
+    }
+
+    .btn-export {
+      min-height: 36px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      background: rgba(59, 130, 246, 0.18);
+      border-color: rgba(59, 130, 246, 0.5);
+      color: #bfdbfe;
+    }
+
+    .btn-download {
+      min-height: 36px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      background: rgba(34, 197, 94, 0.2);
+      border-color: rgba(34, 197, 94, 0.55);
+      color: #bbf7d0;
+    }
+
+    .steps-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .step-badge {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+    }
+
+    .step-badge.step-a {
+      border-color: rgba(34, 197, 94, 0.55);
+      color: #86efac;
+    }
+
+    .step-badge.step-b {
+      border-color: rgba(59, 130, 246, 0.55);
+      color: #93c5fd;
+    }
+
+    pre.json-preview {
+      background: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      line-height: 1.4;
+      color: #cbd5e1;
+      max-height: 240px;
+      overflow: auto;
+      white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <!-- Шапка -->
+    <header class="header">
+      <div>
+        <h1>
+          Portal Lock
+          <span class="badge-tag">Jelly &amp; Bones · 5×4</span>
+        </h1>
+        <p>
+          Проведите зелёного <strong>A</strong> на руну <strong>G (2)</strong> и синего <strong>B</strong> на руну <strong>F (14)</strong> одновременно.
+        </p>
+      </div>
+      <span class="badge-tag">Порталы P1(8) → P2(3) → P1(8) · Без тупиков при раннем входе</span>
+    </header>
+
+    <!-- Строка состояния -->
+    <section class="status-bar" aria-live="polite">
+      <div class="status-left">
+        <div class="stat-pill">
+          <span>Ходов:</span>
+          <strong id="moveCounter">0</strong>
+        </div>
+        <div class="stat-pill">
+          <span>Активный:</span>
+          <span id="activePlayerBadge" class="active-indicator is-a">A (Зелёный)</span>
+        </div>
+      </div>
+      <div id="statusMsg" class="status-msg">
+        Выберите игрока A или B и сделайте ход.
+      </div>
+    </section>
+
+    <!-- Игровое поле и управление -->
+    <div class="workspace">
+      <section class="card" aria-label="Поле головоломки">
+        <div class="card-top">
+          <span>Сетка 5×4 (0..19) · свайп по полю = ход</span>
+          <span class="portal-tag">P1 (8) ↔ P2 (3) · выход рядом с (4)</span>
+        </div>
+
+        <div id="boardWrapper" class="board-wrapper">
+          <div id="boardGrid" class="board-grid" role="grid" aria-label="Игровая сетка 5 на 4"></div>
+          <!-- Пунктирная связь между P1(8) [col 3, row 1 -> x=70, y=37.5] и P2(3) [col 3, row 0 -> x=70, y=12.5] -->
+          <svg class="portal-link-overlay" viewBox="0 0 100 80" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <marker id="arrowPurple" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
+                <path d="M0,0 L4,2 L0,4 Z" fill="#c084fc" />
+              </marker>
+            </defs>
+            <line
+              x1="68" y1="34"
+              x2="68" y2="16"
+              stroke="#c084fc"
+              stroke-width="0.9"
+              stroke-dasharray="2,1.5"
+              marker-end="url(#arrowPurple)"
+            />
+            <line
+              x1="72" y1="16"
+              x2="72" y2="34"
+              stroke="#c084fc"
+              stroke-width="0.9"
+              stroke-dasharray="2,1.5"
+              marker-end="url(#arrowPurple)"
+            />
+          </svg>
+        </div>
+
+        <div id="winBanner" class="win-banner" hidden>
+          <div>
+            <div class="win-banner-title">Победа! Оба финиша заняты одновременно</div>
+            <div id="winBannerText" class="win-banner-text"></div>
+          </div>
+          <button type="button" id="winReplayBtn" class="btn-win-again">Пройти ещё раз</button>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Панель управления">
+        <div>
+          <div class="section-title">Выбор игрока</div>
+          <div class="player-switcher">
+            <button type="button" id="selectABtn" class="btn-player btn-a active" aria-pressed="true">
+              <span class="swatch-dot a"></span>
+              <span>A (Зелёный)</span>
+            </button>
+            <button type="button" id="selectBBtn" class="btn-player btn-b" aria-pressed="false">
+              <span class="swatch-dot b"></span>
+              <span>B (Синий)</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-title">Направление хода</div>
+          <div class="dpad-grid">
+            <div class="dpad-empty"></div>
+            <button type="button" class="btn-dpad" data-dir="up" aria-label="Вверх">↑</button>
+            <div class="dpad-empty"></div>
+
+            <button type="button" class="btn-dpad" data-dir="left" aria-label="Влево">←</button>
+            <button type="button" class="btn-dpad" data-dir="down" aria-label="Вниз">↓</button>
+            <button type="button" class="btn-dpad" data-dir="right" aria-label="Вправо">→</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-title">Действия</div>
+          <div class="history-buttons">
+            <button type="button" id="undoBtn" class="btn-util" disabled>Отменить ход (Undo)</button>
+            <button type="button" id="resetBtn" class="btn-util">Сбросить (Reset)</button>
+          </div>
+        </div>
+
+        <div class="shortcuts-note">
+          Клавиатура: <kbd>WASD</kbd> / <kbd>↑↓←→</kbd> — ход, <kbd>Tab</kbd> / <kbd>Space</kbd> — смена игрока, <kbd>Z</kbd> — отмена, <kbd>R</kbd> — сброс
+        </div>
+      </section>
+    </div>
+
+    <!-- Легенда -->
+    <section class="card" aria-label="Легенда">
+      <div class="section-title" style="margin-bottom: 0;">Обозначения и исправление софтлока</div>
+      <div class="legend-list">
+        <div class="legend-item">
+          <span class="legend-icon" style="background:#14532d;border:1.5px solid #22c55e;color:#bbf7d0;border-radius:999px;">A</span>
+          <span>Зелёное желе A (старт 1) → руна <strong>G (2)</strong></span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-icon" style="background:#1e3a8a;border:1.5px solid #3b82f6;color:#dbeafe;border-radius:999px;">B</span>
+          <span>Синее желе B (старт 16) → руна <strong>F (14)</strong></span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-icon" style="background:rgba(245,158,11,0.22);border:1.5px solid #f59e0b;color:#fde68a;">C</span>
+          <span>Ящик C (старт 6) — толкается на 1 клетку и телепортируется</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-icon" style="background:rgba(168,85,247,0.18);border:1.5px solid #a855f7;color:#e9d5ff;">P</span>
+          <span>P1(8) ↔ P2(3); рядом с P2 открыта клетка 4 — ранний вход не запирает</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Свёрнутый блок BFS-проверки и экспорта JSON -->
+    <details class="bfs-details">
+      <summary>
+        <span>Решение, проверка BFS и JSON уровня</span>
+        <span class="summary-hint">Нажмите, чтобы открыть метрики, решение и экспорт ▾</span>
+      </summary>
+      <div class="bfs-content">
+        <div class="bfs-table-wrap">
+          <table class="bfs-table">
+            <thead>
+              <tr>
+                <th>Режим проверки</th>
+                <th>Достижимо состояний</th>
+                <th>Минимум ходов (minMoves)</th>
+                <th>Невыигрышных состояний</th>
+              </tr>
+            </thead>
+            <tbody id="bfsTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="solution-panel">
+          <div class="solution-top">
+            <span class="section-title" style="margin-bottom: 0;">Кратчайшее решение (BFS) и экспорт</span>
+            <div class="btn-row">
+              <button type="button" id="autoPlayBtn" class="btn-autoplay">▶ Авто-воспроизведение</button>
+              <button type="button" id="copyJsonBtn" class="btn-export">Копировать JSON уровня</button>
+              <button type="button" id="downloadJsonBtn" class="btn-download">Скачать JSON</button>
+            </div>
+          </div>
+          <div id="solutionSteps" class="steps-list"></div>
+          <pre id="levelJsonPreview" class="json-preview"></pre>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =======================================================================
+         1. Карта 5x4 = 20 тайлов (индексы 0..19) без ловушки при раннем входе в P1
+         =======================================================================
+         Row 0:  0:[#]   1:[.]   2:[G]   3:[P2]  4:[.]
+         Row 1:  5:[.]   6:[C]   7:[.]   8:[P1]  9:[.]
+         Row 2: 10:[.]  11:[.]  12:[.]  13:[#]  14:[F]
+         Row 3: 15:[.]  16:[B]  17:[.]  18:[#]  19:[#]
+
+         Старты: A = 1, B = 16, C = 6.
+         Финиши: G = 2 (для A), F = 14 (для B).
+         Порталы: P1 = 8, P2 = 3 (цикл 8 -> 3 -> 8).
+         Клетка 4 справа от P2 (3) открыта ('.'), поэтому при входе в P1 (8)
+         раньше ящика C игрок попадает на P2 (3) и может сойти вправо на 4 или
+         вернуться обратно без софтлока.
+         ======================================================================= */
+      const COLS = 5;
+      const ROWS = 4;
+      const TILE_COUNT = COLS * ROWS; // 20
+
+      const BOARD = [
+        "#", ".", "G", "P2", ".",
+        ".", "C", ".", "P1", ".",
+        ".", ".", ".", "#",  "F",
+        ".", ".", ".", "#",  "#"
+      ];
+
+      const START_A = 1;
+      const START_B = 16;
+      const START_C = 6;
+      const GOAL_A = 2;   // G
+      const GOAL_B = 14;  // F
+      const PORTAL_1 = 8; // P1
+      const PORTAL_2 = 3; // P2
+
+      const DIRS = {
+        up:    { dx: 0,  dy: -1, arrow: "↑", label: "вверх" },
+        down:  { dx: 0,  dy: 1,  arrow: "↓", label: "вниз" },
+        left:  { dx: -1, dy: 0,  arrow: "←", label: "влево" },
+        right: { dx: 1,  dy: 0,  arrow: "→", label: "вправо" }
+      };
+
+      const DIR_NAMES = ["up", "down", "left", "right"];
+
+      function isPortalTile(idx) {
+        return idx === PORTAL_1 || idx === PORTAL_2;
+      }
+
+      function getLinkedPortal(idx) {
+        if (idx === PORTAL_1) return PORTAL_2;
+        if (idx === PORTAL_2) return PORTAL_1;
+        return null;
+      }
+
+      function getPortalName(idx) {
+        if (idx === PORTAL_1) return "P1";
+        if (idx === PORTAL_2) return "P2";
+        return "";
+      }
+
+      function createInitialState(withCrate = true) {
+        return {
+          a: START_A,
+          b: START_B,
+          c: withCrate ? START_C : null,
+          justArrivedA: false,
+          justArrivedB: false,
+          justArrivedC: false
+        };
+      }
+
+      function serializeState(s) {
+        return [
+          s.a,
+          s.b,
+          s.c === null ? -1 : s.c,
+          s.justArrivedA ? 1 : 0,
+          s.justArrivedB ? 1 : 0,
+          s.justArrivedC ? 1 : 0
+        ].join(",");
+      }
+
+      function isWin(s) {
+        return s.a === GOAL_A && s.b === GOAL_B;
+      }
+
+      /* =======================================================================
+         2. Чистая функция перехода stepState(state, action, config)
+         ======================================================================= */
+      function stepState(state, action, config = {}) {
+        const allowA = config.allowA !== false;
+        const allowB = config.allowB !== false;
+
+        const player = action.player;
+        if (player !== "A" && player !== "B") {
+          return { ok: false, reason: "Неизвестный игрок." };
+        }
+        if (player === "A" && !allowA) {
+          return { ok: false, reason: "Игрок A отключён в этом режиме." };
+        }
+        if (player === "B" && !allowB) {
+          return { ok: false, reason: "Игрок B отключён в этом режиме." };
+        }
+
+        const dirSpec = DIRS[action.dir];
+        if (!dirSpec) {
+          return { ok: false, reason: "Неизвестное направление." };
+        }
+
+        const curIdx = player === "A" ? state.a : state.b;
+        const otherIdx = player === "A" ? state.b : state.a;
+        const curJustArrived = player === "A" ? state.justArrivedA : state.justArrivedB;
+
+        const curCol = curIdx % COLS;
+        const curRow = Math.floor(curIdx / COLS);
+        const nextCol = curCol + dirSpec.dx;
+        const nextRow = curRow + dirSpec.dy;
+
+        if (nextCol < 0 || nextCol >= COLS || nextRow < 0 || nextRow >= ROWS) {
+          return { ok: false, reason: "Край карты." };
+        }
+
+        const targetIdx = nextRow * COLS + nextCol;
+
+        if (BOARD[targetIdx] === "#") {
+          return { ok: false, reason: "Стена (#)." };
+        }
+
+        if (targetIdx === otherIdx) {
+          const otherName = player === "A" ? "B" : "A";
+          return { ok: false, reason: `Клетка занята игроком ${otherName}.` };
+        }
+
+        // Если игрок стоит на портале после прибытия (justArrived === true),
+        // повторный вход в тот же портал без предварительного схода запрещён правилами цикла.
+        if (isPortalTile(curIdx) && targetIdx === curIdx && curJustArrived) {
+          return { ok: false, reason: "Сначала сойдите с портала, чтобы войти снова." };
+        }
+
+        let nextC = state.c;
+        let nextJustArrivedC = state.justArrivedC;
+        let crateNote = "";
+
+        // Толкание ящика C на 1 клетку вперёд
+        if (state.c !== null && targetIdx === state.c) {
+          const pushCol = nextCol + dirSpec.dx;
+          const pushRow = nextRow + dirSpec.dy;
+
+          if (pushCol < 0 || pushCol >= COLS || pushRow < 0 || pushRow >= ROWS) {
+            return { ok: false, reason: "Ящик упёрся в край карты." };
+          }
+
+          const pushIdx = pushRow * COLS + pushCol;
+
+          if (BOARD[pushIdx] === "#") {
+            return { ok: false, reason: "Ящик упёрся в стену (#)." };
+          }
+
+          if (pushIdx === otherIdx) {
+            const otherName = player === "A" ? "B" : "A";
+            return { ok: false, reason: `Ящик упёрся в игрока ${otherName}.` };
+          }
+
+          if (isPortalTile(pushIdx)) {
+            const exitIdx = getLinkedPortal(pushIdx);
+            const exitOccupied = exitIdx === targetIdx || exitIdx === otherIdx;
+            if (exitOccupied) {
+              nextC = pushIdx;
+              nextJustArrivedC = false;
+              crateNote = `Ящик C на ${getPortalName(pushIdx)} (WAIT — выход ${getPortalName(exitIdx)} занят).`;
+            } else {
+              nextC = exitIdx;
+              nextJustArrivedC = true;
+              crateNote = `Ящик C телепортирован ${getPortalName(pushIdx)} → ${getPortalName(exitIdx)}.`;
+            }
+          } else {
+            nextC = pushIdx;
+            nextJustArrivedC = false;
+            crateNote = `Ящик C сдвинут на клетку ${pushIdx}.`;
+          }
+        }
+
+        // Перемещение самого игрока на targetIdx
+        let nextPlayerIdx = targetIdx;
+        let nextJustArrivedPlayer = false;
+        let moveNote = "";
+
+        if (isPortalTile(targetIdx)) {
+          const exitIdx = getLinkedPortal(targetIdx);
+          const exitOccupied =
+            exitIdx === otherIdx || (nextC !== null && exitIdx === nextC);
+
+          if (exitOccupied) {
+            nextPlayerIdx = targetIdx;
+            nextJustArrivedPlayer = false;
+            moveNote = `Выход портала ${getPortalName(exitIdx)} занят — режим WAIT на ${getPortalName(targetIdx)}.`;
+          } else {
+            nextPlayerIdx = exitIdx;
+            nextJustArrivedPlayer = true;
+            moveNote = `Телепорт ${getPortalName(targetIdx)} → ${getPortalName(exitIdx)} (клетка ${exitIdx}).`;
+          }
+        } else {
+          nextJustArrivedPlayer = false;
+        }
+
+        const nextState = {
+          a: player === "A" ? nextPlayerIdx : state.a,
+          b: player === "B" ? nextPlayerIdx : state.b,
+          c: nextC,
+          justArrivedA: player === "A" ? nextJustArrivedPlayer : state.justArrivedA,
+          justArrivedB: player === "B" ? nextJustArrivedPlayer : state.justArrivedB,
+          justArrivedC: nextJustArrivedC
+        };
+
+        const combinedMsg = [crateNote, moveNote].filter(Boolean).join(" ") ||
+          `Игрок ${player} пошёл ${dirSpec.label} на клетку ${nextPlayerIdx}.`;
+
+        return {
+          ok: true,
+          state: nextState,
+          message: combinedMsg
+        };
+      }
+
+      /* =======================================================================
+         3. Полный обход BFS, обратная достижимость и абляции
+         ======================================================================= */
+      function runBfs(config = {}) {
+        const withCrate = config.withCrate !== false;
+        const allowA = config.allowA !== false;
+        const allowB = config.allowB !== false;
+
+        const initial = createInitialState(withCrate);
+        const startKey = serializeState(initial);
+
+        const actions = [];
+        for (const p of ["A", "B"]) {
+          if (p === "A" && !allowA) continue;
+          if (p === "B" && !allowB) continue;
+          for (const d of DIR_NAMES) {
+            actions.push({ player: p, dir: d });
+          }
+        }
+
+        const queue = [initial];
+        const parents = new Map([[startKey, null]]);
+        const reverseGraph = new Map();
+        const winKeys = [];
+
+        for (let i = 0; i < queue.length; i++) {
+          const cur = queue[i];
+          const curKey = serializeState(cur);
+
+          if (isWin(cur)) {
+            winKeys.push(curKey);
+          }
+
+          for (const act of actions) {
+            const res = stepState(cur, act, { allowA, allowB });
+            if (!res.ok) continue;
+
+            const nxtKey = serializeState(res.state);
+
+            if (!reverseGraph.has(nxtKey)) {
+              reverseGraph.set(nxtKey, []);
+            }
+            reverseGraph.get(nxtKey).push(curKey);
+
+            if (!parents.has(nxtKey)) {
+              parents.set(nxtKey, { prevKey: curKey, action: act });
+              queue.push(res.state);
+            }
+          }
+        }
+
+        let shortestPath = null;
+        if (winKeys.length > 0) {
+          const path = [];
+          let traceKey = winKeys[0];
+          while (traceKey !== startKey) {
+            const node = parents.get(traceKey);
+            if (!node) break;
+            path.push(node.action);
+            traceKey = node.prevKey;
+          }
+          path.reverse();
+          shortestPath = path;
+        }
+
+        const canReachWin = new Set(winKeys);
+        const backQueue = [...winKeys];
+        for (let i = 0; i < backQueue.length; i++) {
+          const wKey = backQueue[i];
+          const preds = reverseGraph.get(wKey) || [];
+          for (const pKey of preds) {
+            if (!canReachWin.has(pKey)) {
+              canReachWin.add(pKey);
+              backQueue.push(pKey);
+            }
+          }
+        }
+
+        return {
+          reachableStates: queue.length,
+          minMoves: shortestPath ? shortestPath.length : null,
+          softlocks: queue.length - canReachWin.size,
+          solution: shortestPath
+        };
+      }
+
+      /* =======================================================================
+         4. Экспорт в JSON-схему Jelly & Bones
+         ======================================================================= */
+      function buildJellyBonesLevelJson() {
+        const blocks = [];
+        const walls = [];
+        for (let idx = 0; idx < TILE_COUNT; idx++) {
+          const x = idx % COLS;
+          const z = Math.floor(idx / COLS);
+          if (BOARD[idx] === "#") {
+            walls.push({ x, z, y: 0 });
+          } else {
+            blocks.push({ x, z, y: 0 });
+          }
+        }
+
+        const toXZ = (idx) => ({ x: idx % COLS, z: Math.floor(idx / COLS), y: 0 });
+
+        return {
+          version: 1,
+          name: "Portal Lock",
+          size: Math.max(COLS, ROWS),
+          blocks,
+          tiles: [],
+          walls,
+          grates: [],
+          torches: [],
+          drones: [],
+          beholders: [],
+          spawns: [
+            toXZ(START_A),
+            toXZ(START_B),
+            null,
+            null,
+            null
+          ],
+          goals: [
+            toXZ(GOAL_A),
+            toXZ(GOAL_B),
+            null,
+            null,
+            null
+          ],
+          plates: [],
+          runes: [],
+          sigils: [],
+          bridges: [],
+          lifts: [],
+          spikes: [],
+          portals: [
+            {
+              id: "P1",
+              ...toXZ(PORTAL_1),
+              color: "cyan",
+              order: 1,
+              target: toXZ(PORTAL_2)
+            },
+            {
+              id: "P2",
+              ...toXZ(PORTAL_2),
+              color: "cyan",
+              order: 2,
+              target: toXZ(PORTAL_1)
+            }
+          ],
+          conveyors: [],
+          crates: [
+            {
+              id: "crate-1",
+              ...toXZ(START_C)
+            }
+          ],
+          archers: [],
+          pickups: [],
+          names: {
+            ru: "Замок портала"
+          },
+          camera: {
+            yaw: 0,
+            pitch: 50
+          }
+        };
+      }
+
+      /* =======================================================================
+         5. Состояние интерфейса и рендеринг
+         ======================================================================= */
+      let state = createInitialState(true);
+      let history = [];
+      let selectedPlayer = "A";
+      let statusInfo = { text: "Выберите игрока A или B и сделайте ход.", kind: "normal" };
+      let bfsFullResult = null;
+      let autoPlayInterval = null;
+
+      const boardGridEl = document.getElementById("boardGrid");
+      const boardWrapperEl = document.getElementById("boardWrapper");
+      const moveCounterEl = document.getElementById("moveCounter");
+      const activePlayerBadgeEl = document.getElementById("activePlayerBadge");
+      const statusMsgEl = document.getElementById("statusMsg");
+      const winBannerEl = document.getElementById("winBanner");
+      const winBannerTextEl = document.getElementById("winBannerText");
+
+      const selectABtn = document.getElementById("selectABtn");
+      const selectBBtn = document.getElementById("selectBBtn");
+      const undoBtn = document.getElementById("undoBtn");
+      const resetBtn = document.getElementById("resetBtn");
+      const winReplayBtn = document.getElementById("winReplayBtn");
+      const autoPlayBtn = document.getElementById("autoPlayBtn");
+      const copyJsonBtn = document.getElementById("copyJsonBtn");
+      const downloadJsonBtn = document.getElementById("downloadJsonBtn");
+      const levelJsonPreviewEl = document.getElementById("levelJsonPreview");
+
+      function stopAutoPlay() {
+        if (autoPlayInterval !== null) {
+          clearInterval(autoPlayInterval);
+          autoPlayInterval = null;
+        }
+        autoPlayBtn.textContent = "▶ Авто-воспроизведение";
+      }
+
+      function setSelectedPlayer(player) {
+        selectedPlayer = player === "B" ? "B" : "A";
+        renderAll();
+      }
+
+      function isObjectWaitingOnPortal(idx, justArrivedFlag) {
+        if (!isPortalTile(idx) || justArrivedFlag) return false;
+        const exitIdx = getLinkedPortal(idx);
+        return (
+          state.a === exitIdx ||
+          state.b === exitIdx ||
+          (state.c !== null && state.c === exitIdx)
+        );
+      }
+
+      function renderBoard() {
+        boardGridEl.innerHTML = "";
+
+        for (let idx = 0; idx < TILE_COUNT; idx++) {
+          const tile = BOARD[idx];
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.setAttribute("role", "gridcell");
+          cell.setAttribute("aria-label", `Тайл ${idx}`);
+
+          if (tile === "#") {
+            cell.classList.add("wall");
+          } else if (tile === "P1" || tile === "P2") {
+            cell.classList.add("portal");
+          } else if (tile === "G") {
+            cell.classList.add("goal-a");
+          } else if (tile === "F") {
+            cell.classList.add("goal-b");
+          }
+
+          const idxBadge = document.createElement("span");
+          idxBadge.className = "cell-index";
+          idxBadge.textContent = String(idx);
+          cell.appendChild(idxBadge);
+
+          if (tile === "P1" || tile === "P2") {
+            const pBadge = document.createElement("span");
+            pBadge.className = "cell-corner-label label-portal";
+            pBadge.textContent = tile === "P1" ? "P1→P2" : "P2→P1";
+            cell.appendChild(pBadge);
+
+            const bottomTag = document.createElement("span");
+            bottomTag.className = "cell-bottom-tag";
+            bottomTag.textContent = tile;
+            cell.appendChild(bottomTag);
+          } else if (tile === "G") {
+            const gBadge = document.createElement("span");
+            gBadge.className = "cell-corner-label label-goal-a";
+            gBadge.textContent = "G";
+            cell.appendChild(gBadge);
+          } else if (tile === "F") {
+            const fBadge = document.createElement("span");
+            fBadge.className = "cell-corner-label label-goal-b";
+            fBadge.textContent = "F";
+            cell.appendChild(fBadge);
+          }
+
+          if (state.c !== null && state.c === idx) {
+            const crateEl = document.createElement("div");
+            crateEl.className = "entity-crate";
+            crateEl.textContent = "C";
+            cell.appendChild(crateEl);
+
+            if (isObjectWaitingOnPortal(idx, state.justArrivedC)) {
+              cell.classList.add("is-waiting");
+              const w = document.createElement("span");
+              w.className = "wait-badge";
+              w.textContent = "WAIT";
+              cell.appendChild(w);
+            }
+          }
+
+          if (state.a === idx) {
+            const jellyA = document.createElement("div");
+            jellyA.className = "entity-jelly jelly-a";
+            if (selectedPlayer === "A") jellyA.classList.add("is-selected");
+            jellyA.textContent = "A";
+            cell.appendChild(jellyA);
+
+            cell.style.cursor = "pointer";
+            cell.addEventListener("click", () => {
+              stopAutoPlay();
+              setSelectedPlayer("A");
+            });
+
+            if (isObjectWaitingOnPortal(idx, state.justArrivedA)) {
+              cell.classList.add("is-waiting");
+              const w = document.createElement("span");
+              w.className = "wait-badge";
+              w.textContent = "WAIT";
+              cell.appendChild(w);
+            }
+          }
+
+          if (state.b === idx) {
+            const jellyB = document.createElement("div");
+            jellyB.className = "entity-jelly jelly-b";
+            if (selectedPlayer === "B") jellyB.classList.add("is-selected");
+            jellyB.textContent = "B";
+            cell.appendChild(jellyB);
+
+            cell.style.cursor = "pointer";
+            cell.addEventListener("click", () => {
+              stopAutoPlay();
+              setSelectedPlayer("B");
+            });
+
+            if (isObjectWaitingOnPortal(idx, state.justArrivedB)) {
+              cell.classList.add("is-waiting");
+              const w = document.createElement("span");
+              w.className = "wait-badge";
+              w.textContent = "WAIT";
+              cell.appendChild(w);
+            }
+          }
+
+          boardGridEl.appendChild(cell);
+        }
+      }
+
+      function renderUI() {
+        moveCounterEl.textContent = String(history.length);
+
+        if (selectedPlayer === "A") {
+          activePlayerBadgeEl.textContent = "A (Зелёный)";
+          activePlayerBadgeEl.className = "active-indicator is-a";
+          selectABtn.classList.add("active");
+          selectABtn.setAttribute("aria-pressed", "true");
+          selectBBtn.classList.remove("active");
+          selectBBtn.setAttribute("aria-pressed", "false");
+        } else {
+          activePlayerBadgeEl.textContent = "B (Синий)";
+          activePlayerBadgeEl.className = "active-indicator is-b";
+          selectBBtn.classList.add("active");
+          selectBBtn.setAttribute("aria-pressed", "true");
+          selectABtn.classList.remove("active");
+          selectABtn.setAttribute("aria-pressed", "false");
+        }
+
+        undoBtn.disabled = history.length === 0;
+
+        statusMsgEl.textContent = statusInfo.text;
+        statusMsgEl.className = "status-msg";
+        if (statusInfo.kind === "error") {
+          statusMsgEl.classList.add("is-error");
+        } else if (statusInfo.kind === "win") {
+          statusMsgEl.classList.add("is-win");
+        }
+
+        const won = isWin(state);
+        winBannerEl.hidden = !won;
+        if (won) {
+          const minMoves = bfsFullResult && bfsFullResult.minMoves !== null
+            ? bfsFullResult.minMoves
+            : "?";
+          winBannerTextEl.textContent =
+            `Ваши ходы: ${history.length} · Минимум BFS: ${minMoves}.`;
+        }
+      }
+
+      function renderAll() {
+        renderBoard();
+        renderUI();
+      }
+
+      function performAction(action) {
+        const res = stepState(state, action);
+        if (!res.ok) {
+          statusInfo = { text: res.reason, kind: "error" };
+          renderUI();
+          return false;
+        }
+
+        history.push({
+          state,
+          selectedPlayer,
+          action
+        });
+        state = res.state;
+        selectedPlayer = action.player;
+
+        if (isWin(state)) {
+          const minMoves = bfsFullResult && bfsFullResult.minMoves !== null
+            ? bfsFullResult.minMoves
+            : "?";
+          statusInfo = {
+            text: `Победа за ${history.length} ходов (минимум BFS: ${minMoves})!`,
+            kind: "win"
+          };
+        } else {
+          statusInfo = { text: res.message, kind: "normal" };
+        }
+
+        renderAll();
+        return true;
+      }
+
+      function handleMove(dir) {
+        stopAutoPlay();
+        performAction({ player: selectedPlayer, dir });
+      }
+
+      function handleUndo() {
+        stopAutoPlay();
+        if (history.length === 0) return;
+        const prev = history.pop();
+        state = prev.state;
+        selectedPlayer = prev.selectedPlayer;
+        statusInfo = {
+          text: `Отменён ход ${prev.action.player} ${DIRS[prev.action.dir].arrow}.`,
+          kind: "normal"
+        };
+        renderAll();
+      }
+
+      function handleReset() {
+        stopAutoPlay();
+        state = createInitialState(true);
+        history = [];
+        selectedPlayer = "A";
+        statusInfo = { text: "Уровень сброшен.", kind: "normal" };
+        renderAll();
+      }
+
+      /* =======================================================================
+         6. Инициализация BFS-таблицы, JSON и авто-воспроизведения
+         ======================================================================= */
+      function initBfsAndExport() {
+        const variants = [
+          { name: "Основной режим (full)", cfg: { withCrate: true, allowA: true, allowB: true } },
+          { name: "Без ящика C (withoutCrate)", cfg: { withCrate: false, allowA: true, allowB: true } },
+          { name: "Только A (onlyA)", cfg: { withCrate: true, allowA: true, allowB: false } },
+          { name: "Только B (onlyB)", cfg: { withCrate: true, allowA: false, allowB: true } }
+        ];
+
+        const tbody = document.getElementById("bfsTableBody");
+        tbody.innerHTML = "";
+
+        variants.forEach((v, idx) => {
+          const res = runBfs(v.cfg);
+          if (idx === 0) {
+            bfsFullResult = res;
+          }
+
+          const tr = document.createElement("tr");
+
+          const tdName = document.createElement("td");
+          tdName.textContent = v.name;
+          tr.appendChild(tdName);
+
+          const tdStates = document.createElement("td");
+          tdStates.className = "mono";
+          tdStates.textContent = String(res.reachableStates);
+          tr.appendChild(tdStates);
+
+          const tdMoves = document.createElement("td");
+          tdMoves.className = "mono " + (res.minMoves !== null ? "tag-ok" : "tag-null");
+          tdMoves.textContent = res.minMoves !== null ? String(res.minMoves) : "null";
+          tr.appendChild(tdMoves);
+
+          const tdSoft = document.createElement("td");
+          tdSoft.className = "mono";
+          tdSoft.textContent = String(res.softlocks);
+          tr.appendChild(tdSoft);
+
+          tbody.appendChild(tr);
+        });
+
+        const stepsEl = document.getElementById("solutionSteps");
+        stepsEl.innerHTML = "";
+
+        if (!bfsFullResult || !bfsFullResult.solution) {
+          stepsEl.textContent = "Решение не найдено.";
+          autoPlayBtn.disabled = true;
+        } else {
+          bfsFullResult.solution.forEach((act, idx) => {
+            const chip = document.createElement("span");
+            chip.className = `step-badge ${act.player === "A" ? "step-a" : "step-b"}`;
+            chip.textContent = `${idx + 1}. ${act.player}${DIRS[act.dir].arrow}`;
+            stepsEl.appendChild(chip);
+          });
+        }
+
+        const levelObj = buildJellyBonesLevelJson();
+        levelJsonPreviewEl.textContent = JSON.stringify(levelObj, null, 2);
+      }
+
+      function toggleAutoPlay() {
+        if (autoPlayInterval !== null) {
+          stopAutoPlay();
+          return;
+        }
+        if (!bfsFullResult || !bfsFullResult.solution) return;
+
+        state = createInitialState(true);
+        history = [];
+        selectedPlayer = bfsFullResult.solution[0].player;
+        statusInfo = { text: "Авто-воспроизведение решения BFS...", kind: "normal" };
+        renderAll();
+
+        autoPlayBtn.textContent = "⏹ Стоп";
+        let stepIndex = 0;
+
+        autoPlayInterval = setInterval(() => {
+          if (stepIndex >= bfsFullResult.solution.length) {
+            stopAutoPlay();
+            return;
+          }
+          const act = bfsFullResult.solution[stepIndex];
+          stepIndex += 1;
+          performAction(act);
+          if (stepIndex >= bfsFullResult.solution.length) {
+            stopAutoPlay();
+          }
+        }, 480);
+      }
+
+      function copyLevelJson() {
+        const text = levelJsonPreviewEl.textContent || "";
+        if (!text) return;
+
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            navigator.clipboard.writeText(text).then(
+              () => {
+                statusInfo = { text: "JSON уровня скопирован в буфер обмена.", kind: "normal" };
+                renderUI();
+              },
+              () => fallbackCopy(text)
+            );
+          } else {
+            fallbackCopy(text);
+          }
+        } catch (err) {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+          statusInfo = { text: "JSON уровня скопирован в буфер обмена.", kind: "normal" };
+          renderUI();
+        } catch (err) {
+          statusInfo = { text: "Не удалось скопировать автоматически — выделите JSON вручную.", kind: "error" };
+          renderUI();
+        }
+      }
+
+      // Скачивание отформатированного JSON уровня через Blob и временную ссылку
+      function downloadLevelJson() {
+        const text = levelJsonPreviewEl.textContent || JSON.stringify(buildJellyBonesLevelJson(), null, 2);
+        let objectUrl = null;
+        let anchor = null;
+
+        try {
+          const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+          objectUrl = URL.createObjectURL(blob);
+          anchor = document.createElement("a");
+          anchor.href = objectUrl;
+          anchor.download = "portal-lock-level.json";
+          anchor.style.display = "none";
+          document.body.appendChild(anchor);
+          anchor.click();
+
+          statusInfo = { text: "Файл portal-lock-level.json отправлен на скачивание.", kind: "normal" };
+          renderUI();
+        } catch (err) {
+          statusInfo = { text: "Не удалось запустить скачивание файла JSON.", kind: "error" };
+          renderUI();
+        } finally {
+          if (anchor && anchor.parentNode) {
+            anchor.parentNode.removeChild(anchor);
+          }
+          if (objectUrl) {
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+          }
+        }
+      }
+
+      /* =======================================================================
+         7. События кнопок, клавиатуры и свайпов
+         ======================================================================= */
+      selectABtn.addEventListener("click", () => {
+        stopAutoPlay();
+        setSelectedPlayer("A");
+      });
+
+      selectBBtn.addEventListener("click", () => {
+        stopAutoPlay();
+        setSelectedPlayer("B");
+      });
+
+      document.querySelectorAll(".btn-dpad").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const dir = btn.getAttribute("data-dir");
+          if (dir) handleMove(dir);
+        });
+      });
+
+      undoBtn.addEventListener("click", handleUndo);
+      resetBtn.addEventListener("click", handleReset);
+      winReplayBtn.addEventListener("click", handleReset);
+      autoPlayBtn.addEventListener("click", toggleAutoPlay);
+      copyJsonBtn.addEventListener("click", copyLevelJson);
+      downloadJsonBtn.addEventListener("click", downloadLevelJson);
+
+      window.addEventListener("keydown", (e) => {
+        if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
+          return;
+        }
+
+        if (e.key === "Tab" || e.key === " ") {
+          e.preventDefault();
+          stopAutoPlay();
+          setSelectedPlayer(selectedPlayer === "A" ? "B" : "A");
+          return;
+        }
+        if (e.key === "1") {
+          stopAutoPlay();
+          setSelectedPlayer("A");
+          return;
+        }
+        if (e.key === "2") {
+          stopAutoPlay();
+          setSelectedPlayer("B");
+          return;
+        }
+        if (e.key === "z" || e.key === "Z" || e.key === "я" || e.key === "Я") {
+          e.preventDefault();
+          handleUndo();
+          return;
+        }
+        if (e.key === "r" || e.key === "R" || e.key === "к" || e.key === "К") {
+          e.preventDefault();
+          handleReset();
+          return;
+        }
+
+        const dirKeys = {
+          ArrowUp: "up",
+          w: "up",
+          W: "up",
+          ц: "up",
+          Ц: "up",
+          ArrowDown: "down",
+          s: "down",
+          S: "down",
+          ы: "down",
+          Ы: "down",
+          ArrowLeft: "left",
+          a: "left",
+          A: "left",
+          ф: "left",
+          Ф: "left",
+          ArrowRight: "right",
+          d: "right",
+          D: "right",
+          в: "right",
+          В: "right"
+        };
+
+        const mapped = dirKeys[e.key];
+        if (mapped) {
+          e.preventDefault();
+          handleMove(mapped);
+        }
+      });
+
+      let touchStartX = null;
+      let touchStartY = null;
+
+      boardWrapperEl.addEventListener(
+        "touchstart",
+        (e) => {
+          if (e.touches.length === 1) {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+          }
+        },
+        { passive: true }
+      );
+
+      boardWrapperEl.addEventListener(
+        "touchend",
+        (e) => {
+          if (touchStartX === null || touchStartY === null || e.changedTouches.length === 0) {
+            return;
+          }
+          const dx = e.changedTouches[0].clientX - touchStartX;
+          const dy = e.changedTouches[0].clientY - touchStartY;
+          touchStartX = null;
+          touchStartY = null;
+
+          const threshold = 24;
+          if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) {
+            return;
+          }
+
+          if (Math.abs(dx) > Math.abs(dy)) {
+            handleMove(dx > 0 ? "right" : "left");
+          } else {
+            handleMove(dy > 0 ? "down" : "up");
+          }
+        },
+        { passive: true }
+      );
+
+      initBfsAndExport();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
