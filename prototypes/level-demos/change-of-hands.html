@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Change of Hands</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <a href="index.html">← Level archive</a>
+      <h1 id="title">Change of Hands</h1>
+      <div class="status" id="status">Unverified / flawed sketch</div>
+      <div class="panel">
+        <div id="moves">Moves: 0</div>
+        <svg
+          id="board"
+          xmlns="http://www.w3.org/2000/svg"
+          role="img"
+          aria-label="Interactive tile map"
+        ></svg>
+        <div class="legend">
+          <span><i class="dot" style="background: #6ee7a0"></i>A / green</span
+          ><span><i class="dot" style="background: #74b9ff"></i>B / blue</span><span>◇ Finish</span
+          ><span>Gold: trigger</span><span>Numbered rings: portal cycle</span
+          ><span>Red dashed edge: object respawn pit</span>
+        </div>
+        <div id="play-controls">
+          <div class="row">
+            <button id="a" aria-pressed="true">Green A</button
+            ><button id="b" aria-pressed="false">Blue B</button>
+          </div>
+          <div class="row">
+            <button data-dir="-1,0" aria-label="Move left">←</button
+            ><button data-dir="0,-1" aria-label="Move up">↑</button
+            ><button data-dir="0,1" aria-label="Move down">↓</button
+            ><button data-dir="1,0" aria-label="Move right">→</button>
+          </div>
+          <div class="row">
+            <button id="undo" disabled>Undo</button><button id="reset">Reset</button>
+          </div>
+          <small
+            >A: <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> · B: <kbd>↑</kbd> <kbd>←</kbd>
+            <kbd>↓</kbd> <kbd>→</kbd></small
+          >
+        </div>
+        <button id="toggle" hidden>Press P</button>
+        <div id="message" role="status"></div>
+        <div id="pending"></div>
+      </div>
+      <p id="stats" class="muted"></p>
+      <details>
+        <summary>Show solution</summary>
+        <p id="solution"></p>
+      </details>
+      <p><a href="change-of-hands.md">Design notes (Russian)</a></p>
+      <p class="muted">
+        Archive model only. Lethal moves are cancelled; no real-time physics or engine verification.
+      </p>
+      <script id="demo-data" type="application/json">
+        {
+          "id": "change-of-hands",
+          "title": "Change of Hands",
+          "status": "Unverified / flawed sketch",
+          "map": [".CpLB#", "A...F#"],
+          "start": [6, 4],
+          "goals": [4, 10],
+          "objects": [
+            {
+              "at": 1,
+              "kind": "crate"
+            }
+          ],
+          "buttons": [
+            {
+              "at": 2,
+              "id": "P"
+            }
+          ],
+          "lift": {
+            "at": 3,
+            "id": "P"
+          },
+          "heights": [4, 10],
+          "result": {
+            "states": 206,
+            "minMoves": null,
+            "softlocks": 206,
+            "solution": null
+          }
+        }
+      </script>
+      <script src="engine.js"></script>
+      <script src="app.js"></script>
+    </main>
+  </body>
+</html>

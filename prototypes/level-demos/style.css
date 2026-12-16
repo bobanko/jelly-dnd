@@ -1,0 +1,133 @@
+:root {
+  color-scheme: dark;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  color: #e8edf5;
+  background: #111722;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 24px 16px 44px;
+}
+main {
+  max-width: 620px;
+  margin: auto;
+}
+a {
+  color: #9ac8ff;
+}
+h1 {
+  font-size: clamp(1.6rem, 5vw, 2.2rem);
+  line-height: 1.2;
+  margin: 16px 0 6px;
+}
+.status {
+  color: #e5ba70;
+  font-size: 0.88rem;
+}
+.panel {
+  background: #202938;
+  border: 1px solid #394456;
+  border-radius: 18px;
+  padding: 16px;
+  margin: 18px 0;
+}
+#board {
+  display: block;
+  width: 100%;
+  max-height: 510px;
+  background: #141a25;
+  border-radius: 10px;
+}
+.dark #board {
+  background: #151225;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  margin: 14px 0;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: #303d50;
+  border: 1px solid #67778c;
+  border-radius: 9px;
+  padding: 9px 16px;
+  min-height: 44px;
+  cursor: pointer;
+}
+button[aria-pressed='true'] {
+  outline: 2px solid #a5c4ed;
+  background: #435673;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #9ac8ff;
+  outline-offset: 3px;
+}
+button[data-dir] {
+  font-size: 22px;
+  min-width: 52px;
+}
+small,
+.muted {
+  color: #a7b4c6;
+}
+.legend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  margin: 12px 0;
+  align-items: center;
+}
+.dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 4px;
+  margin-right: 5px;
+}
+#message {
+  min-height: 1.5em;
+  color: #f3bb79;
+  text-align: center;
+}
+#pending {
+  color: #e6c477;
+  text-align: center;
+}
+#moves {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+details {
+  border-top: 1px solid #3e4b5c;
+  padding: 12px 0;
+}
+summary {
+  cursor: pointer;
+}
+#solution {
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+[hidden] {
+  display: none !important;
+}
+.catalog li {
+  margin: 12px 0;
+}
