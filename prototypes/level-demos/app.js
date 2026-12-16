@@ -200,7 +200,15 @@
       if (t === null) return;
       const [x, y] = center(t),
         o = model.objects[i];
-      rect(x - 18, y - 18, 36, 36, '#ba8a52', '#efcd9b', o.kind === 'barrel' ? 10 : 3);
+      rect(
+        x - 18,
+        y - 18,
+        36,
+        36,
+        '#ba8a52',
+        s.objectWait?.[i] ? '#ffdf69' : '#efcd9b',
+        o.kind === 'barrel' ? 10 : 3,
+      );
       text(x, y, o.kind === 'barrel' ? (o.axis === 'x' ? '↔' : '↕') : '×', '#583b25', 22);
     });
     s.p.forEach((t, i) => {
@@ -225,7 +233,11 @@
     if (!config.switchOnly && model.win(state))
       $('message').textContent = 'Both finish runes reached!';
     const pending = s.o.flatMap((t, i) =>
-      t === null ? ['Object ' + (i + 1) + ' waiting to respawn'] : [],
+      t === null
+        ? ['Object ' + (i + 1) + ' waiting to respawn']
+        : s.objectWait?.[i]
+          ? ['Object ' + (i + 1) + ' waiting at portal']
+          : [],
     );
     $('pending').textContent = pending.join(' • ');
     $('toggle').textContent = pressed ? 'Release P' : 'Press P';

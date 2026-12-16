@@ -19,6 +19,29 @@ for (const name of readdirSync(dir).filter(
     continue;
   }
   const m = model(config);
+  if (config.objectPortals) {
+    const run = (moves) => {
+      let state = m.initial;
+      for (const action of moves) {
+        const [dx, dy] = m.directions.find((d) => d[2] === action.slice(1));
+        const result = m.move(state, action[0] === 'A' ? 0 : 1, dx, dy);
+        assert.ok(result.state, action);
+        state = result.state;
+      }
+      return state;
+    };
+    const push = ['B↑', 'B←', 'B↑', 'B→', 'B→'];
+    assert.equal(run(push).o[0], 3);
+    const blocked = run(['A→', 'A→', 'A→', 'A←', ...push]);
+    assert.equal(blocked.o[0], 8);
+    assert.equal(blocked.objectWait[0], true);
+    const released = m.move(blocked, 0, 1, 0).state;
+    assert.equal(released.o[0], 3);
+    assert.equal(released.objectWait[0], false);
+    const without = model({ ...config, objects: [] }).solve();
+    assert.equal(without.minMoves, 8);
+    assert.equal(without.softlocks, 0);
+  }
   const actual = m.solve();
   assert.equal(JSON.stringify(actual), JSON.stringify(config.result), name);
   if (actual.solution) {
@@ -34,5 +57,5 @@ for (const name of readdirSync(dir).filter(
   console.log(name, actual.minMoves, actual.states, actual.softlocks);
   count++;
 }
-assert.equal(count, 13);
+assert.equal(count, 14);
 console.log('Verified ' + count + ' discrete models and one switch sketch.');

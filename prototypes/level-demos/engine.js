@@ -16,6 +16,7 @@
     const goals = c.goals || ['G', 'F'].map((t) => board.indexOf(t));
     const objects = c.objects || [];
     const initial = { p: [...start], o: objects.map((o) => o.at), wait: [false, false] };
+    if (c.objectPortals) initial.objectWait = objects.map(() => false);
     const xy = (t) => [t % w, Math.floor(t / w)];
     const pos = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? y * w + x : -1);
     const edge = (a, b) =>
@@ -41,6 +42,23 @@
             s.o[i] = objects[i].at;
             changed = true;
           }
+        // Optional crate portal support, used by imported Portal Lock only.
+        if (c.objectPortals) {
+          for (let i = 0; i < objects.length; i++) {
+            if (!s.objectWait[i]) continue;
+            const g = portal(s.o[i]);
+            if (!g) {
+              s.objectWait[i] = false;
+              continue;
+            }
+            const target = g.cycle[(g.cycle.indexOf(s.o[i]) + 1) % g.cycle.length];
+            if (!occupied(s, target)) {
+              s.o[i] = target;
+              s.objectWait[i] = false;
+              changed = true;
+            }
+          }
+        }
         for (let i = 0; i < 2; i++)
           if (s.wait[i]) {
             const g = portal(s.p[i]);
@@ -95,6 +113,7 @@
     function move(s, i, dx, dy) {
       if (c.switchOnly) return { error: 'Mechanism demonstration only.' };
       const q = { p: [...s.p], o: [...s.o], wait: [...s.wait] };
+      if (c.objectPortals) q.objectWait = [...s.objectWait];
       const from = q.p[i],
         [x, y] = xy(from),
         nx = x + dx,
@@ -131,6 +150,7 @@
         } while (true);
         if (dest === t) return { error: 'Object cannot be pushed.' };
         q.o[objectIndex] = dest;
+        if (c.objectPortals) q.objectWait[objectIndex] = !!portal(dest);
       }
       q.p[i] = t;
       q.wait[i] = !!portal(t);

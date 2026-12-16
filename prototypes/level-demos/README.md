@@ -23,6 +23,8 @@
 | [Change of Hands](change-of-hands.html) · [MD](change-of-hands.md)                                              | Unverified / flawed sketch        | нет решения / 206 / 206              |
 | [Mixed Blessing](mixed-blessing.html) · [MD](mixed-blessing.md)                                                 | Unverified / switch demonstration | не применимо                         |
 
+| [Portal Lock — Gemini](portal-lock-gemini.html) · [MD](portal-lock-gemini.md) · [JSON](portal-lock-gemini.json) | Imported / кандидат на доработку | 8 / 3440 / 398 |
+
 [Ранние идеи без восстановимой карты](unrecovered.md) сохранены как заметки, без выдуманных демо.
 
 ## Проверка
